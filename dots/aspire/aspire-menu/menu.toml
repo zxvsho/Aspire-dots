@@ -14,7 +14,6 @@ items = [
   { type = "action", label = "Apps", icon = "󰀻", action = "apps_launcher" },
   { type = "submenu", label = "Settings", icon = "󰒓", target = "settings" },
   { type = "submenu", label = "Style", icon = "󰏘", target = "style" },
-  { type = "action", label = "Waybar Studio", icon = "󰍜", action = "bar_editor" },
   { type = "submenu", label = "Utils", icon = "󰖷", target = "utils" },
   { type = "submenu", label = "Install", icon = "󰇚", target = "install" },
   { type = "submenu", label = "Remove", icon = "󰆴", target = "remove" },
@@ -224,15 +223,14 @@ engine_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/St
 engine_matugen = { type = "spawn", cmd = "~/.local/bin/aspire-bg --set-engine matugen" }
 engine_tinty = { type = "spawn", cmd = "~/.local/bin/aspire-bg --set-engine tinty" }
 theme_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/selector.sh" }
-bar_editor = { type = "spawn", cmd = "pkill -x aspire-bar || ~/.local/bin/aspire-bar" }
+menubar_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
 theme_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/apply.sh" }
 theme_create = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/create-theme.sh" }
 launcher_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Launcher/selector.sh" }
 launcher_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Launcher/apply.sh" }
 powermenu_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/selector.sh" }
 powermenu_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/apply.sh" }
-menubar_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
-menubar_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/apply.sh" }
+menubar_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
 font_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh" }
 font_preview = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/preview.sh" }
 custom_colors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/colors.sh" }

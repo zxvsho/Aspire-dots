@@ -15,7 +15,7 @@ KITTY_CONF="$HOME/.config/kitty/kitty.conf"
 ALACRITTY_CONF="$HOME/.config/alacritty/alacritty.toml"
 RIO_CONF="$HOME/.config/rio/config.toml"
 MAKO_CONF="$HOME/.config/mako/config"
-FUZZEL_CONF="$HOME/.config/fuzzel/fuzzel.ini"
+ROFI_CONF="$HOME/.config/rofi/config.rasi"
 
 ROFI_THEME_SELECTOR="$HOME/.config/rofi/launchers/selector_menu/style.rasi"
 
@@ -142,12 +142,14 @@ open(path, "w").write(text)
 INNERPY
 fi
 
-# Fuzzel — actualiza font= en [main] (lee config al abrir)
-if [[ -f "$FUZZEL_CONF" ]]; then
-    if grep -q "^font=" "$FUZZEL_CONF" 2>/dev/null; then
-        sed -i "s|^font=.*|font=${FONT_MONO}:size=12|" "$FUZZEL_CONF"
+# Rofi — actualiza font en config.rasi (lee config al abrir)
+if [[ -f "$ROFI_CONF" ]]; then
+    if grep -q "font:" "$ROFI_CONF" 2>/dev/null; then
+        sed -i "s|font:.*|font: ${FONT_MONO} 12|" "$ROFI_CONF"
     else
-        sed -i "/^\[main\]/a font=${FONT_MONO}:size=12" "$FUZZEL_CONF"
+        echo "* {" >> "$ROFI_CONF"
+        echo "    font: ${FONT_MONO} 12;" >> "$ROFI_CONF"
+        echo "}" >> "$ROFI_CONF"
     fi
 fi
 

@@ -2,18 +2,25 @@
 name = "aspire-clip"
 version = "0.1.0"
 edition = "2021"
-description = "MangoWM clipboard picker with preview - GTK4 layer-shell, reads cliphist"
+rust-version = "1.89"
+description = "MangoWM clipboard picker with preview - layer-shell, tiny-skia + cosmic-text, reads cliphist"
+license = "MIT"
 
 [dependencies]
 aspire-core = { path = "../core" }
-relm4 = "0.11"
-gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
-gtk4-layer-shell = "0.8"
-gdk-pixbuf = "0.22"
+aspire-graph = { path = "../graph" }
+libc = "0.2"
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["xkbcommon"] }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp"] }
+
+[profile.dev]
+opt-level = 1
 
 [profile.release]
 opt-level = 3
-lto = true
-strip = true
+lto = "fat"
 codegen-units = 1
 panic = "abort"
+strip = "symbols"

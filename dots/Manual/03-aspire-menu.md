@@ -1,96 +1,71 @@
 # 03 — aspire-menu
 
 Todo lo del menú global vive aquí: qué es, cómo se compila e instala,
-cómo se configura (`menu.toml`), cómo funciona por dentro, **niveles**,
-qué lanza cada nivel, reglas de Mango y problemas comunes.
+cómo se configura (`menu.toml`), **niveles**, qué lanza cada nivel, reglas
+de Mango y problemas comunes.
 
 ---
 
 ## Qué es y estado actual
 
-- Binario único en Rust con **Relm4 0.11 + GTK4** como capa **layer-shell**
-  (`gtk4-layer-shell`).
+- Binario único en Rust con **SCTK + tiny-skia + cosmic-text** como capa
+  **layer-shell** (`zwlr-layer-shell-v1`). Sin GTK: renderizado 2D propio
+  sobre `wl_shm`.
 - Se lanza **bajo demanda** y muere al usarse. Nada residente.
-- Lee `menu.toml`, muestra niveles navegables con búsqueda difusa y ejecuta el script/acción de cada elemento.
-- Fuente del código: `~/.dots/aspire/aspire-menu/` (sistema vivo).
-- Comparte `aspire-core` (motor de color + lectura de paleta) con `aspire-bg` y `aspire-clip`.
+- Lee `menu.toml` (fuente única de verdad), muestra niveles navegables con
+  búsqueda difusa y ejecuta el script/acción de cada elemento.
+- Alto dinámico con animación leve (160 ms, ease-out cúbico); teclado
+  exclusivo; Escape cierra.
+- Recarga la paleta del theme-engine **en vivo** (inotify sobre
+  `~/.config/theme-engine`).
+- Fuente del código: `~/.dots/aspire/aspire-menu/`.
+- Aspire Menu es independiente de Rofi; algunas acciones invocan
+  `rofi -dmenu`. El lanzador y sus temas se documentan en
+  [08-rofi.md](08-rofi.md).
 
 ---
 
 ## Compilar, probar y desplegar
 
-El `build.sh` de la raíz está reservado a aspire-bar. Despliegue de aspire-menu en `~/.local/bin/aspire-menu`:
-
 ```bash
+~/.dots/build.sh aspire-menu
 cd ~/.dots/aspire/aspire-menu
-cargo build --release
-cp target/release/aspire-menu ~/.local/bin/aspire-menu
-timeout 3 ~/.local/bin/aspire-menu   # probar: 124 = abre bien
+cargo test                      # tests unitarios
+timeout 3 ~/.local/bin/aspire-menu   # 124 = abre bien
 ```
 
-Dependencias: toolchain Rust, Relm4 0.11, GTK4 dev (`gtk4`, `glib`, `cairo`,
-`pango`) y `gtk4-layer-shell`.
+Dependencias: toolchain Rust, `smithay-client-toolkit`, `tiny-skia`,
+`cosmic-text`, `libc`. No requiere GTK4.
 
 ---
 
 ## Configuración: `menu.toml`
 
-Fuente: `~/.config/aspire-menu/menu.toml` (fichero vivo, no symlink del repo lab obsoleto). Se lee al abrir; no hace falta recompilar.
+Fuente: `~/.dots/aspire/aspire-menu/menu.toml`. `~/.config/rofi-menu/menu.toml`
+es un enlace simbólico a ese archivo. También se puede forzar otra ruta con
+`ASPIRE_MENU_CONFIG`. Se lee al abrir; no hace falta recompilar.
 
-Estructura con **niveles**:
+El archivo define **niveles** (`[levels.<id>]`) y un mapa de **acciones**
+(`[actions]`). Cada nivel tiene `prompt`, `parent` e `items`. Los items son
+de tipo:
+
+- `action`: ejecuta una acción del mapa `[actions]`.
+- `submenu`: abre otro nivel (`target`).
+- `toggle`: alterna un estado (`state_key` / `state_on`).
+
+Ejemplo mínimo:
 
 ```toml
-[[main]]
-name = "Waybar Studio"
-icon = "applications-system-symbolic"
-action = "exec"
-target = "aspire-bar"
+[levels.root]
+prompt = "Go"
+parent = ""
+items = [
+  { type = "action", label = "Apps", icon = "󰀻", action = "apps_launcher" },
+  { type = "submenu", label = "Settings", icon = "󰒓", target = "settings" },
+]
 
-[[main]]
-name = "Menú de aplicaciones"
-icon = "applications-utilities-symbolic"
-action = "exec"
-target = "fuzzel --show-files"
-
-[[main]]
-name = "Color y fondos"
-icon = "preferences-color-symbolic"
-[[main.sub]]
-name = "Cambiar wallpaper"
-action = "exec"
-target = "aspire-bg"
-[[main.sub]]
-name = "Selector de color"
-action = "exec"
-target = "hyprpicker"
-
-[[main]]
-name = "Gestión de archivos"
-icon = "folder-symbolic"
-[[main.sub]]
-name = "Abrir ~/.config"
-action = "exec"
-target = "nautilus ~/.config"
-[[main.sub]]
-name = "Abrir ~/.dots"
-action = "exec"
-target = "nautilus ~/.dots"
-
-[[main]]
-name = "Sistema"
-icon = "system-shutdown-symbolic"
-[[main.sub]]
-name = "Apagar"
-action = "script"
-target = "~/.dots/scripts/poweroff.sh"
-[[main.sub]]
-name = "Reiniciar"
-action = "script"
-target = "~/.dots/scripts/reboot.sh"
-[[main.sub]]
-name = "Suspender"
-action = "exec"
-target = "systemctl suspend"
+[actions]
+apps_launcher = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh" }
 ```
 
 ---
@@ -98,75 +73,98 @@ target = "systemctl suspend"
 ## Niveles del menú (definición)
 
 | Nivel | Qué es | Qué hace | Qué lanza |
-|-------|--------|----------|-----------|
-| **Principal** | Elementos de raíz (`[[main]]`) | Muestra categorías principales. Cada una puede abrir un submenú o lanzar una acción directa. | `exec` → lanza binario/comando; `script` → ejecuta bash; `menu` → abre subnivel. |
-| **Submenú** | Elementos dentro de `[[main.sub]]` | Segundo nivel de navegación. Agrupa acciones relacionadas bajo una categoría. | `exec` o `script`. |
-| **Acción** | Hoja de acción (sin hijos) | Ejecuta el comando o script asociado y cierra el menú. | El target definido en `target`. |
+|---|---|---|---|
+| **root** | Raíz (`[levels.root]`) | Muestra las categorías principales. | Acciones o submenús. |
+| **settings** | Ajustes del sistema | Monitores, teclado, Bluetooth, red. | Scripts de `actions/Settings/` (varios pendientes). |
+| **style** | Estilo visual | Submenús de fondo, motor, tema, launcher, powermenu, barra, fuente, custom. | Subniveles. |
+| **background** | Fondos | Selector, aleatorio, recolorear, temas base16/base24. | `aspire-bg` y scripts. |
+| **engine** | Motor de color | Selector, toggle Matugen/Tinty. | `aspire-bg --set-engine …` y selector. |
+| **theme** | Temas | Selector, aplicar, temas custom. | Scripts de `actions/Style/Theme/`. |
+| **theme_custom** | Temas custom | Crear nuevo tema. | Script de creación (pendiente). |
+| **launcher** | Lanzador | Selector y aplicar launcher. | Scripts de `actions/Style/Launcher/`. |
+| **powermenu** | Powermenu | Selector y aplicar powermenu. | Scripts de `actions/Style/Powermenu/`. |
+| **menubar** | Barra | Selector y aplicar tema Waybar. | `actions/Style/MenuBar/selector.sh`. |
+| **font** | Fuente | Selector y vista previa. | `actions/Style/Font/selector.sh` (vista previa pendiente). |
+| **custom** | Personalización | Colores, CSS, crear tema. | Scripts pendientes. |
+| **utils** | Utilidades | Captura, portapapeles, color picker, calculadora, emoji. | Scripts existentes/pendientes. |
+| **install** | Instalación | Paquetes, fuentes, temas, tienda. | `actions/Install/store.sh` y pendientes. |
+| **remove** | Eliminación | Paquetes, huérfanos, caché. | Scripts pendientes. |
+| **update** | Actualización | Sistema, dotfiles, temas. | `actions/Update/*.sh`. |
+| **extras** | Extras | Juegos, media, herramientas. | Scripts pendientes. |
+| **system** | Sistema | Powermenu, bloqueo, salir, reiniciar, apagar. | `actions/System/*.sh`. |
 
-**Reglas de acción:**
-- `action = "exec"` → `target` es un comando/binario (ej. `aspire-bar`, `fuzzel`).
-- `action = "script"` → `target` es una ruta a script bash (ej. `~/.dots/scripts/poweroff.sh`).
-- `action = "menu"` → `target` es el nombre de un submenú definido en el mismo archivo.
+### Reglas de acción
+
+- `action = "exec"` → `target` es un comando/binario.
+- `action = "script"` → `target` es una ruta a script bash.
+- En el formato actual (`[actions]`): `type = "spawn"` lanza un comando;
+  `type = "internal"` ejecuta una acción interna (`quit`, `reload`).
+
+---
+
+## Acciones disponibles (resumen)
+
+Acciones con script existente:
+
+| Acción | Script |
+|---|---|
+| `apps_launcher` | `actions/Apps/launcher.sh` |
+| `bg_selector` | `/usr/local/bin/aspire-bg` (binario) |
+| `bg_random` | `aspire-bg --random` |
+| `bg_colors` | `aspire-bg --apply-colors` |
+| `engine_selector` | `actions/Style/Engine/selector.sh` |
+| `engine_matugen` / `engine_tinty` | `aspire-bg --set-engine …` |
+| `theme_selector` | `actions/Style/Theme/selector.sh` |
+| `menubar_selector` / `menubar_apply` | `actions/Style/MenuBar/selector.sh` |
+| `font_selector` | `actions/Style/Font/selector.sh` |
+| `launcher_selector` | `actions/Style/Launcher/selector.sh` |
+| `powermenu_selector` | `actions/Style/Powermenu/selector.sh` |
+| `utils_screenshot` | `actions/Utils/screenshot.sh` |
+| `utils_clipboard` | `actions/Utils/clipboard.sh` |
+| `system_powermenu` / `lock` / `logout` / `reboot` / `shutdown` | `actions/System/*.sh` |
+| `update_system` / `update_dotfiles` / `update_themes` | `actions/Update/*.sh` |
+| `install_store` | `actions/Install/store.sh` |
+
+Acciones **pendientes** (script no existe aún):
+
+- Settings: `monitors`, `keyboard`, `bluetooth`, `network`.
+- Theme: `apply`, `create`.
+- Launcher/Powermenu: `apply`.
+- Font: `preview`.
+- Custom: `colors`, `css`, `create-theme`.
+- Utils: `color-picker`, `calculator`, `emoji`.
+- Install: `packages`, `fonts`, `themes`.
+- Remove: `packages`, `orphans`, `cache`.
+- Extras: `games`, `media`, `tools`.
+
+Al completar cada nivel, crear el script correspondiente en
+`actions/<Categoria>/` y añadir su entrada en `[actions]`.
 
 ---
 
 ## Scripts Bash integrados
 
-Los scripts de Bash que ya usas y se pueden integrar en la lógica del menú. Guárdalos en `~/.dots/scripts/` y hazlos ejecutables:
+Los scripts de Bash que ya usas y se pueden integrar. Guárdalos en
+`~/.dots/scripts/` o en `actions/` y hazlos ejecutables:
 
-### `~/.dots/scripts/poweroff.sh`
 ```bash
-#!/bin/bash
-pkexec poweroff
-```
-
-### `~/.dots/scripts/reboot.sh`
-```bash
-#!/bin/bash
-pkexec reboot
-```
-
-### `~/.dots/scripts/suspend.sh`
-```bash
-#!/bin/bash
-systemctl suspend
-```
-
-### `~/.dots/scripts/lock.sh`
-```bash
-#!/bin/bash
-swaylock -f -c 000000
-```
-
-### `~/.dots/scripts/restart-waybar.sh`
-```bash
-#!/bin/bash
-pkill waybar
-waybar &
-```
-
-Dar permisos:
-```bash
-chmod +x ~/.dots/scripts/*.sh
+chmod +x ~/.dots/aspire/aspire-menu/actions/**/*.sh
 ```
 
 ---
 
 ## Reglas de MangoWM (binds)
 
-El menú se lanza bajo demanda desde un bind de MangoWM, no es residente.
+El menú se lanza bajo demanda desde un bind de MangoWM.
 
-En `~/.config/mango/bind.toml` (o el archivo de binds activo):
+En `~/.config/mango/bind.toml`:
 
 ```toml
-[[bind]]
-mod = ["SUPER"]
-key = "space"
-action = "exec"
-target = "aspire-menu"
+[bind.default]
+"SUPER+ALT+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
 ```
 
-Cierre automático al usar: el menú se destruye tras ejecutar una acción (`timeout 3` en pruebas).
+Cierre automático al usar una acción.
 
 ---
 

@@ -88,6 +88,6 @@ $logout_txt)
   run_cmd --logout
   ;;
 $lock_txt)
-  swaylock
+  bash "$HOME/.dots/aspire/aspire-menu/actions/System/lock.sh"
   ;;
 esac

@@ -12,37 +12,43 @@ en Wayland. Filosofía:
 
 - **Modular y script-based**: la lógica vive en `.dots/scripts/` (legacy) y
   en los crates `aspire-*` (Rust). La configuración pura en `~/.config/<app>`.
-  Cada programa hace una cosa, la hace y termina.
+  Las herramientas se lanzan bajo demanda; `aspire-tools` reunirá varias
+  funciones relacionadas en una TUI multipropósito.
 - **Nada residente de cosecha propia**: lo único que corre toda la sesión
   son componentes del sistema (compositor, barra, notificaciones). El menú
   (`aspire-menu`) se lanza bajo demanda y muere al usarse. Lo mismo
-  `aspire-clip` y `aspire-bg` y los demás aspire-tools.
+  `aspire-clip`, `aspire-bg` y las demás aplicaciones `aspire-*`.
 - **Color centralizado**: el wallpaper manda. `matugen` o `tinty`
   generan la paleta y el resto de apps la leen (ver parte 02).
-- **Un solo menú global**: `aspire-menu` (parte 03). Puedes elegir entre "rofi" o "fuzzel"
-para el lanzador rápido de aplicaciones (`Alt+espacio`); `rofi` para
-  powermenu y selectores de estilo.
-- **Gestor de archivos propio**: `aspire-files` (parte 06), inspirado en
-  Nautilus, sin dependencias de GNOME, tematizable con Matugen/Tinty.
+- **Un solo menú global**: `aspire-menu` (parte 03). `rofi` se usa
+para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
+   selectores de estilo.
+- **Gestor de archivos principal**: `favnyr` (parte 06). `yazi` queda
+  como gestor secundario en terminal para tareas rápidas.
+- **Terminal principal**: `Rio` (`~/.config/rio/`). `foot` es la
+  terminal secundaria (`~/.config/foot/`).
+- **Scripts**: la parte 11 explica las ubicaciones, los atajos que los
+  ejecutan y cuáles siguen activos o son heredados.
 
 ## Los archivos de los Dotfiles:
 
 | Carpeta | Contenido |
 |---|---|
 | `~/.config/<app>` | Config de cada programa que usa el dotfile |
-| `~/.dots/` | Lógica y recursos propios: `Manual/`, `aspire-tools/` (crates Rust), `scripts/` (legacy), `assets/` |
+| `~/.dots/` | Lógica y recursos propios: `Manual/`, `aspire/` (crates Rust), `scripts/` (legacy), `assets/` |
 
 
 ### Compositor y sesión
 
-| Compositor: Mangowm (cambiar la configuración tipo config a toml)
-| 
+| Compositor: Mangowm (configuración en TOML) |
+|---|
+
 ### Lanzadores y menú
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
 | **aspire-menu** | Menú global del dotfile (parte 03) | `menu.toml` (ver parte 03) | Parte 03 de este Manual |
-| **rofi-wayland** | Powermenus, launchers, applets y selectores de estilo (`rofi -dmenu`) | `~/.config/rofi/` | `man rofi` |
+| **rofi-wayland** | Lanzador `drun`, listas `dmenu` y powermenu | `~/.config/rofi/` | Parte 08, `man rofi` |
 
 ### Color y fondo
 
@@ -53,62 +59,61 @@ para el lanzador rápido de aplicaciones (`Alt+espacio`); `rofi` para
 | **matugen** | Genera la paleta desde el wallpaper | `~/.config/matugen/` (+ plantillas) | `matugen --help` |
 | **tinty** | Gestor y aplicador de temas | `~/.config/tinty/`, temas en `~/.local/share/tinted-theming/` | `tinty --help`, `tinty list` |
 
-### Gestor de archivos (D)
+### Gestor de archivos
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
-| **aspire-files** | Gestor de archivos en Rust, tematizable | `~/.config/aspire-files/config.toml` | Parte 06, README del crate |
+| **favnyr** | Gestor de archivos principal (Slint, rápido, workspaces/pestañas) | `~/.config/favnyr/config.toml` | Parte 06, `favnyr` |
+| **yazi** | Gestor de archivos en terminal (secundario) | `~/.config/yazi/` | `yazi --help`, `?` dentro |
+| **thunar / pcmanfm** | Gestores gráficos auxiliares | `~/.config/Thunar/`, `~/.config/pcmanfm/` | — |
 
-### Música en terminal (D)
+### Herramientas TUI previstas
+
+| Programa | Para qué | Estado | Aprender |
+|---|---|---|---|
+| **aspire-tools** | TUI multipropósito; renombre previsto de `aspire-tui` | Funciones por definir | Parte 09 |
+| **aspire-team** | Cliente de Steam en terminal (TUI ratatui para Aurelia) | Documentado | Parte 10 |
+
+
+
+### Terminales y shell
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
-| **aspire-music** | Reproductor de música TUI (Ratatui+Tokio; motor MPV + yt-dlp) | `aspire-music/config.toml` (en el crate) | Parte 08 |
-# Tambien puedes instalar algún otro reproductor diferente desde: aspire-menu/Install/
-
-
-
-### Terminales y shell (D)
-
-| Programa | Para qué | Config | Aprender |
-|---|---|---|---|
-| **Rio Terminal** | Terminal nativa Wayland (principal) | `~/.config/foot/` | `man foot`, `man foot.ini` |
+| **Rio** | Terminal principal (Wayland nativo) | `~/.config/rio/` | `rio --help`, `man rio` |
+| **foot** | Terminal secundaria | `~/.config/foot/` | `man foot`, `man foot.ini` |
 | **kitty** | Terminal alternativa | `~/.config/kitty/` | `kitty --help`, `man kitty` |
 | **alacritty** | Terminal alternativa | `~/.config/alacritty/` | `man alacritty` |
 | **ghostty** | Terminal alternativa | `~/.config/ghostty/` | `ghostty --help` |
-| foot | Terminal alternativa | ~/.config/foot/foot.ini
 
-
-### Audio, red, hardware (D)
+### Audio, red, hardware
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
 | **pipewire** (+ wireplumber) | Audio | — | `wpctl status`, `man wpctl` |
 | **pamixer / wpctl** | Volumen desde scripts/atajos | — | `pamixer --help` |
 | **brightnessctl** | Brillo desde scripts/atajos | — | `brightnessctl --help` |
-| **iwd / impala** | WiFi (CLI/TUI) | — | `man iwd`, `impala --help` |
-| **bluetui / bluez** | Bluetooth | — | `bluetui --help` |
-| **wiremix** | Mezclador TUI de PipeWire | — | `wiremix --help` |
+| **iwd (CLI: `iwctl`) / impala** | WiFi. `iwd` corre como demonio (`/usr/lib/iwd/iwd`) y es el backend que usa **impala**; el módulo de red de Waybar abre impala con clic. | — | `iwctl --help`, `impala --help` |
+| **bluetui / bluez** | Bluetooth; el módulo Bluetooth de Waybar abre bluetui con clic. | — | `bluetui --help` |
+| **wiremix** | Mezclador TUI de PipeWire; lo abre el módulo de volumen de Waybar. | — | `wiremix --help` |
+| **power-profiles-daemon** (`powerprofilesctl`) | Perfiles de energía; lo consulta el menú Rofi de perfiles y la TUI `aspire-battery`. | — | `powerprofilesctl --help` |
 
-### Captura y utilidades (D)
+### Captura y utilidades
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
 | **grim + slurp** | Capturas (pantalla / región) | — | `man grim`, `man slurp` |
 | **wl-clipboard** (`wl-copy`) | Portapapeles en Wayland | — | `man wl-copy` |
-| **cliphist** | Historial del portapapeles | — | `cliphist --help` |
-| **clipse** | Daemon de portapapeles (usado por aspire-clip) | `~/.config/clipse/` | `clipse --help` |
+| **cliphist** | Historial del portapapeles (lo lee aspire-clip) | — | `cliphist --help` |
 | **swaylock** | Bloqueo de pantalla | `~/.config/swaylock/` (si existe) | `man swaylock` |
-| **yazi** | Gestor de archivos en terminal | `~/.config/yazi/` (si existe) | `yazi --help`, `?` dentro |
-| **thunar / pcmanfm** | Gestores gráficos | `~/.config/Thunar/`, `~/.config/pcmanfm/` | — |
-| **btop / htop** | Monitor del sistema | `~/.config/btop/` | `man btop` |
+| **btop / htop** | Monitor del sistema; el módulo CPU de Waybar abre btop con clic. | `~/.config/btop/` | `btop --help` |
 | **fastfetch / neofetch** | Info del sistema | `~/.config/fastfetch/`, `~/.config/neofetch/` | `man fastfetch` |
 | **peaclock** | Reloj en terminal | — | `peaclock --help` |
 | **cava** | Visualizador de audio | `~/.config/cava/` | `man cava` |
 | **mpv** | Reproductor | `~/.config/mpv/` | `man mpv` |
 | **rofi-calc / rofi-emoji** | Calculadora y emojis vía rofi | — | Dentro del propio rofi |
 
-### Editores y apps (D)
+### Editores y apps
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|

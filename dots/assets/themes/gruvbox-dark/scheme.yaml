@@ -1,0 +1,27 @@
+system: "base16"
+name: "Gruvbox Dark"
+author: "morhetz (https://github.com/morhetz/gruvbox)"
+variant: "dark"
+# Valores oficiales de morhetz/gruvbox (gruvbox.vim).
+# En fondo oscuro gruvbox usa los acentos `bright_*` (vivos) para no perderse
+# sobre el café oscuro: rojo #fb4934, naranja #fe8019, amarillo #fabd2f,
+# verde #b8bb26, aqua #8ec07c, azul #83a598, púrpura #d3869b.
+# Los `neutral_*` son los apagados de la versión 16-colores y son los que
+# hacían que todo se vea café.
+palette:
+  base00: "#282828" # dark0
+  base01: "#3c3836" # dark1
+  base02: "#504945" # dark2
+  base03: "#665c54" # dark3
+  base04: "#928374" # gray
+  base05: "#ebdbb2" # light1 (fg)
+  base06: "#fbf1c7" # light0
+  base07: "#f9f5d7" # light0_hard
+  base08: "#fb4934" # bright_red
+  base09: "#fe8019" # bright_orange
+  base0A: "#fabd2f" # bright_yellow
+  base0B: "#b8bb26" # bright_green
+  base0C: "#8ec07c" # bright_aqua
+  base0D: "#83a598" # bright_blue
+  base0E: "#d3869b" # bright_purple
+  base0F: "#9d0006" # faded_red

@@ -221,6 +221,7 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
                 selectedtext: ct.selectedtext,
                 active: ct.active,
                 urgent: ct.urgent,
+                focus: ct.focus,
                 ansi,
             }
         } else {

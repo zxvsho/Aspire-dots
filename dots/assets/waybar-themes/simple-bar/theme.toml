@@ -1,0 +1,33 @@
+[theme]
+id = "simple-bar"
+name = "Simple Bar"
+version = "1.0.0"
+author = "Mangowm_dots"
+description = "Barra superior simple con fondo sólido, texto en color de acento y módulos espacados."
+
+[modules]
+required = [
+    "dwl/tags",
+    "dwl/mode",
+    "wlr/window",
+    "mpris",
+    "privacy",
+    "clock",
+    "cpu",
+    "temperature",
+    "memory",
+    "disk",
+    "battery",
+    "network",
+    "bluetooth",
+    "pulseaudio"
+]
+optional = [
+    "rio",
+    "impala",
+    "bluetui",
+    "btop",
+    "wiremix",
+    "aspire-menu"
+]
+

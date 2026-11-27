@@ -276,7 +276,7 @@ aspire_restore_configs() {
 # ---------------------------------------------------------------------------
 # Compilar apps Aspire
 # ---------------------------------------------------------------------------
-ASPIRE_LIB_CRATES=(core)
+ASPIRE_LIB_CRATES=(core graph)
 
 aspire_is_lib_crate() {
   local app=$1 c

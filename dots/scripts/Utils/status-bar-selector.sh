@@ -17,7 +17,7 @@ get_current() {
     if [[ -f "$STATE_FILE" ]]; then
         cat "$STATE_FILE"
     else
-        echo "waybar"  # default
+        echo "mangobar"  # default
     fi
 }
 

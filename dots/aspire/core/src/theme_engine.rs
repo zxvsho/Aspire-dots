@@ -130,6 +130,9 @@ pub struct Palette {
     pub selectedtext: Rgb,
     pub active: Rgb,
     pub urgent: Rgb,
+    /// Acento para el borde enfocado de Mango (focus_color / maximized_screen_color).
+    /// Por defecto vale `selected`; los paquetes pueden definir `focus` en colors.toml.
+    pub focus: Rgb,
     pub ansi: [Option<Rgb>; 16],
 }
 
@@ -160,12 +163,15 @@ impl Palette {
             ("on_surface_variant", "on_background"),
             ("outline", "surface_container"),
         ];
+        let selected = role("primary").context("matugen no devolvió primary")?;
         Ok(Self {
             background: role("background").context("matugen no devolvió background")?,
             background_alt: role("surface_container")
                 .context("matugen no devolvió surface_container")?,
             foreground: role("on_background").context("matugen no devolvió on_background")?,
-            selected: role("primary").context("matugen no devolvió primary")?,
+            selected,
+            // matugen no tiene un rol de acento distinto para el borde; usa el de selección.
+            focus: selected,
             selectedtext: Rgb::from_hex("#000000").unwrap(),
             active: role("primary_container").context("matugen no devolvió primary_container")?,
             urgent: role("error").context("matugen no devolvió error")?,
@@ -215,6 +221,8 @@ impl Palette {
             selectedtext: Rgb { r: 0, g: 0, b: 0 },
             active: get("base05")?,
             urgent: get("base08")?,
+            // Sin slot propio para el borde enfocado: mismo acento que `selected`.
+            focus: get("base0d")?,
             ansi: [
                 get("base00"),                   // color0  = base00
                 dark1.or_else(|| get("base08")), // color1  = base08
@@ -406,10 +414,10 @@ fn mango_color_values(palette: &Palette) -> [(&'static str, u32); 10] {
     [
         ("root_color", mango_color(palette.background)),
         ("border_color", mango_color(border)),
-        ("focus_color", mango_color(palette.selected)),
+        ("focus_color", mango_color(palette.focus)),
         ("drop_color", mango_color(palette.active)),
         ("split_color", mango_color(palette.active)),
-        ("maximized_screen_color", mango_color(palette.selected)),
+        ("maximized_screen_color", mango_color(palette.focus)),
         ("urgent_color", mango_color(palette.urgent)),
         ("scratchpad_color", mango_color(palette.foreground)),
         ("global_color", mango_color(palette.active)),
@@ -799,6 +807,99 @@ mod tests {
     }
 
     #[test]
+    fn foot_tinty_colors_dark_ini_usa_mapeo_kitty() {
+        let text = std::fs::read_to_string("tests/fixtures/dracula-base24.yaml").unwrap();
+        let slots = parse_tinty_yaml_slots(&text);
+        let base24 = slots.contains_key("base12");
+        let slot = |idx: u8| -> String {
+            let key = match idx {
+                0 => "base00",
+                1 => "base08",
+                9 => {
+                    if base24 {
+                        "base12"
+                    } else {
+                        "base08"
+                    }
+                }
+                2 => "base0b",
+                10 => {
+                    if base24 {
+                        "base14"
+                    } else {
+                        "base0b"
+                    }
+                }
+                3 => "base0a",
+                11 => {
+                    if base24 {
+                        "base13"
+                    } else {
+                        "base0a"
+                    }
+                }
+                4 => "base0d",
+                12 => {
+                    if base24 {
+                        "base16"
+                    } else {
+                        "base0d"
+                    }
+                }
+                5 => "base0e",
+                13 => {
+                    if base24 {
+                        "base17"
+                    } else {
+                        "base0e"
+                    }
+                }
+                6 => "base0c",
+                14 => {
+                    if base24 {
+                        "base15"
+                    } else {
+                        "base0c"
+                    }
+                }
+                7 => "base05",
+                8 => "base03",
+                15 => "base07",
+                _ => "base00",
+            };
+            slots.get(key).cloned().unwrap_or_default()
+        };
+        let out = foot_colors_dark_ini(&slot);
+        let expected = format!(
+            "[colors-dark]\nforeground={}\nbackground={}\nregular0={}\nregular1={}\nregular2={}\nregular3={}\nregular4={}\nregular5={}\nregular6={}\nregular7={}\nbright0={}\nbright1={}\nbright2={}\nbright3={}\nbright4={}\nbright5={}\nbright6={}\nbright7={}\n",
+            slot(7),
+            slot(0),
+            slot(0),
+            slot(1),
+            slot(2),
+            slot(3),
+            slot(4),
+            slot(5),
+            slot(6),
+            slot(7),
+            slot(8),
+            slot(9),
+            slot(10),
+            slot(11),
+            slot(12),
+            slot(13),
+            slot(14),
+            slot(15),
+        );
+        assert_eq!(out, expected);
+        assert!(out.starts_with("[colors-dark]\n"));
+        assert!(!out.contains('#'));
+        // claves presentes en orden regular0..7 y bright0..7
+        assert!(out.contains("regular7="));
+        assert!(out.contains("bright7="));
+    }
+
+    #[test]
     fn mango_focused_border_uses_tinty_accent_not_base04_or_urgent() {
         let text = std::fs::read_to_string("tests/fixtures/dracula-base24.yaml").unwrap();
         let slots = parse_tinty_yaml_slots(&text);
@@ -823,6 +924,7 @@ mod tests {
             selectedtext: Rgb::from_hex("#000000").unwrap(),
             active: Rgb::from_hex("#f8f8f2").unwrap(),
             urgent: Rgb::from_hex("#ff5555").unwrap(),
+            focus: Rgb::from_hex("#bd93f9").unwrap(),
             ansi: [None; 16],
         };
         let values = mango_color_values(&palette)
@@ -833,6 +935,60 @@ mod tests {
         assert_eq!(values["maximized_screen_color"], 0xbd93f9ff);
         assert_eq!(values["urgent_color"], 0xff5555ff);
         assert_ne!(values["focus_color"], values["urgent_color"]);
+    }
+
+    fn write_colors_toml(dir: &Path, body: &str) -> PathBuf {
+        let _ = std::fs::create_dir_all(dir);
+        let path = dir.join("colors.toml");
+        std::fs::write(&path, body).unwrap();
+        path
+    }
+
+    #[test]
+    fn colors_toml_focus_overrides_selected() {
+        let dir = test_directory();
+        let path = write_colors_toml(
+            &dir,
+            "background = \"#191724\"\n\
+             background_alt = \"#1f1d2e\"\n\
+             foreground = \"#e0def4\"\n\
+             selected = \"#908caa\"\n\
+             selectedtext = \"#191724\"\n\
+             active = \"#c4a7e7\"\n\
+             urgent = \"#eb6f92\"\n\
+             focus = \"#a7c080\"\n",
+        );
+        let palette = palette_from_colors_toml(&path).unwrap();
+        assert_eq!(palette.focus, Rgb::from_hex("#a7c080").unwrap());
+        assert_eq!(palette.selected, Rgb::from_hex("#908caa").unwrap());
+        let values = mango_color_values(&palette)
+            .into_iter()
+            .collect::<HashMap<_, _>>();
+        assert_eq!(values["focus_color"], 0xa7c080ff);
+        assert_eq!(values["maximized_screen_color"], 0xa7c080ff);
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn colors_toml_focus_falls_back_to_selected() {
+        let dir = test_directory();
+        let path = write_colors_toml(
+            &dir,
+            "background = \"#191724\"\n\
+             background_alt = \"#1f1d2e\"\n\
+             foreground = \"#e0def4\"\n\
+             selected = \"#908caa\"\n\
+             selectedtext = \"#191724\"\n\
+             active = \"#c4a7e7\"\n\
+             urgent = \"#eb6f92\"\n",
+        );
+        let palette = palette_from_colors_toml(&path).unwrap();
+        assert_eq!(palette.focus, Rgb::from_hex("#908caa").unwrap());
+        let values = mango_color_values(&palette)
+            .into_iter()
+            .collect::<HashMap<_, _>>();
+        assert_eq!(values["focus_color"], 0x908caaff);
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]
@@ -1173,7 +1329,27 @@ fn write_tinty_terminals(slots: &HashMap<String, String>) -> Result<()> {
         }
         let _ = std::fs::write(alacritty_dir.join("colors.toml"), out);
     }
+
+    let foot_dir = dir.join("foot");
+    if foot_dir.is_dir() {
+        let _ = std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot));
+    }
     Ok(())
+}
+
+/// Contenido de `foot/colors-dark.ini` para el motor tinty.
+/// Hex sin `#` (formato que espera foot), sin alpha (paridad con la
+/// plantilla matugen de foot).
+fn foot_colors_dark_ini(slot: &dyn Fn(u8) -> String) -> String {
+    let mut out = String::from("[colors-dark]\n");
+    out.push_str(&format!("foreground={}\nbackground={}\n", slot(7), slot(0)));
+    for i in 0..8u8 {
+        out.push_str(&format!("regular{i}={}\n", slot(i)));
+    }
+    for i in 0..8u8 {
+        out.push_str(&format!("bright{i}={}\n", slot(8 + i)));
+    }
+    out
 }
 
 // ---------------------------------------------------------------------------
@@ -1211,6 +1387,8 @@ struct ColorsTomlFile {
     #[serde(default)]
     urgent: String,
     #[serde(default)]
+    focus: Option<String>,
+    #[serde(default)]
     ansi: std::collections::HashMap<String, String>,
 }
 
@@ -1231,14 +1409,23 @@ pub fn palette_from_colors_toml(path: &Path) -> Result<Palette> {
             }
         }
     }
+    let selected = Rgb::from_hex(&ct.selected).context("selected inválido")?;
+    // `focus` es opcional: si falta, cae a `selected` (comportamiento previo).
+    let focus = ct
+        .focus
+        .as_deref()
+        .map(|v| Rgb::from_hex(v).context("focus inválido"))
+        .transpose()?
+        .unwrap_or(selected);
     Ok(Palette {
         background: Rgb::from_hex(&ct.background).context("background inválido")?,
         background_alt: Rgb::from_hex(&ct.background_alt).context("background_alt inválido")?,
         foreground: Rgb::from_hex(&ct.foreground).context("foreground inválido")?,
-        selected: Rgb::from_hex(&ct.selected).context("selected inválido")?,
+        selected,
         selectedtext: Rgb::from_hex(&ct.selectedtext).unwrap_or(Rgb { r: 0, g: 0, b: 0 }),
         active: Rgb::from_hex(&ct.active).context("active inválido")?,
         urgent: Rgb::from_hex(&ct.urgent).context("urgent inválido")?,
+        focus,
         ansi: std::array::from_fn(|i| ansi[i]),
     })
 }
@@ -1285,6 +1472,10 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
             out.push_str(&format!("{name} = '#{}'\\n", slot(i as u8 + 8)));
         }
         let _ = std::fs::write(alacritty_dir.join("colors.toml"), out);
+    }
+    let foot_dir = dir.join("foot");
+    if foot_dir.is_dir() {
+        let _ = std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot));
     }
     Ok(())
 }

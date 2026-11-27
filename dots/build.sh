@@ -17,7 +17,7 @@ source "$DOTS_DIR/scripts/lib.sh"
 usage() {
   printf 'Uso: %s [app|all] [--no-link] [--dry-run]\n' "$0"
   printf '\n'
-  printf '  app        Nombre de la app (aspire-bar, aspire-bg, aspire-files, ...)\n'
+  printf '  app        Nombre de la app (aspire-bg, aspire-files, ...)\n'
   printf '  all        Compila todas (por defecto)\n'
   printf '  --no-link  No recrea los enlaces en ~/.local/bin\n'
   printf '  --dry-run  Muestra las acciones sin ejecutarlas\n'

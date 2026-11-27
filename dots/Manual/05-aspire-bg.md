@@ -24,12 +24,10 @@ de la carpeta y permite cambiarla, ordenarla y actualizarla desde la barra.
 
 ## Modo local
 
-La ventana se presenta centrada sobre el fondo, con un tamaño que se adapta a
-la resolución del monitor (equivalente a 1000×640 en una pantalla de
-referencia 1080p). La cuadrícula muestra hasta 30 fondos de la carpeta
-configurada, en tres columnas. Acepta imágenes PNG, JPEG, WebP, BMP y GIF,
-además de vídeos MP4, M4V, WebM, MKV, MOV, AVI y OGV. La vista previa se carga
-en segundo plano y se guarda en `~/.cache/aspire-bg/`.
+La cuadrícula muestra hasta 40 fondos de la carpeta configurada, en tres
+columnas. Acepta imágenes PNG, JPEG, WebP, BMP y GIF, además de vídeos MP4,
+M4V, WebM, MKV, MOV, AVI y OGV. La vista previa se carga en segundo plano y se
+guarda en `~/.cache/aspire-bg/`.
 
 Haz clic en una miniatura para aplicar el fondo. También puedes enfocar una
 miniatura con el teclado y pulsar **Enter**. Después de aplicarlo, Aspire BG
@@ -54,7 +52,7 @@ En **Options** se encuentran:
 - **Sort by**: `Random`, `Last modified`, `Date added` o `Oldest first`.
 - **Subfolders**: incluye subdirectorios.
 - **Hidden files**: incluye entradas ocultas.
-- **Folder**: abre `aspire-files` para elegir otra carpeta.
+- **Folder**: abre un selector de carpetas GTK integrado.
 - **Exit**: cierra la aplicación.
 - **Wallhaven**: abre el modo en línea si está compilado con esa característica.
 
@@ -63,8 +61,8 @@ guardan en `~/.config/aspire-bg/config.ini`.
 
 ### Orden y actualización
 
-La selección aleatoria usa muestreo de la carpeta y muestra como máximo 30
-elementos. Los otros órdenes muestran hasta 30 archivos según su fecha de
+La selección aleatoria usa muestreo de la carpeta y muestra como máximo 40
+elementos. Los otros órdenes muestran hasta 40 archivos según su fecha de
 modificación o creación. **Refresh** vuelve a hacer esa selección; no vuelve a
 mostrar la carpeta completa de una sola vez. **Random** aplica uno de los
 elementos que ya están visibles.

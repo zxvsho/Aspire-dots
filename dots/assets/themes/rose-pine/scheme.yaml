@@ -1,0 +1,24 @@
+system: "base16"
+name: "Rosé Pine"
+author: "Emilia Dunfelt <edun@dunfelt.se>"
+variant: "dark"
+# Mapping oficial: https://github.com/tinted-theming/schemes/blob/master/base16/rose-pine.yaml
+# Una única desviación: base07 (bright white) en #ffffff (como en dracula); el oficial usa #524f67 (highlight high), demasiado oscuro para bright7.
+# Los slots 10-15 (bright) heredan de los normales en base16.
+palette:
+  base00: "#191724" # base, superficie principal
+  base01: "#1f1d2e" # surface
+  base02: "#26233a" # overlay
+  base03: "#6e6a86" # muted (comentarios)
+  base04: "#908caa" # subtle (gris2)
+  base05: "#e0def4" # text
+  base06: "#e0def4" # sin variante clara; igual que base05 (como dracula)
+  base07: "#ffffff" # bright white
+  base08: "#eb6f92" # love   (rojo)
+  base09: "#f6c177" # gold   (cálido)
+  base0A: "#ebbcba" # rose   (cálido suave)
+  base0B: "#31748f" # pine   (verde)
+  base0C: "#9ccfd8" # foam   (aqua)
+  base0D: "#c4a7e7" # iris   (acento)
+  base0E: "#f6c177" # gold   (slot magenta según mapping oficial)
+  base0F: "#524f67" # highlight high (marrón/gris)

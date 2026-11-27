@@ -1,7 +1,7 @@
 background     = "#282a36"
 background_alt = "#21222c"
 foreground     = "#f8f8f2"
-selected       = "#bd93f9"
+selected       = "#c9a0ff"
 selectedtext   = "#282a36"
 active         = "#bd93f9"
 urgent         = "#ff5555"

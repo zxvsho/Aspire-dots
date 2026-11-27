@@ -87,7 +87,11 @@ impl Reload for TerminalsReload {
         }
         if process_running("rio") {
             if let Ok(dir) = config_dir() {
-                for path in [dir.join("rio/config.toml"), dir.join("rio/themes/matugen.toml")] {
+                for path in [
+                    dir.join("rio/config.toml"),
+                    dir.join("rio/themes/aspire.toml"),
+                    dir.join("rio/themes/matugen.toml"),
+                ] {
                     let _ = std::process::Command::new("touch")
                         .arg(&path)
                         .stdin(std::process::Stdio::null())

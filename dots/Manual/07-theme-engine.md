@@ -63,6 +63,31 @@ sin subdirectorios ni ejecución de comandos.
 
 Después de aplicar la paleta, `aspire-core` conserva las señales y
 comandos de recarga existentes para Mango, Mako, terminales y Waybar.
+Waybar se declara explícitamente en `~/.config/theme-engine/targets.toml`:
+
+```toml
+[waybar]
+signal = "SIGUSR2"
+process = "waybar"
+```
+
+Así recarga `config.jsonc` y `style.css` al final de `apply_system()` y toma
+los `@define-color` nuevos de `current/colors.css`. Sin esa entrada, GTK
+puede conservar en caché la paleta anterior y la barra queda con los colores
+del tema anterior hasta reiniciarla a mano.
+
+Las plantillas de terminales/rofi de `~/.config/tinty/config.toml` están
+desactivadas: `aspire-core` es el único que escribe `foot/colors-dark.ini`,
+`rio.toml` y `rofi/colors/matugen-wallpaper.rasi` desde la paleta aplicada,
+así que el color de fuentes y selección coincide con el tema Tinty activo. El
+destino `[rio]` de `targets.toml` toca también `themes/aspire.toml` y
+`themes/matugen.toml` para que Rio recargue el tema, no solo `config.toml`.
+
+El tema `simple-bar` usa el acento del tema con `alpha(@accent, 0.85)` en
+texto e iconos (más suave, sin dejar de ser el color del sistema). Se corrigió
+un `@define-color urgent @urgent;` autorreferencial que impedía resolver la
+paleta al recargar.
+
 Los consumidores que leen `colors.rasi` buscan primero
 `current/colors.rasi` y luego el archivo canónico anterior en la raíz.
 

@@ -7,7 +7,7 @@ Documento para implementar en el dotfile Aspire (MangoWM, Arch Linux, Wayland). 
 ## 1. Contexto del proyecto
 
 - Dotfile con compositor MangoWM. Repo de trabajo: `~/Proyectos/Mangowm_dots/` (remoto `zxvsho/Mangowm_dots`). Sistema vivo: `~/.dots/` + `~/.config/`.
-- Herramientas propias en Rust + GTK4 (Relm4 en `aspire-bg`, `aspire-menu` y `aspire-themes`; layer-shell donde aplica), todas con prefijo `aspire-` y agrupadas como la familia **aspire-tools**: `aspire-menu`, `aspire-bg`, `aspire-clip`, `aspire-files` y `aspire-themes`.
+- Herramientas propias en Rust (`aspire-menu` y `aspire-clip` ya van sobre SCTK + tiny-skia + cosmic-text, sin GTK; `aspire-bg` y `aspire-themes` siguen en Relm4 0.11/GTK4). El gestor legado `aspire-files` será reemplazado por `favnyr`; sus detalles quedan fuera de esta especificación.
 - Crate compartido `aspire-core` (`.dots/aspire/core/`): motor de color (`theme_engine.rs`), lectura de paleta (`colors.rs`, `colors::load_theme_colors`).
 - Filosofía: nada residente propio; cada herramienta se lanza bajo demanda y termina. Arranque objetivo ~150 ms. Sin scripts shell para generar configuración.
 - Motores de color: **matugen** (deriva la paleta del fondo) y **tinty** (esquema base16/base24 fijo; cambiar el fondo no cambia los colores). El motor activo está en `~/.config/color-engine/active`.
@@ -131,7 +131,7 @@ Todas las operaciones sobre enlaces deben ser idempotentes y no fallar si el des
 
 ## 8. `aspire-themes` (herramienta nueva)
 
-Binario aparte en Rust con Relm4 0.11 sobre GTK4, mismo patrón que `aspire-clip`: se lanza, se usa y termina. Comparte `aspire-core`. Interfaz en inglés. Todos los textos en un solo módulo de constantes (sin sistema de traducción por ahora).
+Binario aparte en Rust con Relm4 0.11 sobre GTK4, mismo patrón operativo que `aspire-clip` (se lanza, se usa y termina; el stack gráfico de `aspire-clip` ya no es GTK4 sino SCTK + tiny-skia + cosmic-text sobre `aspire-graph` — crate compartida creada para que `aspire-themes` pueda migrar cuando proceda). Comparte `aspire-core`. Interfaz en inglés. Todos los textos en un solo módulo de constantes (sin sistema de traducción por ahora).
 
 ### 8.1 Layout
 
@@ -179,7 +179,7 @@ El dibujo es solo orientativo: la caja izquierda es la lista y las columnas `█
 - **Ventana y lista**: colores del **tema activo**, leídos con `aspire-core` como las demás herramientas.
 - **Solo la tarjeta de vista previa**: colores del **tema seleccionado** (su fondo y su texto). En GTK4, con un `CssProvider` aplicado a ese widget mediante clases propias (`themes-preview`), nunca al display.
 - Razón: si toda la ventana cambiara al navegar, se perdería la referencia del tema actual y habría combinaciones ilegibles.
-- Al aplicar un tema, recargar los colores de la ventana (como `aspire-files` con `notify`) o simplemente esperar a la próxima apertura.
+- Al aplicar un tema, recargar los colores de la ventana con `notify` o esperar a la próxima apertura.
 
 ### 8.4 Atajos (estilo vim, coherentes con `aspire-menu` y `aspire-clip`)
 

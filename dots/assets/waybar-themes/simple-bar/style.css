@@ -1,0 +1,250 @@
+/* aspire — Waybar theme: simple-bar (estilo inspirado en Omarchy)
+ * Barra con fondo sólido del tema, texto e iconos en el color de acento
+ * para notar claramente el cambio de tema.
+ */
+
+@import url("file:///home/miguel/.config/theme-engine/current/colors.css");
+
+/* — Variables base desde theme-engine — */
+@define-color bg            @background;
+@define-color fg            @foreground;
+@define-color accent        @selected;
+@define-color accenttext    @selectedtext;
+@define-color surface       @background-alt;
+@define-color muted         @color8;
+@define-color warning       @color5;
+@define-color ok            @color2;
+
+/* — Fondo de la barra: acento con opacidad baja (GTK no soporta alpha en @define-color,
+   se usa directamente en window#waybar) — */
+
+/* — Base: fondo sólido del tema, texto en acento — */
+* {
+    background-color: @background;
+    color: alpha(@accent, 0.85);
+
+    border: none;
+    border-radius: 0;
+    min-height: 0;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 12px;
+}
+
+window#waybar {
+    background-color: @background;
+    color: alpha(@accent, 0.85);
+}
+
+.modules-left {
+    margin-left: 8px;
+}
+
+.modules-right {
+    margin-right: 8px;
+}
+
+/* — Tags de MangoWM — */
+#workspaces button {
+    all: initial;
+    padding: 0 6px;
+    margin: 0 1.5px;
+    min-width: 9px;
+    background-color: transparent;
+    color: alpha(@accent, 0.85);
+    opacity: 0.4;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 12px;
+    font-weight: bold;
+}
+
+#workspaces button.empty {
+    opacity: 0.25;
+}
+
+#workspaces button:hover {
+    background-color: alpha(@accent, 0.2);
+    color: alpha(@accent, 0.85);
+    opacity: 1;
+}
+
+#workspaces button.active {
+    color: alpha(@accent, 0.85);
+    opacity: 1;
+}
+
+#workspaces button.urgent {
+    color: @urgent;
+    opacity: 1;
+}
+
+/* — Logo de Arch — */
+#custom-arch {
+    margin: 0 7.5px;
+    font-size: 14px;
+    font-weight: bold;
+    color: alpha(@accent, 0.85);
+}
+
+/* — Separador retro fino — */
+#custom-sep {
+    color: @muted;
+    margin: 0 3px;
+    font-size: 12px;
+}
+
+/* — Día de la semana (Inglés) — */
+#custom-weekday {
+    color: alpha(@accent, 0.85);
+    font-weight: bold;
+    margin-right: 5px;
+}
+
+/* — Privacidad: micro, cámara/screenshare y ubicación —
+   El tamaño y la separación reales se configuran en config.jsonc con
+   icon-size (11) e icon-spacing (7); aquí solo se ajustan márgenes. */
+#privacy {
+    margin: 0 6px;
+    padding: 0;
+    color: alpha(@accent, 0.85);
+}
+
+#privacy-item {
+    min-width: 11px;
+    min-height: 11px;
+    margin: 0;
+    padding: 0;
+}
+
+/* — Multimedia MPRIS — */
+#mpris {
+    font-weight: bold;
+    margin: 0 7.5px;
+    color: alpha(@accent, 0.85);
+}
+
+/* — Reloj — */
+#clock {
+    font-weight: bold;
+    margin-left: 0;
+    color: alpha(@accent, 0.85);
+}
+
+/* — System Tray — */
+#tray {
+    font-weight: bold;
+    margin-right: 20px;
+    color: alpha(@accent, 0.85);
+}
+
+#tray > .passive {
+    color: alpha(@accent, 0.85);
+    opacity: 0.5;
+}
+
+#tray > .active {
+    color: alpha(@accent, 0.85);
+}
+
+#tray > .needs-update {
+    color: @urgent;
+}
+
+/* — Red (WiFi/Ethernet) — */
+#network {
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+#network.disconnected {
+    color: alpha(@accent, 0.85);
+    opacity: 0.3;
+}
+
+/* — Bluetooth — */
+#bluetooth {
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+#bluetooth.connected {
+    color: alpha(@accent, 0.85);
+    opacity: 1;
+}
+
+/* — Volumen — */
+#pulseaudio {
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+#pulseaudio.muted {
+    color: alpha(@accent, 0.85);
+    opacity: 0.4;
+}
+
+/* — Brillo — */
+#backlight {
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+/* — CPU — */
+#cpu {
+    min-width: 12px;
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+/* — Batería — */
+#battery {
+    min-width: 12px;
+    font-weight: bold;
+    margin: 0 10px;
+    color: alpha(@accent, 0.85);
+}
+
+#battery.charging {
+    color: alpha(@accent, 0.85);
+}
+
+#battery.warning {
+    color: @warning;
+}
+
+#battery.critical {
+    color: @urgent;
+    animation: blink 1s infinite;
+}
+
+@keyframes blink {
+    50% { opacity: 0.5; }
+}
+
+/* — Tooltip — */
+tooltip {
+    padding: 2px;
+    background-color: @background;
+    color: alpha(@accent, 0.85);
+    border: none;
+    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-size: 11px;
+}
+
+tooltip label {
+    color: alpha(@accent, 0.85);
+}
+
+tooltip .today {
+    color: alpha(@accent, 0.85);
+    font-weight: bold;
+}
+
+tooltip .days, tooltip .weeks, tooltip .weekdays, tooltip .months {
+    color: alpha(@accent, 0.85);
+    opacity: 0.6;
+}

@@ -123,7 +123,7 @@ fn write_toml(path: &Path, values: &[(&str, u32)]) -> Result<()> {
 
         let explanation = match *key {
             "focus_color" => Some(
-                " # Color dinámico del borde enfocado: acento Tinty (base0D) o Matugen (primary).",
+                " # Borde enfocado: `focus` del paquete (colors.toml; si falta, selected/base0D) o Matugen (primary).",
             ),
             "urgent_color" => {
                 Some(" # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error).")
@@ -237,7 +237,7 @@ mod tests {
         );
         assert!(text.contains("# comentario global"));
         assert!(text.contains(
-            "focus_color = 0x99aabbff # Color dinámico del borde enfocado: acento Tinty (base0D) o Matugen (primary)."
+            "focus_color = 0x99aabbff # Borde enfocado: `focus` del paquete (colors.toml; si falta, selected/base0D) o Matugen (primary)."
         ));
         assert!(text.contains(
             "urgent_color = 0xff5555ff # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error)."

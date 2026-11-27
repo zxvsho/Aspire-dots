@@ -2,6 +2,10 @@
 
 Documento para una IA (o persona) que implemente el refactor. Complementa `aspire-themes-spec.md` (secciones 4, 7, 9 y 14). Si hay conflicto, **manda este documento**. Lo marcado con **[verificar]** son suposiciones sobre el sistema que hay que comprobar antes de asumirlas.
 
+Nota de estado: `aspire-files` es el gestor legado y su reemplazo previsto
+es `favnyr`. Las menciones al gestor anterior describen la implementación
+existente, no el alcance funcional de `favnyr`.
+
 ---
 
 ## 1. Objetivo
@@ -16,7 +20,11 @@ El objetivo es que **un solo lugar, `aspire-core`, contenga toda la lógica de**
 - aplicar y revertir un tema;
 - recargar los programas para que vean los cambios de colores, fuentes e iconos, en todo lo que dibuja ventanas (GTK 3, GTK 4, Qt, compositor, barra, notificaciones, terminales y aplicaciones con archivo de tema propio).
 
-Los binarios `aspire-bg`, `aspire-themes`, `aspire-menu`, `aspire-clip` y `aspire-files` pasan a ser **interfaces finas** que llaman a funciones de `aspire-core`. **Ningún binario `aspire-*` lanza a otro.**
+Los binarios `aspire-bg`, `aspire-themes`, `aspire-menu` y `aspire-clip`
+pasan a ser **interfaces finas** que llaman a funciones de `aspire-core`.
+El gestor legado `aspire-files` queda fuera de este alcance; la integración
+del futuro `favnyr` se definirá al completar su migración. **Ningún binario
+`aspire-*` lanza a otro.**
 
 ## 2. Reglas de arquitectura
 
@@ -27,7 +35,7 @@ Los binarios `aspire-bg`, `aspire-themes`, `aspire-menu`, `aspire-clip` y `aspir
 4. Los errores se propagan con `Result` y se informan. Prohibido `let _ = …` sobre operaciones que pueden fallar. Un fallo en un paso de recarga no aborta el resto: se registra y se continúa.
 5. Todas las operaciones son idempotentes (enlaces, copias, recargas): repetirlas no falla ni duplica nada.
 6. Nada residente propio. Arranque objetivo de las herramientas gráficas: ~150 ms. Aplicar un tema con motor tinty: < 200 ms, sin contar las recargas externas lentas.
-7. Rust + Relm4 0.11 sobre GTK4, sin libadwaita. Sin scripts shell para generar configuración. Comentarios y commits en español; interfaz de usuario en inglés.
+7. Rust sobre SCTK + tiny-skia + cosmic-text (apps de la familia aspire-graph, sin GTK) o, mientras no migren, Relm4 0.11 sobre GTK4; en ambos casos sin libadwaita. Sin scripts shell para generar configuración. Comentarios y commits en español; interfaz de usuario en inglés.
 
 ## 3. Módulos de `aspire-core`
 
@@ -180,7 +188,9 @@ Con motor tinty y `base24-dracula`, `colors.css` sale con `background-alt = #ff6
 - **`aspire-bg`**: conserva todas sus opciones de línea de comandos (`--restore`, `--random`, `--set-engine`, `--set-tinty-theme`, `--apply-colors`, etc.), pero cada una pasa a ser una llamada a `aspire-core`. Su interfaz gráfica llama a `wallpaper`, `palette` y `reload` de core. Con motor tinty y un tema activo, la carpeta por defecto es `<tema>/wallpapers/`, con opción de volver a la carpeta global.
 - **`aspire-themes`**: llama a `apply_theme` de core; ya no ejecuta `aspire-bg`. Muestra por stderr cualquier error (prohibido `let _ =` en `apply_current`).
 - **`aspire-menu`**: los ítems `matugen` / `tinty` llaman a `set_engine` de core en lugar de lanzar `aspire-bg --set-engine`. Si hoy esa lógica está en `main.rs`, queda como una llamada a core.
-- **`aspire-clip` y `aspire-files`**: solo leen la paleta con `aspire-core` y vigilan `current/` con `notify` para reaplicar su CSS.
+- **`aspire-clip`**: lee la paleta con `aspire-core` y vigila `current/`
+  con `notify` para reaplicar su CSS. La integración de temas del futuro
+  `favnyr` se definirá por separado.
 
 ## 9. Tarjeta de vista previa de `aspire-themes` (información)
 
