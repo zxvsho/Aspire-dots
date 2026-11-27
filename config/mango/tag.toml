@@ -1,3 +1,4 @@
+# Layout predeterminado para los nueve tags.
 [[rule.tag_rule]]
 id = 1
 layout_name = "dwindle"

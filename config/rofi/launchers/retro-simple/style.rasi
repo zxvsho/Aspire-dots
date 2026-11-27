@@ -1,0 +1,236 @@
+/**
+ * Retro Simple — Rofi theme para menús dmenu
+ * Estilo retro minimalista: bordes de color, fondo sólido, fuente monoespaciada.
+ */
+
+/*****----- Configuration -----*****/
+configuration {
+    modi: "drun";
+    show-icons: false;
+    display-drun: "";
+    drun-display-format: "{name}";
+}
+
+/*****----- Global Properties -----*****/
+@import "/home/miguel/.config/rofi/colors/matugen-wallpaper.rasi"
+
+* {
+    font: "JetBrainsMono Nerd Font 12";
+    border-colour:       @active;
+    background-colour:   @background;
+    foreground-colour:   @foreground;
+    alternate-background: @background-alt;
+    normal-background:     @background;
+    normal-foreground:     @foreground;
+    urgent-background:     @urgent;
+    urgent-foreground:     @background;
+    active-background:     @active;
+    active-foreground:     @background;
+    selected-normal-background:     @active;
+    selected-normal-foreground:     @background;
+    selected-urgent-background:     @active;
+    selected-urgent-foreground:     @background;
+    selected-active-background:     @urgent;
+    selected-active-foreground:     @background;
+    alternate-normal-background: @background;
+    alternate-normal-foreground: @foreground;
+    alternate-urgent-background: @urgent;
+    alternate-urgent-foreground: @background;
+    alternate-active-background: @active;
+    alternate-active-foreground: @background;
+}
+
+/*****----- Main Window -----*****/
+window {
+    transparency: "real";
+    location: center;
+    anchor: center;
+    fullscreen: false;
+    width: 500px;
+    x-offset: 0px;
+    y-offset: 0px;
+    enabled: true;
+    margin: 0px;
+    padding: 0px;
+    border: 2px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    cursor: "default";
+    background-color: @background-colour;
+}
+
+/*****----- Main Box -----*****/
+mainbox {
+    enabled: true;
+    spacing: 0px;
+    margin: 0px;
+    padding: 0px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: transparent;
+    children: [ "inputbar", "listview" ];
+}
+
+/*****----- Inputbar -----*****/
+inputbar {
+    enabled: true;
+    spacing: 10px;
+    margin: 0px;
+    padding: 8px 12px;
+    border: 0px 0px 1px solid 0px;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: @background-colour;
+    text-color: @foreground-colour;
+    children: [ "prompt", "entry" ];
+}
+
+prompt {
+    enabled: true;
+    background-color: inherit;
+    text-color: @active;
+}
+
+textbox-prompt-colon {
+    enabled: true;
+    expand: false;
+    str: "";
+    background-color: inherit;
+    text-color: inherit;
+}
+
+entry {
+    enabled: true;
+    background-color: inherit;
+    text-color: @foreground;
+    cursor: text;
+}
+
+/*****----- Listview -----*****/
+listview {
+    enabled: true;
+    columns: 1;
+    lines: 8;
+    cycle: true;
+    scrollbar: false;
+    layout: vertical;
+    reverse: false;
+    fixed-height: true;
+    fixed-columns: true;
+    spacing: 0px;
+    margin: 0px;
+    padding: 4px 0px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: transparent;
+    text-color: @foreground-colour;
+    cursor: "default";
+}
+
+/*****----- Elements -----*****/
+element {
+    enabled: true;
+    spacing: 0px;
+    margin: 0px;
+    padding: 4px 12px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: transparent;
+    text-color: @foreground-colour;
+    cursor: pointer;
+}
+
+element normal.normal {
+    background-color: var(normal-background);
+    text-color: var(normal-foreground);
+}
+
+element normal.urgent {
+    background-color: var(urgent-background);
+    text-color: var(urgent-foreground);
+}
+
+element normal.active {
+    background-color: var(active-background);
+    text-color: var(active-foreground);
+}
+
+element selected.normal {
+    background-color: var(selected-normal-background);
+    text-color: var(selected-normal-foreground);
+}
+
+element selected.urgent {
+    background-color: var(selected-urgent-background);
+    text-color: var(selected-urgent-foreground);
+}
+
+element selected.active {
+    background-color: var(selected-active-background);
+    text-color: var(selected-active-foreground);
+}
+
+element alternate.normal {
+    background-color: var(alternate-normal-background);
+    text-color: var(alternate-normal-foreground);
+}
+
+element alternate.urgent {
+    background-color: var(alternate-urgent-background);
+    text-color: var(alternate-urgent-foreground);
+}
+
+element alternate.active {
+    background-color: var(alternate-active-background);
+    text-color: var(alternate-active-foreground);
+}
+
+element-icon {
+    background-color: transparent;
+    text-color: inherit;
+    cursor: inherit;
+}
+
+element-text {
+    background-color: transparent;
+    text-color: inherit;
+    highlight: inherit;
+    cursor: inherit;
+    vertical-align: 0.5;
+    horizontal-align: 0.0;
+}
+
+/*****----- Message -----*****/
+message {
+    enabled: true;
+    margin: 0px;
+    padding: 0px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: transparent;
+    text-color: @foreground-colour;
+}
+
+textbox {
+    padding: 10px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: @alternate-background;
+    text-color: @foreground-colour;
+    vertical-align: 0.5;
+    horizontal-align: 0.0;
+}
+
+error-message {
+    padding: 10px;
+    border: 0px solid;
+    border-radius: 0px;
+    border-color: @border-colour;
+    background-color: @background-colour;
+    text-color: @foreground-colour;
+}

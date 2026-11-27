@@ -12,8 +12,8 @@ mako >/dev/null 2>&1 &
 # Fondos y colores del escritorio (sustituye a waypaper)
 ~/.local/bin/aspire-bg --restore &
 
-# Top bar
-#mangobar >/dev/null 2>&1 &
+# Top bar (waybar)
+waybar >/tmp/waybar.log 2>&1 &
 
 # Iniciar WOB (Wayland Overlay Bar)
 rm -f /tmp/wobpipe
@@ -25,3 +25,7 @@ echo "Xft.dpi: 140" | xrdb -merge
 
 # Portapapeles (persistencia)
 wl-clip-persist --clipboard regular --reconnect-tries 0 >/dev/null 2>&1 &
+
+# Historial del portapapeles para aspire-clip (cliphist)
+wl-paste --type text --watch cliphist store >/dev/null 2>&1 &
+wl-paste --type image --watch cliphist store >/dev/null 2>&1 &

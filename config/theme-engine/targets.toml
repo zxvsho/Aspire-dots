@@ -1,12 +1,15 @@
-[waybar]
-signal = "SIGUSR2"
-process = "waybar"
-
 [mako]
 command = "makoctl reload"
 
 [mango]
 command = "mmsg dispatch reload_config"
+
+# Waybar debe recargar su CSS cada vez que theme-engine reescribe colors.css.
+# Con SIGUSR2 recarga config + style sin matar el proceso, y se ejecuta al final
+# de apply_system() (TargetsReload va después del resto de destinos).
+[waybar]
+signal = "SIGUSR2"
+process = "waybar"
 
 [foot]
 signal = "SIGUSR1"
@@ -25,8 +28,11 @@ signal = "SIGUSR2"
 process = "ghostty"
 
 [rio]
-command = "touch ~/.config/rio/config.toml"
+# Rio no recarga el tema con solo tocar config.toml: hay que tocar también
+# el archivo de tema (aspire/matugen son enlaces a current/rio.toml).
+command = "touch ~/.config/rio/config.toml ~/.config/rio/themes/aspire.toml ~/.config/rio/themes/matugen.toml"
 
 [aspire-files]
 signal = "SIGUSR1"
 process = "aspire-files"
+

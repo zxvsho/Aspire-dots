@@ -1,3 +1,4 @@
+# Acciones con botones del ratón: mover, redimensionar y controlar ventanas.
 [mousebind.default]
 "SUPER+btn_left" = "moveresize,curmove"
 "alt+btn_middle" = "set_proportion,0.5"
@@ -7,6 +8,7 @@
 "SUPER+CTRL+btn_middle" = "togglefullscreen"
 "btn_middle" = "togglemaximizescreen,0"
 
+# Acciones de la rueda: cambiar foco, tag o posición de ventanas.
 [axisbind.default]
 "SUPER+UP" = "viewtoleft_have_client"
 "SUPER+DOWN" = "viewtoright_have_client"
@@ -15,6 +17,7 @@
 "shift+super+UP" = "exchange_client,left"
 "shift+super+DOWN" = "exchange_client,right"
 
+# Gestos del panel táctil para foco, tags y overview.
 [gesturebind.default]
 "none+left+3" = "focusdir,left"
 "none+right+3" = "focusdir,right"
@@ -25,18 +28,24 @@
 "none+up+4" = "enteroverview"
 "none+down+4" = "toggleoverview,1"
 
+# Atajos de teclado globales.
 [bind.default]
+# Recarga y lanzamiento de barras, menús y aplicaciones Aspire.
 "SUPER+CTRL+return" = "reload_config"
-"SUPER+space" = "spawn,fuzzel"
+"SUPER+space" = "spawn_shell,bash ~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh"
 "ALT+Return" = "spawn,foot"
 "SUPER+Return" = "spawn,rio"
 "ALT+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
-"SUPER+b" = "spawn_shell,pkill -x aspire-bar || ~/.local/bin/aspire-bar"
-"SUPER+ALT+SHIFT+b" = "spawn_shell,pkill -x aspire-bar || ~/.local/bin/aspire-bar"
+"SUPER+b" = "spawn,bash -c \"pkill waybar || waybar &\""
+"SUPER+ALT+b" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh"
+"SUPER+ALT+SHIFT+b" = "spawn,bash -c \"pkill waybar || waybar &\""
 "SUPER+v" = "spawn_shell,pkill -x aspire-clip || ~/.local/bin/aspire-clip"
-"SUPER+e" = "spawn_shell,pkill -x aspire-files || ~/.local/bin/aspire-files"
+"SUPER+e" = "spawn,favnyr"
+
+# Cierre, foco, movimiento y redimensionado de ventanas.
 "SUPER+m" = "quit"
 "ALT+q" = "killclient,"
+"ALT+Tab" = "overcircle,next"
 "SUPER+Tab" = "focusstack,next"
 "SUPER+u" = "focuslast"
 "ALT+Left" = "focusdir,left"
@@ -55,11 +64,14 @@
 "CTRL+ALT+Down" = "resizewin,+0,+50"
 "CTRL+ALT+Left" = "resizewin,-50,+0"
 "CTRL+ALT+Right" = "resizewin,+50,+0"
+
+# Estados de ventana, layouts y scratchpad.
 "SUPER+g" = "toggleglobal,"
 "ALT+o" = "toggleoverview,0"
 "ALT+w" = "togglefloating,"
+"ALT+f" = "togglemaximizescreen,"
 "ALT+p" = "togglefullscreen,"
-"ALT+SHIFT+f" = "togglefakefullscreen,"
+"ALT+SHIFT+f" = "togglefullscreen,"
 "SUPER+i" = "minimized,"
 "SUPER+o" = "toggleoverlay,"
 "SUPER+SHIFT+I" = "restore_minimized"
@@ -77,7 +89,10 @@
 "ALT+s" = "zoom,"
 "CTRL+SUPER+i" = "setlayout,tile"
 "CTRL+SUPER+l" = "setlayout,scroller"
+# Avanza por los layouts enumerados en circle_layout dentro de config.toml.
 "SUPER+n" = "switch_layout"
+
+# Cambio de tags y envío de ventanas entre tags.
 "SUPER+Left" = "viewtoleft,0"
 "CTRL+Left" = "viewtoleft_have_client,0"
 "SUPER+Right" = "viewtoright,0"
@@ -120,6 +135,8 @@
 "Super+7" = "toggleview,7"
 "Super+8" = "toggleview,8"
 "Super+9" = "toggleview,9"
+
+# Foco y envío de ventanas entre monitores; ajuste de gaps.
 "alt+shift+Left" = "focusmon,left"
 "alt+shift+Right" = "focusmon,right"
 "alt+shift+Up" = "focusmon,up"
@@ -131,6 +148,8 @@
 "ALT+SHIFT+X" = "incgaps,1"
 "ALT+SHIFT+Z" = "incgaps,-1"
 "ALT+SHIFT+R" = "togglegaps"
+
+# Volumen, micrófono y brillo.
 "XF86AudioRaiseVolume" = "spawn,~/.config/mango/scripts/volume.sh up"
 "XF86AudioLowerVolume" = "spawn,~/.config/mango/scripts/volume.sh down"
 "XF86AudioMute" = "spawn,~/.config/mango/scripts/volume.sh mute"
@@ -140,15 +159,26 @@
 "XF86Launch6" = "spawn,~/.config/mango/scripts/mic.sh"
 "XF86MonBrightnessUp" = "spawn,~/.config/mango/scripts/brightness.sh up"
 "XF86MonBrightnessDown" = "spawn,~/.config/mango/scripts/brightness.sh down"
+
+# Bloqueo, fondos y capturas de pantalla.
 "SUPER+l" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/System/lock.sh"
 "SUPER+w" = "spawn_shell,pkill -x aspire-bg || ~/.local/bin/aspire-bg"
 "SUPER+SHIFT+s" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region"
 "Print" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full"
+"SUPER+CTRL+s" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region-save"
+"SUPER+CTRL+Print" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full-save"
+
+# Selectores Rofi heredados y control de Waybar.
 "SUPER+s" = "spawn,bash ~/.dots/scripts/rofi_menu_selector.sh"
 "SUPER+x" = "spawn,bash ~/.dots/scripts/rofi_powermenu.sh"
-"SUPER+Alt+b" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/status-bar-selector.sh"
-"SUPER+q" = "spawn,bash -c \"pkill mangobar || mangobar &\""
+"SUPER+p" = "spawn,bash ~/.dots/assets/rofi/applets/power/power-profiles.sh"
+"SUPER+q" = "spawn,bash -c \"pkill waybar || waybar &\""
 
+# Atajos disponibles mientras una TUI tiene el foco.
 [bind.tui]
 "Escape" = "killclient"
 "q" = "killclient"
+
+# ESC cierra solo las TUIs flotantes de Rio (aspire-*); la tecla se pasa al cliente.
+[bind.default.pass]
+"Escape" = "spawn_shell,bash ~/.config/mango/scripts/close-tui.sh"

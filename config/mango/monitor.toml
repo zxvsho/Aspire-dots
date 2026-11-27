@@ -1,3 +1,4 @@
+# Pantalla interna del portátil.
 [[rule.monitor_rule]]
 name = "^eDP-1$"
 width = 1920
@@ -7,6 +8,7 @@ x = 1680
 y = 0
 scale = 1
 
+# Monitor externo HDMI.
 [[rule.monitor_rule]]
 name = "^HDMI-A-1$"
 width = 1680

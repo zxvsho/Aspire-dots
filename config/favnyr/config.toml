@@ -1,0 +1,80 @@
+language = "es"
+theme = "auto"
+theme_id = "builtin:everforest"
+window_width = 1672
+window_height = 1016
+confirm_permanent_delete = true
+left_panel = 1
+sidebar_width = 210
+letter_shortcut_layout = ""
+terminal = "foot"
+letter_layout_notice_seen = false
+recursive_mtime_depth = 0
+recursive_size_depth = 0
+view_text_font_size_override = false
+view_text_font_size = 13
+view_item_spacing = 0
+default_tab_bar_mode = 0
+default_preview_mode = true
+default_thumbnail_zoom = 2
+default_item_arrangement = "list"
+default_show_hidden = false
+tab_path_tooltip = true
+grid_name_tooltip = true
+search_path_tooltip = true
+workspace_panel_save = "ask"
+workspace_shortcut_save = "ask"
+compact_icon_rows_in_preview = true
+clock_utc = false
+shell_ctx_menu = true
+registered_file_types = true
+shell_menu_disabled = []
+ffmpeg_hint_shown = false
+ui_scale = 1.0
+
+[[default_columns]]
+id = "name"
+visible = true
+width = 280.0
+
+[[default_columns]]
+id = "path"
+visible = true
+width = 220.0
+
+[[default_columns]]
+id = "size"
+visible = true
+width = 90.0
+
+[[default_columns]]
+id = "modified"
+visible = true
+width = 150.0
+
+[[default_columns]]
+id = "created"
+visible = false
+width = 150.0
+
+[[default_columns]]
+id = "age"
+visible = true
+width = 80.0
+
+[[default_columns]]
+id = "ext"
+visible = false
+width = 96.0
+
+[[default_columns]]
+id = "resolution"
+visible = true
+width = 110.0
+
+[[default_columns]]
+id = "depth"
+visible = false
+width = 96.0
+
+[shortcut_overrides]

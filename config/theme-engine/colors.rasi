@@ -3,27 +3,27 @@
  * Colors — generado por aspire-bg (tinty)
  **/
 * {
-    background:     #333c43FF;
-    background-alt: #3a464cFF;
-    foreground:     #d3c6aaFF;
-    selected:       #9da9a0FF;
-    selectedtext:   #000000FF;
-    active:         #d3c6aaFF;
-    urgent:         #e67e80FF;
-    color0:       #333c43FF;
-    color1:       #e67e80FF;
-    color2:       #a7c080FF;
-    color3:       #dbbc7fFF;
-    color4:       #7fbbb3FF;
-    color5:       #d699b6FF;
-    color6:       #83c092FF;
-    color7:       #d3c6aaFF;
-    color8:       #859289FF;
-    color9:       #e67e80FF;
-    color10:       #a7c080FF;
-    color11:       #dbbc7fFF;
-    color12:       #7fbbb3FF;
-    color13:       #d699b6FF;
-    color14:       #83c092FF;
-    color15:       #f3ead3FF;
+    background:     #282828FF;
+    background-alt: #3c3836FF;
+    foreground:     #ebdbb2FF;
+    selected:       #b6a893FF;
+    selectedtext:   #282828FF;
+    active:         #ebdbb2FF;
+    urgent:         #cc241dFF;
+    color0:       #282828FF;
+    color1:       #cc241dFF;
+    color2:       #98971aFF;
+    color3:       #d79921FF;
+    color4:       #458588FF;
+    color5:       #b16286FF;
+    color6:       #689d6aFF;
+    color7:       #a89984FF;
+    color8:       #928374FF;
+    color9:       #fb4934FF;
+    color10:       #b8bb26FF;
+    color11:       #fabd2fFF;
+    color12:       #83a598FF;
+    color13:       #d3869bFF;
+    color14:       #8ec07cFF;
+    color15:       #ebdbb2FF;
 }

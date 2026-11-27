@@ -1,0 +1,217 @@
+{
+    // aspire — Waybar theme: pills-top
+    // Barra superior con módulos en píldoras.
+
+    "layer": "top",
+    "position": "top",
+    "height": 26,
+    "margin-top": 0,
+    "margin-bottom": 0,
+    "margin-left": 0,
+    "margin-right": 0,
+
+    "modules-left": [
+        "custom/arch",
+        "mango/workspaces"
+    ],
+    "modules-center": [
+        "privacy",
+        "mpris",
+        "custom/weekday",
+        "clock"
+    ],
+    "modules-right": [
+        "tray",
+        "network",
+        "bluetooth",
+        "cpu",
+        "backlight#intel_backlight",
+        "pulseaudio#volume",
+        "battery#bat1"
+    ],
+
+    // — Tags de MangoWM: números 1-9, solo usados/activos, por monitor —
+    "mango/workspaces": {
+        "format": "{icon}",
+        "on-click": "activate",
+        "on-click-right": "toggle",
+        "hide-empty": true
+    },
+
+    // — Logo de Arch —
+    "custom/arch": {
+        "format": "",
+        "on-click": "bash -c '$HOME/.dots/aspire/aspire-menu'",
+        "tooltip": false
+    },
+
+    // — Separador retro fino —
+    "custom/sep": {
+        "format": "|",
+        "tooltip": false
+    },
+
+    // — Día de la semana completo (Inglés, LC_TIME=C) antes del reloj —
+    "custom/weekday": {
+        "exec": "LC_TIME=C date '+%A'",
+        "interval": 60,
+        "format": "{}",
+        "tooltip": false
+    },
+
+    // — Privacidad: un solo módulo; iconos GTK minimalistas y pequeños —
+    "privacy": {
+        "icon-size": 12,
+        "icon-spacing": 4,
+        "modules": [
+            {
+                "type": "audio-in",
+                "icon-name": "audio-input-microphone-symbolic",
+                "tooltip": true
+            },
+            {
+                "type": "screenshare",
+                "icon-name": "camera-web-symbolic",
+                "tooltip": true
+            }
+        ]
+    },
+
+    // — Multimedia MPRIS (icono de ACCIÓN: pausa si suena, play si está pausado) —
+    "mpris": {
+        "format": "{status_icon} {artist} — {title}",
+        "format-paused": "{status_icon} {artist} — {title}",
+        "status-icons": {
+            "playing": "󰏤",
+            "paused": "󰐊",
+            "stopped": "󰐊"
+        },
+        "format-disabled": "",
+        "max-length": 40,
+        "tooltip": true,
+        "tooltip-format": "{artist} — {title}\n{album}",
+        "on-scroll-up": "playerctl next",
+        "on-scroll-down": "playerctl previous"
+    },
+
+    // — Reloj 12h sin AM/PM + calendario; click = peaclock flotante 800x500 centrado (Rio) —
+    "clock": {
+        "format": "{:%I:%M}",
+        "tooltip": true,
+        "tooltip-format": "{calendar}",
+        "calendar": {
+            "mode": "month",
+            "mode-mon-col": 3,
+            "on-scroll": 1,
+            "on-click-right": "mode",
+            "format": {
+                "months": "{}",
+                "days": "{}",
+                "weeks": "W{}",
+                "weekdays": "{}",
+                "today": "{}"
+            }
+        },
+        "on-click": "exec rio --app-id aspire-peaclock -e peaclock --config=/home/miguel/.config/peaclock/clock.conf & sleep 1; ID=$(mmsg get all-clients | python3 -c 'import json,sys; print(next((str(c[\"id\"]) for c in json.load(sys.stdin)[\"clients\"] if c[\"appid\"]==\"aspire-peaclock\"), \"\"))'); [ -n \"$ID\" ] && mmsg dispatch centerwin client,$ID",
+        "on-click-right": "mode",
+        "interval": 60
+    },
+
+    // — System Tray —
+    "tray": {
+        "show-tooltip": true
+    },
+
+    // — Red (WiFi/Ethernet): señal real, sin el glifo de WhatsApp —
+    "network": {
+        "format": "{icon}",
+        "format-wifi": "{icon}",
+        "align": 0.5,
+        "justify": "center",
+        "format-ethernet": "󰈁",
+        "format-disconnected": "",
+        "format-icons": ["󰖪", "󰖩", "󰖩", "󰖩", "󰖩", "󰖩", "󰖩", "󰖩", "󰖩", "󰖩"],
+        "format-linked": "󰖩",
+        "tooltip": true,
+        "tooltip-format": "Dispositivo: {ifname}\nTipo: {iftype}\n{ipaddr}",
+        "tooltip-format-wifi": "Red: {essid}\nSeñal: {signalStrength}%",
+        "tooltip-format-disconnected": "Desconectado",
+        "on-click": "rio --app-id aspire-impala -e impala & sleep 1; ID=$(mmsg get all-clients | python3 -c 'import json,sys; print(next((str(c[\"id\"]) for c in json.load(sys.stdin)[\"clients\"] if c[\"appid\"]==\"aspire-impala\"), \"\"))'); [ -n \"$ID\" ] && mmsg dispatch centerwin client,$ID",
+        "on-click-right": "rio --app-id aspire-impala -e impala & sleep 1; ID=$(mmsg get all-clients | python3 -c 'import json,sys; print(next((str(c[\"id\"]) for c in json.load(sys.stdin)[\"clients\"] if c[\"appid\"]==\"aspire-impala\"), \"\"))'); [ -n \"$ID\" ] && mmsg dispatch centerwin client,$ID",
+        "interval": 2
+    },
+
+    // — Bluetooth (visible aunque esté apagado; click = bluetui flotante 900x600 centrado) —
+    "bluetooth": {
+        "format": "{icon}",
+        "format-disabled": "",
+        "format-off": "󰂯",
+        "format-on": "󰂯",
+        "format-connected": "󰂱",
+        "format-icons": {
+            "default": "󰂯",
+            "headphones": "󰋋",
+            "speaker": "󰓃",
+            "phone": "󰄜",
+            "watch": "󰖉",
+            "tablet": "󰓶",
+            "computer": "󰌢",
+            "other": "󰂱"
+        },
+        "tooltip": true,
+        "tooltip-format": "Bluetooth: {status}",
+        "tooltip-format-connected": "Conectado: {device_name}",
+        "on-click": "rio --app-id aspire-bluetui -e bluetui & sleep 1; ID=$(mmsg get all-clients | python3 -c 'import json,sys; print(next((str(c[\"id\"]) for c in json.load(sys.stdin)[\"clients\"] if c[\"appid\"]==\"aspire-bluetui\"), \"\"))'); [ -n \"$ID\" ] && mmsg dispatch centerwin client,$ID",
+        "interval": 5
+    },
+
+    // — Volumen —
+    "pulseaudio#volume": {
+        "scroll-step": 2,
+        "format": "{icon} {volume}%",
+        "format-bluetooth": "󰋋 {volume}%",
+        "format-bluetooth-muted": "󰋋 󰖀",
+        "format-muted": "󰖀 0%",
+        "format-icons": ["󰕿", "󰖀", "󰕾", "󰕾", "󰕾"],
+        "format-icons-headphone": ["󰋋", "󰋋", "󰋋"],
+        "format-icons-headset": ["󰋎", "󰋎", "󰋎"],
+        "format-icons-hands-free": ["󰋎", "󰋎", "󰋎"],
+        "on-click": "rio --app-id aspire-wiremix -e wiremix",
+        "on-scroll-up": "pactl set-sink-volume @DEFAULT_SINK@ +2%",
+        "on-scroll-down": "pactl set-sink-volume @DEFAULT_SINK@ -2%",
+        "tooltip": true,
+        "tooltip-format": "Volumen: {volume}%\nDispositivo: {desc}"
+    },
+
+    // — Brillo —
+    "backlight#intel_backlight": {
+        "format": "󰃠 {percent}%",
+        "on-scroll-up": "brightnessctl set +1%",
+        "on-scroll-down": "brightnessctl set 1%-",
+        "tooltip": true,
+        "tooltip-format": "Brillo: {percent}%"
+    },
+
+    // — CPU —
+    "cpu": {
+        "format": "󰻠 {usage}%",
+        "interval": 3,
+        "on-click": "rio -e btop",
+        "tooltip-format": "CPU: {usage}%"
+    },
+
+    // — Batería —
+    "battery#bat1": {
+        "states": {
+            "warning": 25,
+            "critical": 12
+        },
+        "format": "{icon} {capacity}%",
+        "format-charging": "󰂄 {capacity}%",
+        "format-icons": ["󰁺", "󰁻", "󰁼", "󰁽", "󰁾", "󰁿", "󰂀", "󰂁", "󰂂", "󰁹"],
+        "tooltip": true,
+        "tooltip-format": "{capacity}% — {time}",
+        "tooltip-format-charging": "{capacity}% — {time} hasta cargar",
+        "interval": 3
+    }
+}
