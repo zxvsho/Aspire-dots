@@ -109,3 +109,8 @@ ffmpegthumbnailer
 
 # Red
 iwd
+
+# Música
+mpd
+mpc
+ncmpcpp
