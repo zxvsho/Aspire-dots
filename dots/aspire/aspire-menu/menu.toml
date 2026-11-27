@@ -19,7 +19,7 @@ items = [
   { type = "submenu", label = "Remove", icon = "󰆴", target = "remove" },
   { type = "submenu", label = "Update", icon = "󰑐", target = "update" },
   { type = "submenu", label = "Extras", icon = "󰩦", target = "extras" },
-  { type = "submenu", label = "Tools", icon = "󰟶", target = "tools" },
+  { type = "submenu", label = "Tools", icon = "󰆧", target = "tools" },
   { type = "submenu", label = "System", icon = "󰪫", target = "system" },
 ]
 
