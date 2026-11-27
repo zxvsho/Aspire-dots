@@ -1,27 +1,39 @@
 #!/bin/bash
-# Actualiza/verifica los dotfiles de ASPIRE en una terminal Rio.
+# Actualiza los dotfiles de ASPIRE descargando la última versión del repositorio.
 
 rio --app-id aspire-update-sm --title-placeholder "ASPIRE — Actualización de dotfiles" -e bash -c '
-cat ~/.dots/assets/aspire-logo.txt
+cat ~/.dots/assets/aspire-logo.txt 2>/dev/null
 printf "\n"
 
-echo "Verificando dotfiles de ASPIRE..."
+echo "Descargando la última versión de los dotfiles de ASPIRE..."
 echo
-DOTS="$HOME/.dots"
-if [ -d "$DOTS/.git" ]; then
-    cd "$DOTS" && git pull --ff-only
-    status=$?
+REPO_URL="https://github.com/zxvsho/Aspire-dots.git"
+TMP_DIR="$(mktemp -d /tmp/aspire-dots-update.XXXXXX)"
+status=0
+if git clone --depth 1 "$REPO_URL" "$TMP_DIR" >/tmp/aspire-dots-clone.log 2>&1; then
+    if [ -d "$TMP_DIR/dots" ]; then
+        cp -a "$TMP_DIR/dots/." "$HOME/.dots/"
+        status=$?
+    else
+        echo "El repositorio no contiene la carpeta dots/."
+        status=1
+    fi
 else
-    echo "Los dotfiles no son un repositorio git. No hay actualización automática."
-    status=0
+    echo "No se pudo clonar el repositorio. Revisa la red."
+    cat /tmp/aspire-dots-clone.log
+    status=1
 fi
+
+# Limpieza: no dejar basura del repositorio descargado.
+rm -rf "$TMP_DIR" /tmp/aspire-dots-clone.log
+
 echo
 if [ "$status" -eq 0 ]; then
-    notify-send "ASPIRE" "Dotfiles verificados/actualizados correctamente." 2>/dev/null
+    notify-send "ASPIRE" "Dotfiles actualizados correctamente." 2>/dev/null
     echo "Dotfiles listos. Pulsa cualquier tecla para cerrar."
 else
-    notify-send "ASPIRE" "La actualización de dotfiles falló (código $status)." 2>/dev/null
-    echo "Falló la actualización (código $status). Pulsa cualquier tecla para cerrar."
+    notify-send "ASPIRE" "La actualización de dotfiles falló." 2>/dev/null
+    echo "Falló la actualización. Pulsa cualquier tecla para cerrar."
 fi
 read -n 1 -s
 '

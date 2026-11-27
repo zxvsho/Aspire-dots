@@ -22,6 +22,7 @@ SKIP_BACKUP=0
 SKIP_RESTORE=0
 SKIP_BUILD=0
 SKIP_PATH=0
+KEEP_REPO=0
 ASPIRE_BACKUP_DIR=""
 
 usage() {
@@ -126,4 +127,10 @@ fi
 # ---------------------------------------------------------------------------
 aspire_lazyvim_note
 aspire_summary "$ASPIRE_BACKUP_DIR" || true
+
+# Limpieza: eliminar la carpeta del repositorio para no dejar basura.
+if [[ "$KEEP_REPO" == 0 ]]; then
+    ( sleep 2; rm -rf "$REPO_DIR" ) >/dev/null 2>&1 &
+    aspire_info "La carpeta del repositorio se eliminará en unos segundos."
+fi
 exit 0
