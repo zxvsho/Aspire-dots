@@ -1,8 +1,9 @@
 # Aspire Dots
 
+![Aspire Dots](assets/screenshot.png)
+
 Dotfiles para **Arch Linux / CachyOS** con **MangoWM** en Wayland: configuración
-del escritorio, temas, scripts y las apps propias **Aspire** escritas en Rust +
-GTK4.
+del escritorio, temas, scripts y las apps propias **Aspire** escritas en Rust.
 
 El repositorio contiene **solo configuración y código fuente**. Los binarios se
 compilan en la máquina destino con `install.sh` o `dots/build.sh`.
@@ -18,7 +19,13 @@ El instalador funciona igual en Arch y en CachyOS porque usa los mismos
 nombres de paquete de los repositorios oficiales. Para AUR detecta `paru` o
 `yay`; si no existe ninguno, clona y construye `paru` automáticamente.
 
-## Instalación
+## Instalación en un solo comando
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh)
+```
+
+O manualmente:
 
 ```bash
 git clone https://github.com/zxvsho/Aspire-dots.git
@@ -36,7 +43,9 @@ El instalador:
 5. Compila todas las apps Aspire y las deja en `~/.dots/bin/`.
 6. Crea los symlinks en `~/.local/bin/` y asegura el `PATH`.
 
-Al terminar, cierra sesión y vuelve a entrar.
+Al terminar, cierra sesión y vuelve a entrar. El instalador elimina la carpeta
+del repositorio descargado para no dejar basura (usa `--keep-repo` para
+conservarla).
 
 ### Opciones
 
@@ -46,6 +55,7 @@ Al terminar, cierra sesión y vuelve a entrar.
 ./install.sh --skip-restore    # no copia config/ ni dots/ a ~
 ./install.sh --skip-build      # no compila las apps
 ./install.sh --skip-path       # no enlaza binarios ni toca el PATH
+./install.sh --keep-repo       # conserva la carpeta del repositorio
 ./install.sh --dry-run         # muestra las acciones sin ejecutarlas
 ```
 
@@ -68,6 +78,7 @@ recuperar `~/.config` y `~/.dots` desde `~/.aspire-backup/`.
 ```text
 Aspire-dots/
 ├── install.sh              # Instalador Arch/CachyOS
+├── bootstrap.sh            # Instalación en un solo comando
 ├── packages/
 │   ├── arch.txt            # Paquetes oficiales (pacman)
 │   └── aur.txt             # Paquetes AUR
@@ -89,32 +100,27 @@ Aspire-dots/
 
 | App | Qué hace | Config |
 |---|---|---|
-| `aspire-bar` | Editor visual de Waybar para MangoWM | `~/.config/aspire-bar/` |
 | `aspire-bg` | Selector de fondos y motor de color (matugen/tinty). Backend por defecto: `swaybg` | `~/.config/aspire-bg/` |
 | `aspire-clip` | Historial de portapapeles con vista previa (lee `cliphist`) | — |
-| `aspire-files` | Gestor de archivos GTK4 (workspace de 4 crates) | `~/.config/aspire-files/config.toml` |
 | `aspire-menu` | Menú global del dotfile | `~/.config/rofi-menu/menu.toml` |
-| `aspire-music` | Reproductor de música TUI (Ratatui + MPV) | config del crate |
 | `aspire-themes` | Selector de temas con vista previa | — |
-| `aspire-tui` | Experimentos TUI | — |
 | `aspire-core` | Librería compartida (motor de color y paleta). No genera binario | — |
 
-`aspire-files` vive en `dots/aspire/aspire-files/` y agrupa los crates
-`aspire-files`, `aspire-fs`, `aspire-config` y `aspire-thumb`.
+Gestor de archivos principal: **favnyr** (externo). `yazi` queda como secundario.
+Terminal principal: **Rio**. `foot` es la secundaria.
 
 ## Compilar a mano
 
 ```bash
 ~/.dots/build.sh                 # todas las apps
-~/.dots/build.sh aspire-files    # solo una app
+~/.dots/build.sh aspire-bg       # solo una app
 ~/.dots/build.sh --no-link       # sin recrear ~/.local/bin
 ~/.dots/build.sh --dry-run       # ver qué haría
 ```
 
 Los binarios quedan en `~/.dots/bin/<app>` y `~/.local/bin/<app>` apunta a
 ellos. `aspire-core` se compila como dependencia, pero no se instala como
-ejecutable. `aspire-files` usa este mismo compilador genérico: no tiene script
-de instalación propio.
+ejecutable.
 
 ## Paquetes
 
@@ -129,8 +135,7 @@ Entre otros se instalan `mangowm`, `waybar`, `matugen`, `tinty-git`, `nwg-look`,
 `mpv`, `obs-studio`, `zen-browser-bin` y las fuentes JetBrains Mono Nerd,
 Victor Mono Nerd, Noto y `ttf-ms-fonts`.
 
-`swaybg` es el backend de fondos por defecto de `aspire-bg`. No se necesita
-`awww` ni `swww`.
+`swaybg` es el backend de fondos por defecto de `aspire-bg`.
 
 ### Apps de solo configuración
 
@@ -182,3 +187,16 @@ shell en:
 ```
 
 Puedes restaurar manualmente cualquier archivo desde ahí.
+
+## Actualización
+
+Dentro de `aspire-menu`: **Update → Dotfiles** descarga la última versión del
+repositorio y actualiza `~/.dots` automáticamente.
+
+O manualmente:
+
+```bash
+bash <(curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh)
+```
+EOF
+echo "written"
