@@ -2,6 +2,17 @@
 
 ![Aspire Dots](assets/screenshot.png)
 
+### Capturas
+
+![Captura 1](assets/screenshots/screenshot-1.jpg)
+![Captura 2](assets/screenshots/screenshot-2.jpg)
+![Captura 3](assets/screenshots/screenshot-3.jpg)
+![Captura 4](assets/screenshots/screenshot-4.jpg)
+![Captura 5](assets/screenshots/screenshot-5.jpg)
+![Captura 6](assets/screenshots/screenshot-6.jpg)
+![Captura 7](assets/screenshots/screenshot-7.jpg)
+
+
 Dotfiles para **Arch Linux / CachyOS** con **MangoWM** en Wayland: configuración
 del escritorio, temas, scripts y las apps propias **Aspire** escritas en Rust.
 
