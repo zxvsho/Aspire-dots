@@ -41,7 +41,6 @@
 "SUPER+ALT+SHIFT+b" = "spawn,bash -c \"pkill waybar || waybar &\""
 "SUPER+v" = "spawn_shell,pkill -x aspire-clip || ~/.local/bin/aspire-clip"
 "SUPER+e" = "spawn,favnyr"
-"SUPER+SHIFT+m" = "spawn,rio -e ncmpcpp"
 
 # Cierre, foco, movimiento y redimensionado de ventanas.
 "SUPER+m" = "quit"

@@ -1440,9 +1440,10 @@ menubutton.bg-options-button > button:hover {{ background: {sel}; border-color: 
 .bg-opt {{ background: transparent; border-bottom: 1px solid {alt}; padding: 6px 20px; }}
 .bg-optlabel {{ color: {fg}; font-size: 12px; opacity: 0.7; }}
 .bg-grid {{ background: transparent; padding: 12px; }}
-.bg-tile {{ background: transparent; border: {tile_border}px solid transparent; border-radius: 0; padding: 4px; }}
-.bg-grid child:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border-color: {sel}; }}
-.bg-current {{ background: {alt}; border-color: {sel}; }}
+.bg-tile {{ background: transparent; border: {tile_border}px solid transparent; border-radius: 0; padding: 4px; box-shadow: none; outline: none; }}
+.bg-grid flowboxchild, .bg-grid flowboxchild:focus, .bg-grid flowboxchild:selected {{ outline: none; box-shadow: none; background: transparent; }}
+.bg-grid child:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border: {tile_border}px solid {sel}; box-shadow: none; outline: none; }}
+.bg-current {{ background: {alt}; border: {tile_border}px solid {sel}; box-shadow: none; outline: none; }}
 .bg-thumb {{ background: transparent; }}
 .bg-carousel-side {{ opacity: 0.68; }}
 .bg-carousel-center {{ border: {carousel_border}px solid {sel}; }}
