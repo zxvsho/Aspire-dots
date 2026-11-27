@@ -132,6 +132,12 @@ fi
 # 6. Resumen
 # ---------------------------------------------------------------------------
 aspire_lazyvim_note
+# Preinstalar LazyVim (plugins) si nvim está disponible.
+if command -v nvim >/dev/null 2>&1; then
+    aspire_step "Preinstalando LazyVim"
+    nvim --headless "+Lazy! sync" +qa >/dev/null 2>&1 || true
+fi
+
 aspire_summary "$ASPIRE_BACKUP_DIR" || true
 
 # Limpieza: eliminar la carpeta del repositorio para no dejar basura.
