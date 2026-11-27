@@ -106,3 +106,6 @@ cliphist
 # Miniaturas de aspire-files
 poppler
 ffmpegthumbnailer
+
+# Red
+iwd

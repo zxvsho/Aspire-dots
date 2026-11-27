@@ -38,3 +38,6 @@ steam-tui
 
 # MTP
 jmtpfs
+
+# Red TUI
+impala

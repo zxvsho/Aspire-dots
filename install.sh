@@ -86,6 +86,11 @@ if [[ "$SKIP_PACKAGES" == 0 ]]; then
 
   aspire_verify_packages || \
     aspire_info "Se continúa; revisa los paquetes que falten antes de reiniciar."
+
+  # Activar iwd como backend de red (impala).
+  if command -v systemctl >/dev/null 2>&1; then
+    sudo systemctl enable --now iwd >/dev/null 2>&1 || true
+  fi
 else
   aspire_info "Instalación de paquetes omitida"
 fi
