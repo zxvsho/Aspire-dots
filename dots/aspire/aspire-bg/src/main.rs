@@ -1442,7 +1442,7 @@ menubutton.bg-options-button > button:hover {{ background: {sel}; border-color: 
 .bg-grid {{ background: transparent; padding: 12px; }}
 .bg-tile {{ background: transparent; border: {tile_border}px solid transparent; border-radius: 0; padding: 4px; box-shadow: none; outline: none; }}
 .bg-grid flowboxchild, .bg-grid flowboxchild:focus, .bg-grid flowboxchild:selected {{ outline: none; box-shadow: none; background: transparent; }}
-.bg-grid child:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border: {tile_border}px solid {sel}; box-shadow: none; outline: none; }}
+.bg-grid child:selected .bg-tile, .bg-grid flowboxchild:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border: {tile_border}px solid {sel} !important; box-shadow: none; outline: none; }}
 .bg-current {{ background: {alt}; border: {tile_border}px solid {sel}; box-shadow: none; outline: none; }}
 .bg-thumb {{ background: transparent; }}
 .bg-carousel-side {{ opacity: 0.68; }}
@@ -2170,7 +2170,18 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
     {
         let ui_s = ui.clone();
         ui.grid.connect_selected_children_changed(move |_| {
+            // Actualizar clase visual del tile seleccionado.
+            let mut child = ui_s.grid.first_child();
+            while let Some(c) = child {
+                if let Some(tile) = c.first_child() {
+                    tile.remove_css_class("bg-current");
+                }
+                child = c.next_sibling();
+            }
             if let Some(first) = ui_s.grid.selected_children().first() {
+                if let Some(tile) = first.first_child() {
+                    tile.add_css_class("bg-current");
+                }
                 if let Ok(mut st) = ui_s.state.try_borrow_mut() {
                     st.current = first.index() as usize;
                 }
