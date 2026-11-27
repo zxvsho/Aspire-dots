@@ -33,7 +33,7 @@ nombres de paquete de los repositorios oficiales. Para AUR detecta `paru` o
 ## Instalación en un solo comando
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh)
+curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh | bash
 ```
 
 O manualmente:
@@ -207,7 +207,7 @@ repositorio y actualiza `~/.dots` automáticamente.
 O manualmente:
 
 ```bash
-bash <(curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh)
+curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh | bash
 ```
 EOF
 echo "written"
