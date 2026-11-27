@@ -19,6 +19,7 @@ items = [
   { type = "submenu", label = "Remove", icon = "󰆴", target = "remove" },
   { type = "submenu", label = "Update", icon = "󰑐", target = "update" },
   { type = "submenu", label = "Extras", icon = "󰩦", target = "extras" },
+  { type = "submenu", label = "Tools", icon = "󰏘", target = "tools" },
   { type = "submenu", label = "System", icon = "󰪫", target = "system" },
 ]
 
@@ -147,6 +148,7 @@ items = [
   { type = "action", label = "Color Picker", icon = "󰏘", action = "utils_color_picker" },
   { type = "action", label = "Calculator", icon = "󰃬", action = "utils_calculator" },
   { type = "action", label = "Emoji", icon = "󰏘", action = "utils_emoji" },
+  { type = "action", label = "Night Light", icon = "󰖔", action = "utils_night_light" },
 ]
 
 # ==================== INSTALL ====================
@@ -192,6 +194,17 @@ items = [
   { type = "action", label = "Games", icon = "󰈹", action = "extras_games" },
   { type = "action", label = "Media", icon = "󰈹", action = "extras_media" },
   { type = "action", label = "Tools", icon = "󰏘", action = "extras_tools" },
+]
+
+
+# ==================== TOOLS ====================
+[levels.tools]
+prompt = "Tools"
+data = "tools"
+parent = "root"
+items = [
+  { type = "action", label = "Color Picker", icon = "󰏘", action = "utils_color_picker" },
+  { type = "action", label = "Calculator", icon = "󰃬", action = "utils_calculator" },
 ]
 
 # ==================== SYSTEM ====================
@@ -241,6 +254,7 @@ utils_clipboard = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Ut
 utils_color_picker = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/color-picker.sh" }
 utils_calculator = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/calculator.sh" }
 utils_emoji = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/emoji.sh" }
+utils_night_light = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/night-light.sh" }
 install_packages = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Install/packages.sh" }
 install_fonts = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Install/fonts.sh" }
 install_themes = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Install/themes.sh" }
