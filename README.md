@@ -1,6 +1,6 @@
 # Aspire Dots
 
-![Aspire Dots](assets/screenshot.png)
+> ⚠️ **Fase temprana**: este repositorio está en desarrollo activo. No todas las funciones están implementadas y algunas cosas pueden cambiar. Úsalo con precaución.
 
 ### Capturas
 
