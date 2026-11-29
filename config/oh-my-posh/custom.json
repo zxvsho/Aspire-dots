@@ -49,13 +49,6 @@
           "foreground": "p:white",
           "leading_diamond": "\ue0b6",
           "style": "diamond",
-          "template": "{{.Icon}} ",
-          "type": "os"
-        },
-        {
-          "background": "p:plum",
-          "foreground": "p:white",
-          "style": "diamond",
           "template": "{{ .UserName }} ",
           "type": "session"
         },
@@ -88,6 +81,17 @@
           "style": "powerline",
           "template": " \ue718 {{ if .PackageManagerIcon }}{{ .PackageManagerIcon }} {{ end }}{{ .Full }} ",
           "type": "node"
+        },
+        {
+          "background": "p:teal_blue",
+          "foreground": "p:white",
+          "options": {
+            "time_format": "15:04"
+          },
+          "style": "diamond",
+          "template": " {{ .CurrentDate | date .Format }} ",
+          "trailing_diamond": "\ue0b0",
+          "type": "time"
         }
       ],
       "type": "prompt"
