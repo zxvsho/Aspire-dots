@@ -1456,7 +1456,7 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     let kitty_dir = dir.join("kitty");
     if kitty_dir.is_dir() {
         let mut out = format!(
-            "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\nininactive_border_color #{}\n\n",
+            "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\ninactive_border_color #{}\n\n",
             slot(0),
             slot(7),
             slot(4),
