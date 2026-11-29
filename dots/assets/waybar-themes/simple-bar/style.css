@@ -21,7 +21,7 @@
 /* — Base: fondo sólido del tema, texto en acento — */
 * {
     background-color: @background;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 
     border: none;
     border-radius: 0;
@@ -32,7 +32,7 @@
 
 window#waybar {
     background-color: @background;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 .modules-left {
@@ -50,7 +50,7 @@ window#waybar {
     margin: 0 1.5px;
     min-width: 9px;
     background-color: transparent;
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 0.4;
     font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 12px;
@@ -63,12 +63,12 @@ window#waybar {
 
 #workspaces button:hover {
     background-color: alpha(@accent, 0.2);
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 1;
 }
 
 #workspaces button.active {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 1;
 }
 
@@ -82,7 +82,7 @@ window#waybar {
     margin: 0 7.5px;
     font-size: 14px;
     font-weight: bold;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 /* — Separador retro fino — */
@@ -94,7 +94,7 @@ window#waybar {
 
 /* — Día de la semana (Inglés) — */
 #custom-weekday {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     font-weight: bold;
     margin-right: 5px;
 }
@@ -105,7 +105,7 @@ window#waybar {
 #privacy {
     margin: 0 6px;
     padding: 0;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #privacy-item {
@@ -119,30 +119,30 @@ window#waybar {
 #mpris {
     font-weight: bold;
     margin: 0 7.5px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 /* — Reloj — */
 #clock {
     font-weight: bold;
     margin-left: 0;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 /* — System Tray — */
 #tray {
     font-weight: bold;
     margin-right: 20px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #tray > .passive {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 0.5;
 }
 
 #tray > .active {
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #tray > .needs-update {
@@ -153,11 +153,11 @@ window#waybar {
 #network {
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #network.disconnected {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 0.3;
 }
 
@@ -165,11 +165,11 @@ window#waybar {
 #bluetooth {
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #bluetooth.connected {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 1;
 }
 
@@ -177,11 +177,11 @@ window#waybar {
 #pulseaudio {
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #pulseaudio.muted {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 0.4;
 }
 
@@ -189,7 +189,7 @@ window#waybar {
 #backlight {
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 /* — CPU — */
@@ -197,7 +197,7 @@ window#waybar {
     min-width: 12px;
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 /* — Batería — */
@@ -205,11 +205,11 @@ window#waybar {
     min-width: 12px;
     font-weight: bold;
     margin: 0 10px;
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #battery.charging {
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 #battery.warning {
@@ -229,22 +229,22 @@ window#waybar {
 tooltip {
     padding: 2px;
     background-color: @background;
-    color: alpha(@accent, 0.85);
+    color: @fg;
     border: none;
     font-family: "JetBrainsMono Nerd Font", monospace;
     font-size: 11px;
 }
 
 tooltip label {
-    color: alpha(@accent, 0.85);
+    color: @fg;
 }
 
 tooltip .today {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     font-weight: bold;
 }
 
 tooltip .days, tooltip .weeks, tooltip .weekdays, tooltip .months {
-    color: alpha(@accent, 0.85);
+    color: @fg;
     opacity: 0.6;
 }
