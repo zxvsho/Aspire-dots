@@ -120,8 +120,16 @@ mismo (staging + intercambio de `current`); ahora además se puede
 deshacer. En la práctica la aplicación sigue tardando lo mismo: el
 snapshot añade un par de lecturas pequeñas y dos `gsettings get`.
 
-Los flujos que aplican un esquema suelto sin paquete
-(`theme_engine::apply_tinty_scheme`) o matugen mantienen su ruta directa.
+Todos los flujos de color aplican con la misma transacción:
+
+- `themes::apply_package` (tema con paquete): fases preflight, snapshot,
+  aplicación, rollback.
+- `theme_engine::apply_tinty_scheme` (esquema tinty suelto, p. ej.
+  `base16-aspire-dracula`): igual, vía `apply_palette_transaction`.
+- `theme_engine::apply_matugen` (wallpaper → matugen): mismo snapshot y
+  transacción, que además cubre las plantillas de matugen (kitty, foot,
+  rofi, ghostty) que matugen escribe por sí solo antes de devolver la
+  paleta.
 
 ## Código y pruebas
 

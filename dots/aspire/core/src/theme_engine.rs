@@ -19,6 +19,8 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
+use crate::transaction::Transaction;
+
 pub use crate::reload::{mango_target_handled, TargetCfg, waybar_target_handled};
 
 static RENDER_ID: AtomicU64 = AtomicU64::new(0);
@@ -1626,10 +1628,92 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     Ok(())
 }
 
+/// Guarda el estado que puede modificar una aplicación de paleta.
+/// Lo usan tanto matugen como los esquemas tinty sueltos y los paquetes.
+pub(crate) fn snapshot_palette_state(tx: &mut Transaction) -> Result<()> {
+    let home = home()?;
+    let config = config_dir()?;
+    for rel in [
+        "theme-engine/colors.rasi",
+        "theme-engine/colors.css",
+        "theme-engine/current",
+        "wob/wob.ini",
+        "kitty/theme.conf",
+        "ghostty/themes/tema_matugen",
+        "alacritty/colors.toml",
+        "foot/colors-dark.ini",
+        "rofi/colors/matugen-wallpaper.rasi",
+        "mako/config",
+        "walker/themes/mango-theme/style.css",
+        "mango/config.toml",
+        "mango/config.conf",
+        "color-engine/mango-focuscolor.conf",
+    ] {
+        tx.snapshot_file(config.join(rel));
+    }
+    let state = home.join(".config/color-engine");
+    for name in ["active", "tinty-theme", "last-wallpaper"] {
+        tx.snapshot_file(state.join(name));
+    }
+    Ok(())
+}
+
+/// Aplica una paleta de forma transaccional: escribe todos los archivos,
+/// renderiza plantillas y recarga una sola vez. Si algo falla, restaura el
+/// snapshot y recarga con la paleta anterior.
+fn apply_palette_transaction(
+    mut tx: Transaction,
+    palette: &Palette,
+    engine: Engine,
+    scheme: Option<&str>,
+) -> Result<()> {
+    let result = (|| -> Result<()> {
+        // Guardar el esquema antes de renderizar: las plantillas del tema
+        // se resuelven a partir de `tinty-theme`.
+        if let Some(scheme) = scheme {
+            save_tinty_scheme(scheme)?;
+        }
+        palette.write_files(engine)?;
+        if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
+            tx.attach_render(journal);
+        }
+        write_tinty_terminals_from_palette(palette)?;
+        palette.apply_system_files()?;
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => {
+            tx.commit();
+            crate::reload::reload_all(&crate::reload::Ctx {
+                palette: Some(palette),
+            });
+            Ok(())
+        }
+        Err(error) => {
+            let rollback = tx.rollback();
+            crate::reload::reload_all(&crate::reload::Ctx { palette: None });
+            match rollback {
+                Ok(()) => Err(error.context("se revirtió la paleta anterior")),
+                Err(rollback_error) => Err(error.context(format!(
+                    "rollback incompleto: {rollback_error:#}"
+                ))),
+            }
+        }
+    }
+}
+
 pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
     if !wallpaper.is_file() {
         bail!("el wallpaper no existe: {}", wallpaper.display());
     }
+
+    // Matugen escribe sus propias plantillas (kitty, foot, rofi, ghostty…)
+    // antes de que tengamos la paleta. Hacemos el snapshot antes de
+    // ejecutarlo para poder revertir también esas escrituras.
+    let mut tx = Transaction::new();
+    snapshot_palette_state(&mut tx)?;
+
     let mut cmd = Command::new("matugen");
     cmd.args([
         "image",
@@ -1661,8 +1745,7 @@ pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
         .context("matugen no devolvió JSON")?
         .context("matugen devolvió JSON inválido")?;
     let palette = Palette::from_matugen(&json)?;
-    palette.write(Engine::Matugen)?;
-    palette.apply_system()?;
+    apply_palette_transaction(tx, &palette, Engine::Matugen, None)?;
     Ok(palette)
 }
 
@@ -1753,10 +1836,9 @@ pub fn apply_tinty_scheme(scheme: &str) -> Result<Palette> {
     };
     let palette = Palette::from_tinty_slots(&slots)
         .with_context(|| format!("no se pudieron leer los colores de {scheme}"))?;
-    palette.write(Engine::Tinty)?;
-    let _ = write_tinty_terminals_from_palette(&palette);
-    palette.apply_system()?;
-    save_tinty_scheme(scheme)?;
+    let mut tx = Transaction::new();
+    snapshot_palette_state(&mut tx)?;
+    apply_palette_transaction(tx, &palette, Engine::Tinty, Some(scheme))?;
     Ok(palette)
 }
 

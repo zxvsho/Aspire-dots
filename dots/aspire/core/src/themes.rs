@@ -397,35 +397,17 @@ fn snapshot_theme_state(
     system: &str,
     scheme_src: Option<&PathBuf>,
 ) -> Result<()> {
+    // Base común con matugen y los esquemas tinty sueltos.
+    crate::theme_engine::snapshot_palette_state(tx)?;
+
     let home = home()?;
     let config = home.join(".config");
-    for rel in [
-        "theme-engine/colors.rasi",
-        "theme-engine/colors.css",
-        "theme-engine/current",
-        "wob/wob.ini",
-        "kitty/theme.conf",
-        "alacritty/colors.toml",
-        "foot/colors-dark.ini",
-        "mako/config",
-        "walker/themes/mango-theme/style.css",
-        "mango/config.toml",
-        "mango/config.conf",
-        "gtk-3.0/settings.ini",
-        "gtk-4.0/settings.ini",
-        "rofi/colors/matugen-wallpaper.rasi",
-    ] {
+    for rel in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
         tx.snapshot_file(config.join(rel));
     }
 
     let state = home.join(".config/color-engine");
-    for name in [
-        "active",
-        "tinty-theme",
-        "last-wallpaper",
-        "font-global",
-        "icons-global",
-    ] {
+    for name in ["font-global", "icons-global"] {
         tx.snapshot_file(state.join(name));
     }
 
