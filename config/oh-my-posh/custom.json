@@ -1,14 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
   "palette": {
-    "white": "#FFFFFF",
-    "tan": "#CC3802",
-    "teal": "#047E84",
-    "plum": "#9A348E",
-    "blush": "#DA627D",
-    "salmon": "#FCA17D",
-    "sky": "#86BBD8",
-    "teal_blue": "#33658A"
+    "white": "white",
+    "tan": "red",
+    "teal": "cyan",
+    "plum": "magenta",
+    "blush": "red",
+    "salmon": "yellow",
+    "sky": "blue",
+    "teal_blue": "blue"
   },
   "blocks": [
     {
@@ -49,6 +49,13 @@
           "foreground": "p:white",
           "leading_diamond": "\ue0b6",
           "style": "diamond",
+          "template": "{{.Icon}} ",
+          "type": "os"
+        },
+        {
+          "background": "p:plum",
+          "foreground": "p:white",
+          "style": "diamond",
           "template": "{{ .UserName }} ",
           "type": "session"
         },
@@ -81,17 +88,6 @@
           "style": "powerline",
           "template": " \ue718 {{ if .PackageManagerIcon }}{{ .PackageManagerIcon }} {{ end }}{{ .Full }} ",
           "type": "node"
-        },
-        {
-          "background": "p:teal_blue",
-          "foreground": "p:white",
-          "options": {
-            "time_format": "15:04"
-          },
-          "style": "diamond",
-          "template": " \u2665 {{ .CurrentDate | date .Format }} ",
-          "trailing_diamond": "\ue0b0",
-          "type": "time"
         }
       ],
       "type": "prompt"
