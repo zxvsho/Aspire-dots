@@ -1298,10 +1298,12 @@ fn write_tinty_terminals(slots: &HashMap<String, String>) -> Result<()> {
     let kitty_dir = dir.join("kitty");
     if kitty_dir.is_dir() {
         let mut out = format!(
-            "background #{}\nforeground #{}\ncursor #{}\n\n",
+            "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\ninactive_border_color #{}\n\n",
             slot(0),
             slot(5),
-            slot(4)
+            slot(4),
+            slot(4),
+            slot(8)
         );
         for i in 0..16u8 {
             out.push_str(&format!("color{i} #{}\n", slot(i)));
@@ -1443,10 +1445,12 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     let kitty_dir = dir.join("kitty");
     if kitty_dir.is_dir() {
         let mut out = format!(
-            "background #{}\nforeground #{}\ncursor #{}\n\n",
+            "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\nininactive_border_color #{}\n\n",
             slot(0),
             slot(7),
-            slot(4) // selected? use color4
+            slot(4),
+            palette.selected.hex(),
+            palette.background_alt.hex()
         );
         for i in 0..16u8 {
             out.push_str(&format!("color{i} #{}\n", slot(i)));
@@ -1608,7 +1612,7 @@ pub fn apply_tinty_scheme(scheme: &str) -> Result<Palette> {
     let palette = Palette::from_tinty_slots(&slots)
         .with_context(|| format!("no se pudieron leer los colores de {scheme}"))?;
     palette.write(Engine::Tinty)?;
-    write_tinty_terminals(&slots)?;
+    let _ = write_tinty_terminals_from_palette(&palette);
     palette.apply_system()?;
     save_tinty_scheme(scheme)?;
     Ok(palette)
