@@ -319,6 +319,17 @@ impl Palette {
         }
         std::fs::write(dir.join("colors.css"), css).context("no se pudo escribir colors.css")?;
 
+        // wob: barra de volumen/brillo con el color de acento del sistema.
+        let wob_dir = config_dir()?.join("wob");
+        let _ = std::fs::create_dir_all(&wob_dir);
+        let wob_cfg = format!(
+            "bar_color={}\nbackground_color={}\nborder_color={}\n",
+            self.selected.hex().trim_start_matches('#'),
+            self.background.hex().trim_start_matches('#'),
+            self.selected.hex().trim_start_matches('#'),
+        );
+        let _ = std::fs::write(wob_dir.join("wob.ini"), wob_cfg);
+
         render_templates(&self.template_tokens())?;
 
         // rofi importa colors/matugen-wallpaper.rasi; antes era un enlace

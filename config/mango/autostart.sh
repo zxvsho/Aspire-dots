@@ -18,7 +18,7 @@ waybar >/tmp/waybar.log 2>&1 &
 # Iniciar WOB (Wayland Overlay Bar)
 rm -f /tmp/wobpipe
 mkfifo /tmp/wobpipe
-tail -f /tmp/wobpipe | wob &
+tail -f /tmp/wobpipe | wob -c ~/.config/wob/wob.ini &
 
 # Escala de pantalla para aplicaciones XWayland
 echo "Xft.dpi: 140" | xrdb -merge
