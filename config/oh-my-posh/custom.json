@@ -1,38 +1,77 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
   "palette": {
-    "fg": "white",
-    "bg": "black",
-    "accent": "cyan",
-    "warn": "yellow",
-    "error": "red"
+    "white": "white",
+    "tan": "red",
+    "teal": "cyan",
+    "plum": "magenta",
+    "blush": "red",
+    "salmon": "yellow",
+    "sky": "blue",
+    "teal_blue": "blue"
   },
   "blocks": [
     {
       "alignment": "left",
       "segments": [
         {
-          "background": "p:accent",
-          "foreground": "p:bg",
-          "leading_diamond": "\ue0b6",
+          "type": "text",
           "style": "diamond",
-          "template": " {{ .UserName }} ",
+          "leading_diamond": "",
+          "foreground": "p:white",
+          "background": "p:tan",
+          "template": "{{ if .Env.PNPPSHOST }}  {{ .Env.PNPPSHOST }} {{ end }}"
+        },
+        {
+          "type": "text",
+          "style": "powerline",
+          "foreground": "p:white",
+          "background": "p:teal",
+          "powerline_symbol": "",
+          "template": "{{ if .Env.PNPPSSITE }}  {{ .Env.PNPPSSITE }}{{ end }}"
+        },
+        {
+          "type": "text",
+          "style": "diamond",
+          "trailing_diamond": "",
+          "foreground": "p:white",
+          "background": "p:teal",
+          "template": "{{ if .Env.PNPPSSITE }} {{ end }}"
+        }
+      ],
+      "type": "rprompt"
+    },
+    {
+      "alignment": "left",
+      "segments": [
+        {
+          "background": "p:plum",
+          "foreground": "p:white",
+          "leading_diamond": "",
+          "style": "diamond",
+          "template": "{{ .UserName }} ",
           "type": "session"
         },
         {
-          "background": "p:accent",
-          "foreground": "p:bg",
-          "powerline_symbol": "\ue0b0",
+          "background": "p:blush",
+          "foreground": "p:white",
+          "powerline_symbol": "",
+          "options": {
+            "style": "folder"
+          },
           "style": "powerline",
           "template": " {{ .Path }} ",
           "type": "path"
         },
         {
-          "background": "p:warn",
-          "foreground": "p:bg",
-          "powerline_symbol": "\ue0b0",
+          "background": "p:salmon",
+          "foreground": "p:white",
+          "powerline_symbol": "",
+          "options": {
+            "branch_icon": ""
+          },
           "style": "powerline",
-          "template": " {{ .HEAD }} ",
+          "template": " ➜ ({{ .UpstreamIcon }}{{ .HEAD }}{{ if gt .StashCount 0 }}  {{ .StashCount }}{{ end }}) ",
           "type": "git"
         }
       ],
