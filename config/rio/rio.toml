@@ -1,7 +1,7 @@
 theme = "matugen"
 confirm-before-quit = false
 copy-on-select = true
-margin = [4]
+margin = [12]
 
 [fonts]
 family = "JetBrainsMono Nerd Font"
