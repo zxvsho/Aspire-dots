@@ -44,7 +44,10 @@ bindkey '^[[1;5D' backward-word
 bindkey '^H' backward-kill-word
 
 # Prompt estilo oh-my-posh: etiquetas con powerline
-PROMPT=$'%K{magenta}%F{white}  %n %k%F{magenta}%f%K{blue}%F{white} %~ %k%F{blue}%f '
+# Prompt (oh-my-posh)
+if command -v oh-my-posh >/dev/null 2>&1; then
+  eval "$(oh-my-posh init zsh --config ~/.config/oh-my-posh/custom.json)"
+fi
 
 # Sugerencias
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
