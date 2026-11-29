@@ -43,8 +43,8 @@ bindkey '^[[1;5C' forward-word
 bindkey '^[[1;5D' backward-word
 bindkey '^H' backward-kill-word
 
-# Prompt: flecha dentro de círculo relleno
-PROMPT=$'%F{green}●%F{black}❯%f '
+# Prompt: logo Arch, session, path
+PROMPT=$'%F{cyan} %f%F{blue}%n%f %F{magenta}%~%f\n%F{green}●%F{black}❯%f '
 
 # Sugerencias
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
