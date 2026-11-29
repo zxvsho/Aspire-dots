@@ -100,10 +100,13 @@ pub fn apply(pkg: &ThemePackage) -> Result<()> {
     Ok(())
 }
 
-/// Quita los enlaces de iconos que apuntan a temas.
-pub fn revert() {
-    let Ok(h) = home() else { return };
+/// Enlaces de iconos que apuntan a paquetes de tema de Aspire.
+pub fn theme_symlinks() -> Vec<PathBuf> {
+    let Ok(h) = home() else {
+        return Vec::new();
+    };
     let icons_dir = h.join(".local/share/icons");
+    let mut links = Vec::new();
     if let Ok(entries) = std::fs::read_dir(&icons_dir) {
         for entry in entries.flatten() {
             let path = entry.path();
@@ -112,12 +115,20 @@ pub fn revert() {
                     if let Ok(target) = std::fs::read_link(&path) {
                         let ts = target.to_string_lossy();
                         if ts.contains("/aspire/themes/") || ts.contains("/.dots/assets/themes/") {
-                            remove_path(&path);
+                            links.push(path);
                         }
                     }
                 }
             }
         }
+    }
+    links
+}
+
+/// Quita los enlaces de iconos que apuntan a temas.
+pub fn revert() {
+    for path in theme_symlinks() {
+        remove_path(&path);
     }
 }
 

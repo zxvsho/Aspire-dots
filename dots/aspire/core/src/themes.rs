@@ -7,6 +7,8 @@ use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 
+use crate::transaction::Transaction;
+
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ThemeFont {
     #[serde(default)]
@@ -160,42 +162,115 @@ pub fn save_icons_global(value: &str) -> Result<()> {
 pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
     use crate::theme_engine::{self, Engine};
 
-    // 0. Revertir overrides del tema anterior (idempotente).
-    revert_theme_assets();
-
-    // 1. Si el motor es matugen, cambiarlo a tinty.
-    if theme_engine::active_engine() == Engine::Matugen {
-        theme_engine::set_active_engine(Engine::Tinty)?;
-    }
-
+    // ------------------------------------------------------------------
+    // FASE 1: preflight. Todo lo que puede fallar se valida aquí, antes
+    // de tocar ningún archivo. Así un `colors.toml` inválido o una fuente
+    // que falta no deja el sistema a medio tema.
+    // ------------------------------------------------------------------
     let system = if pkg.manifest.system.is_empty() {
         "base24".to_string()
     } else {
         pkg.manifest.system.clone()
     };
-
     let scheme_src = resolve_scheme_path(pkg);
     let scheme_name = format!("{system}-aspire-{}", pkg.id);
+    let palette = build_palette(pkg, scheme_src.as_ref())?;
+    let wallpaper = pick_theme_wallpaper(pkg);
+    validate_theme_assets(pkg)?;
 
-    // Enlazar scheme.yaml si existe (compatibilidad).
-    if let Some(src) = &scheme_src {
-        let custom_dir = home()?
-            .join(".local/share/tinted-theming/tinty/custom-schemes")
-            .join(&system);
-        fs::create_dir_all(&custom_dir)
-            .with_context(|| format!("no se pudo crear {}", custom_dir.display()))?;
-        let dest = custom_dir.join(format!("aspire-{}.yaml", pkg.id));
-        let _ = fs::remove_file(&dest);
-        #[cfg(unix)]
+    // ------------------------------------------------------------------
+    // FASE 2: snapshot barato (en memoria) de lo que se va a reescribir.
+    // ------------------------------------------------------------------
+    let mut tx = Transaction::new();
+    snapshot_theme_state(&mut tx, pkg, &system, scheme_src.as_ref())?;
+
+    // ------------------------------------------------------------------
+    // FASE 3: aplicar. Si algo falla, se restaura el snapshot completo.
+    // ------------------------------------------------------------------
+    let result = (|| -> Result<()> {
+        // 0. Revertir overrides del tema anterior (idempotente).
+        revert_theme_assets();
+
+        // 1. Si el motor es matugen, cambiarlo a tinty.
+        if theme_engine::active_engine() == Engine::Matugen {
+            theme_engine::set_active_engine(Engine::Tinty)?;
+        }
+
+        // 2. Enlazar scheme.yaml si existe (compatibilidad).
+        if let Some(src) = &scheme_src {
+            let custom_dir = home()?
+                .join(".local/share/tinted-theming/tinty/custom-schemes")
+                .join(&system);
+            fs::create_dir_all(&custom_dir)
+                .with_context(|| format!("no se pudo crear {}", custom_dir.display()))?;
+            let dest = custom_dir.join(format!("aspire-{}.yaml", pkg.id));
+            let _ = fs::remove_file(&dest);
+            #[cfg(unix)]
+            {
+                std::os::unix::fs::symlink(src, &dest)
+                    .with_context(|| format!("no se pudo enlazar {}", dest.display()))?;
+            }
+        }
+
+        // 3. Guardar el esquema ANTES de renderizar: las plantillas del
+        //    tema se resuelven a partir de `tinty-theme`.
+        theme_engine::save_tinty_scheme(&scheme_name)?;
+        palette.write_files(Engine::Tinty)?;
+        if let Some(journal) =
+            theme_engine::render_templates_deferred(&palette.template_tokens())?
         {
-            std::os::unix::fs::symlink(src, &dest)
-                .with_context(|| format!("no se pudo enlazar {}", dest.display()))?;
+            tx.attach_render(journal);
+        }
+        theme_engine::write_tinty_terminals_from_palette(&palette)?;
+        palette.apply_system_files()?;
+
+        // 4. Fuente e iconos.
+        crate::fonts::apply(pkg)?;
+        crate::icons::apply(pkg)?;
+
+        // 5. Fondo del tema (sin recolorear).
+        if let Some(chosen) = &wallpaper {
+            crate::wallpaper::set_wallpaper_swaybg(chosen, "fill")?;
+            crate::state::save_last_wallpaper(chosen)?;
+        }
+        Ok(())
+    })();
+
+    match result {
+        Ok(()) => {
+            tx.commit();
+            crate::reload::reload_all(&crate::reload::Ctx {
+                palette: Some(&palette),
+            });
+            Ok(())
+        }
+        Err(error) => {
+            let rollback = tx.rollback();
+            crate::reload::reload_all(&crate::reload::Ctx { palette: None });
+            // Si había un fondo aplicado, restaurar también el proceso.
+            if let Some(previous) = crate::state::last_wallpaper() {
+                let _ = crate::wallpaper::set_wallpaper_swaybg(&previous, "fill");
+            }
+            match rollback {
+                Ok(()) => Err(error.context("se revirtió al tema anterior")),
+                Err(rollback_error) => Err(error.context(format!(
+                    "rollback incompleto: {rollback_error:#}"
+                ))),
+            }
         }
     }
+}
 
-    // Paleta efectiva: colors.toml manda; esquema solo rellena lo que falte.
+/// Construye la paleta efectiva: colors.toml manda; el esquema solo
+/// rellena lo que falte. No escribe nada.
+fn build_palette(
+    pkg: &ThemePackage,
+    scheme_src: Option<&PathBuf>,
+) -> Result<crate::theme_engine::Palette> {
+    use crate::theme_engine;
+
     let mut palette: Option<theme_engine::Palette> = None;
-    if let Some(src) = &scheme_src {
+    if let Some(src) = scheme_src {
         if let Ok(text) = fs::read_to_string(src) {
             let slots = theme_engine::parse_tinty_yaml_slots(&text);
             if !slots.is_empty() {
@@ -229,21 +304,11 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
         };
         palette = Some(merged);
     }
-    let palette =
-        palette.ok_or_else(|| anyhow::anyhow!("no se pudo resolver la paleta del tema"))?;
-    palette.write(theme_engine::Engine::Tinty)?;
-    theme_engine::write_tinty_terminals_from_palette(&palette)?;
-    palette.apply_system()?;
-    theme_engine::save_tinty_scheme(&scheme_name)?;
+    palette.ok_or_else(|| anyhow::anyhow!("no se pudo resolver la paleta del tema"))
+}
 
-    // 3. Fuente.
-    crate::fonts::apply(pkg)?;
-    // global/system: solo referencia; no se toca font-global.
-
-    // 4. Iconos.
-    crate::icons::apply(pkg)?;
-
-    // 5. Fondos: aplicar un fondo del tema con aspire-bg, sin recolorear.
+/// Elige (sin aplicar) el fondo que usará el tema.
+fn pick_theme_wallpaper(pkg: &ThemePackage) -> Option<PathBuf> {
     let wallpapers_dir = pkg.root.join("wallpapers");
     let exts = [
         "png", "jpg", "jpeg", "webp", "bmp", "gif", "mp4", "m4v", "webm", "mkv", "mov", "avi",
@@ -255,7 +320,6 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
                 .map(|e| e.path())
                 .filter(|p| p.is_file())
                 .filter(|p| {
-                    // ignorar ocultos
                     let name = p.file_name().and_then(|n| n.to_str()).unwrap_or("");
                     if name.starts_with('.') {
                         return false;
@@ -268,42 +332,122 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
                 .collect()
         })
         .unwrap_or_default();
-    if !files.is_empty() {
-        let pick_random = || {
-            let nanos = std::time::SystemTime::now()
-                .duration_since(std::time::UNIX_EPOCH)
-                .map(|d| d.as_nanos() as usize)
-                .unwrap_or(0);
-            files[nanos % files.len()].clone()
-        };
-        let chosen = match pkg.manifest.wallpaper.as_deref() {
-            Some("random") => pick_random(),
-            Some(name) => {
-                let p = wallpapers_dir.join(name);
+    if files.is_empty() {
+        return None;
+    }
+    let pick_random = || {
+        let nanos = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map(|d| d.as_nanos() as usize)
+            .unwrap_or(0);
+        files[nanos % files.len()].clone()
+    };
+    Some(match pkg.manifest.wallpaper.as_deref() {
+        Some("random") => pick_random(),
+        Some(name) => {
+            let p = wallpapers_dir.join(name);
+            if p.is_file() {
+                p
+            } else {
+                pick_random()
+            }
+        }
+        None => {
+            if let Some(dw) = &pkg.manifest.default_wallpaper {
+                let p = wallpapers_dir.join(dw);
                 if p.is_file() {
                     p
                 } else {
                     pick_random()
                 }
+            } else {
+                pick_random()
             }
-            None => {
-                if let Some(dw) = &pkg.manifest.default_wallpaper {
-                    let p = wallpapers_dir.join(dw);
-                    if p.is_file() {
-                        p
-                    } else {
-                        pick_random()
-                    }
-                } else {
-                    pick_random()
-                }
-            }
-        };
-        // Aplicar con swaybg (módulo wallpaper de core, sin proceso aspire-bg).
-        let _ = crate::wallpaper::set_wallpaper_swaybg(&chosen, "fill");
-        let _ = crate::state::save_last_wallpaper(&chosen);
+        }
+    })
+}
+
+/// Comprueba que las fuentes/iconos incluidos existan antes de aplicar.
+fn validate_theme_assets(pkg: &ThemePackage) -> Result<()> {
+    if let Some(font) = &pkg.manifest.font {
+        if font.source == "bundled" && !pkg.root.join("fonts").is_dir() {
+            anyhow::bail!(
+                "el tema {} declara una fuente incluida pero falta {}",
+                pkg.id,
+                pkg.root.join("fonts").display()
+            );
+        }
+    }
+    if let Some(icons) = &pkg.manifest.icons {
+        if icons.source == "bundled" && !pkg.root.join("icons").is_dir() {
+            anyhow::bail!(
+                "el tema {} declara iconos incluidos pero falta {}",
+                pkg.id,
+                pkg.root.join("icons").display()
+            );
+        }
+    }
+    Ok(())
+}
+
+/// Guarda el estado que `apply_package` puede modificar.
+fn snapshot_theme_state(
+    tx: &mut Transaction,
+    pkg: &ThemePackage,
+    system: &str,
+    scheme_src: Option<&PathBuf>,
+) -> Result<()> {
+    let home = home()?;
+    let config = home.join(".config");
+    for rel in [
+        "theme-engine/colors.rasi",
+        "theme-engine/colors.css",
+        "theme-engine/current",
+        "wob/wob.ini",
+        "kitty/theme.conf",
+        "alacritty/colors.toml",
+        "foot/colors-dark.ini",
+        "mako/config",
+        "walker/themes/mango-theme/style.css",
+        "mango/config.toml",
+        "mango/config.conf",
+        "gtk-3.0/settings.ini",
+        "gtk-4.0/settings.ini",
+        "rofi/colors/matugen-wallpaper.rasi",
+    ] {
+        tx.snapshot_file(config.join(rel));
     }
 
+    let state = home.join(".config/color-engine");
+    for name in [
+        "active",
+        "tinty-theme",
+        "last-wallpaper",
+        "font-global",
+        "icons-global",
+    ] {
+        tx.snapshot_file(state.join(name));
+    }
+
+    // Enlaces del tema anterior y del nuevo.
+    tx.snapshot_file(home.join(".local/share/fonts/aspire/theme"));
+    for link in crate::icons::theme_symlinks() {
+        tx.snapshot_file(link);
+    }
+    if let Some(icons) = &pkg.manifest.icons {
+        tx.snapshot_file(home.join(".local/share/icons").join(&icons.name));
+    }
+
+    if scheme_src.is_some() {
+        tx.snapshot_file(
+            home.join(".local/share/tinted-theming/tinty/custom-schemes")
+                .join(system)
+                .join(format!("aspire-{}.yaml", pkg.id)),
+        );
+    }
+
+    tx.snapshot_gsetting("org.gnome.desktop.interface", "font-name");
+    tx.snapshot_gsetting("org.gnome.desktop.interface", "icon-theme");
     Ok(())
 }
 

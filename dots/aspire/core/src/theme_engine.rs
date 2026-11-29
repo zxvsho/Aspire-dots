@@ -244,7 +244,7 @@ impl Palette {
         })
     }
 
-    fn template_tokens(&self) -> HashMap<String, String> {
+    pub fn template_tokens(&self) -> HashMap<String, String> {
         let mut tokens = HashMap::from([
             ("bg".to_string(), format!("#{}", self.background.hex())),
             ("fg".to_string(), format!("#{}", self.foreground.hex())),
@@ -279,6 +279,15 @@ impl Palette {
     /// Escribe la paleta compatible y, si están instaladas, renderiza las
     /// plantillas Rust antes de actualizar la configuración del sistema.
     pub fn write(&self, engine: Engine) -> Result<()> {
+        self.write_files(engine)?;
+        render_templates(&self.template_tokens())?;
+        Ok(())
+    }
+
+    /// Escribe solo los archivos de paleta (rasi/css/wob y el enlace de
+    /// rofi), sin renderizar plantillas. Lo usa la transacción de
+    /// `apply_package` para poder deshacer el render por separado.
+    pub fn write_files(&self, engine: Engine) -> Result<()> {
         let dir = config_dir()?.join("theme-engine");
         std::fs::create_dir_all(&dir).context("no se pudo crear theme-engine")?;
 
@@ -330,8 +339,6 @@ impl Palette {
         );
         let _ = std::fs::write(wob_dir.join("wob.ini"), wob_cfg);
 
-        render_templates(&self.template_tokens())?;
-
         // rofi importa colors/matugen-wallpaper.rasi; antes era un enlace
         // que creaba color-engine.sh. Lo recreamos como enlace a la paleta.
         let rofi_dir = config_dir()?.join("rofi/colors");
@@ -350,13 +357,19 @@ impl Palette {
 
     /// Recolorea los componentes que no generan matugen/tinty.
     pub fn apply_system(&self) -> Result<()> {
-        apply_mango_palette(self)?;
-        self.apply_mako();
-        self.apply_walker();
-        // No copiar: rio/themes/*.toml son symlinks a theme-engine/current/rio.toml.
+        self.apply_system_files()?;
         crate::reload::reload_all(&crate::reload::Ctx {
             palette: Some(self),
         });
+        Ok(())
+    }
+
+    /// Igual que [`Palette::apply_system`] pero sin recargar programas.
+    /// La transacción recarga solo cuando todos los pasos han ido bien.
+    pub fn apply_system_files(&self) -> Result<()> {
+        apply_mango_palette(self)?;
+        self.apply_mako();
+        self.apply_walker();
         Ok(())
     }
 
@@ -444,6 +457,20 @@ fn mango_color(color: Rgb) -> u32 {
 /// mediante un intercambio atómico de `current`. Devuelve `None` cuando
 /// todavía no hay un directorio de plantillas instalado.
 pub fn render_templates(tokens: &HashMap<String, String>) -> Result<Option<PathBuf>> {
+    let Some(journal) = render_templates_deferred(tokens)? else {
+        return Ok(None);
+    };
+    let current = journal.current().to_path_buf();
+    journal.finalize();
+    Ok(Some(current))
+}
+
+/// Igual que [`render_templates`], pero no borra el render anterior: el
+/// llamante debe confirmarlo con [`RenderJournal::finalize`] o deshacerlo
+/// con [`RenderJournal::rollback`]. Lo usa la transacción de temas.
+pub fn render_templates_deferred(
+    tokens: &HashMap<String, String>,
+) -> Result<Option<RenderJournal>> {
     let root = config_dir()?.join("theme-engine");
     std::fs::create_dir_all(&root)
         .with_context(|| format!("no se pudo crear {}", root.display()))?;
@@ -464,8 +491,74 @@ pub fn render_templates(tokens: &HashMap<String, String>) -> Result<Option<PathB
     if sources.is_empty() {
         return Ok(None);
     }
-    let r = render_templates_in(&root, &sources, tokens);
-    r.map(Some)
+    render_templates_in_journal(&root, &sources, tokens).map(Some)
+}
+
+/// Journal de un render: permite deshacer el intercambio de `current` y
+/// borrar el render nuevo si la aplicación del tema falla después.
+#[derive(Debug)]
+pub struct RenderJournal {
+    root: PathBuf,
+    current: PathBuf,
+    new_target: PathBuf,
+    previous_target: Option<PathBuf>,
+}
+
+impl RenderJournal {
+    pub fn current(&self) -> &Path {
+        &self.current
+    }
+
+    /// Confirma el render y elimina el directorio renderizado anterior.
+    pub fn finalize(self) {
+        if let Some(previous_target) = self.previous_target {
+            let previous_path = if previous_target.is_absolute() {
+                previous_target
+            } else {
+                self.root.join(previous_target)
+            };
+            if let Ok(previous_path) = std::fs::canonicalize(&previous_path) {
+                let managed_name = previous_path
+                    .file_name()
+                    .and_then(|name| name.to_str())
+                    .is_some_and(|name| name.starts_with(".rendered-"));
+                if managed_name
+                    && previous_path.parent() == Some(self.root.as_path())
+                    && previous_path != self.new_target
+                {
+                    let _ = remove_render_path(&previous_path);
+                }
+            }
+        }
+    }
+
+    /// Devuelve `current` al render anterior y elimina el nuevo.
+    pub fn rollback(self) -> Result<()> {
+        match self.previous_target {
+            Some(target) => {
+                let pending = self
+                    .root
+                    .join(format!(".current-rollback-{}", render_id()));
+                create_symlink(&target, &pending).with_context(|| {
+                    format!(
+                        "no se pudo recrear el enlace temporal {}",
+                        pending.display()
+                    )
+                })?;
+                std::fs::rename(&pending, &self.current).with_context(|| {
+                    format!(
+                        "no se pudo restaurar el enlace {}",
+                        self.current.display()
+                    )
+                })?;
+            }
+            None => {
+                remove_render_path(&self.current)?;
+            }
+        }
+        remove_render_path(&self.new_target)?;
+        Ok(())
+    }
 }
 
 fn active_theme_id() -> Option<String> {
@@ -478,11 +571,23 @@ fn active_theme_id() -> Option<String> {
     Some(id.to_string())
 }
 
+#[cfg(test)]
 fn render_templates_in(
     root: &Path,
     sources: &[PathBuf],
     tokens: &HashMap<String, String>,
 ) -> Result<PathBuf> {
+    let journal = render_templates_in_journal(root, sources, tokens)?;
+    let current = journal.current().to_path_buf();
+    journal.finalize();
+    Ok(current)
+}
+
+fn render_templates_in_journal(
+    root: &Path,
+    sources: &[PathBuf],
+    tokens: &HashMap<String, String>,
+) -> Result<RenderJournal> {
     let root = std::fs::canonicalize(root)
         .with_context(|| format!("no se pudo resolver {}", root.display()))?;
     let current = root.join("current");
@@ -613,28 +718,12 @@ fn render_templates_in(
         })?;
     }
 
-    if let Some(previous_target) = previous_target {
-        let previous_path = if previous_target.is_absolute() {
-            previous_target
-        } else {
-            root.join(previous_target)
-        };
-        if let Ok(previous_path) = std::fs::canonicalize(&previous_path) {
-            let managed_name = previous_path
-                .file_name()
-                .and_then(|name| name.to_str())
-                .is_some_and(|name| name.starts_with(".rendered-"));
-            if managed_name && previous_path.parent() == Some(root.as_path()) {
-                remove_render_path(&previous_path).with_context(|| {
-                    format!(
-                        "el tema nuevo quedó activo, pero no se pudo eliminar el render anterior {}",
-                        previous_path.display()
-                    )
-                })?;
-            }
-        }
-    }
-    Ok(current)
+    Ok(RenderJournal {
+        root: root.to_path_buf(),
+        current,
+        new_target: rendered,
+        previous_target,
+    })
 }
 
 fn create_symlink(target: &Path, link: &Path) -> std::io::Result<()> {
@@ -1071,6 +1160,39 @@ mod tests {
             "background: #445566;\n"
         );
         assert!(!previous.exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
+    fn deferred_render_rollback_restores_previous_render() {
+        let root = test_directory();
+        let templates = root.join("templates");
+        std::fs::create_dir_all(&templates).unwrap();
+        std::fs::write(templates.join("rofi.rasi.tpl"), "background: ${bg};\n").unwrap();
+
+        let first_tokens = HashMap::from([("bg".to_string(), "#112233".to_string())]);
+        let current =
+            render_templates_in(&root, std::slice::from_ref(&templates), &first_tokens).unwrap();
+        let previous = std::fs::read_link(&current).unwrap();
+
+        let next_tokens = HashMap::from([("bg".to_string(), "#445566".to_string())]);
+        let journal =
+            render_templates_in_journal(&root, std::slice::from_ref(&templates), &next_tokens)
+                .unwrap();
+        let new_target = std::fs::read_link(&current).unwrap();
+        assert_ne!(previous, new_target);
+        assert_eq!(
+            std::fs::read_to_string(current.join("rofi.rasi")).unwrap(),
+            "background: #445566;\n"
+        );
+
+        journal.rollback().unwrap();
+        assert_eq!(std::fs::read_link(&current).unwrap(), previous);
+        assert!(!new_target.exists());
+        assert_eq!(
+            std::fs::read_to_string(current.join("rofi.rasi")).unwrap(),
+            "background: #112233;\n"
+        );
         std::fs::remove_dir_all(root).unwrap();
     }
 }

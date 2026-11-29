@@ -24,4 +24,5 @@ pub mod reload;
 pub mod state;
 pub mod theme_engine;
 pub mod themes;
+pub mod transaction;
 pub mod wallpaper;

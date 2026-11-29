@@ -97,9 +97,37 @@ Los esquemas Tinty y personalizados siguen siendo entradas en
 y no se ejecutan para renderizar configuración. El tema activo se
 reemplaza, no se versiona.
 
+## Atomicidad al aplicar un tema
+
+`themes::apply_package` funciona en tres fases:
+
+1. **Preflight**: resuelve el esquema, construye la paleta (valida
+   `colors.toml`), elige el fondo y comprueba que las fuentes/iconos
+   incluidos existan. Si algo falla, no se ha tocado ningún archivo.
+2. **Snapshot**: guarda en memoria el contenido de los archivos pequeños
+   que se van a reescribir (`theme-engine/*`, `kitty/theme.conf`,
+   `mako`, `walker`, `mango`, GTK, estado, enlaces de fuente/iconos y los
+   valores de `gsettings`). Son unos pocos KB, así que el coste es
+   despreciable.
+3. **Aplicación**: escribe paleta, renderiza plantillas (con un journal
+   que permite volver al render anterior), terminales, fuente, iconos y
+   fondo. Si cualquier paso devuelve error, se restaura el snapshot, se
+   recarga todo con el tema anterior y se devuelve el error original.
+
+La recarga de programas (`reload_all`) se hace una sola vez al final, no
+entre pasos intermedios. El render de plantillas ya era atómico por sí
+mismo (staging + intercambio de `current`); ahora además se puede
+deshacer. En la práctica la aplicación sigue tardando lo mismo: el
+snapshot añade un par de lecturas pequeñas y dos `gsettings get`.
+
+Los flujos que aplican un esquema suelto sin paquete
+(`theme_engine::apply_tinty_scheme`) o matugen mantienen su ruta directa.
+
 ## Código y pruebas
 
 - `../aspire/core/src/theme_engine.rs`: tokenización, renderizado,
   staging, validación y cambio atómico.
+- `../aspire/core/src/transaction.rs`: snapshot y rollback de la
+  aplicación de un paquete de tema.
 - `../aspire/core/src/colors.rs`: lector semántico y slots ANSI.
 - Validación: `cargo test --manifest-path .dots/aspire/core/Cargo.toml`.
