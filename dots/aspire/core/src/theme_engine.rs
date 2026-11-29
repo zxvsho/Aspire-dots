@@ -1443,13 +1443,13 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     let kitty_dir = dir.join("kitty");
     if kitty_dir.is_dir() {
         let mut out = format!(
-            "background #{}\\nforeground #{}\\ncursor #{}\\n\\n",
+            "background #{}\nforeground #{}\ncursor #{}\n\n",
             slot(0),
             slot(7),
             slot(4) // selected? use color4
         );
         for i in 0..16u8 {
-            out.push_str(&format!("color{i} #{}\\n", slot(i)));
+            out.push_str(&format!("color{i} #{}\n", slot(i)));
         }
         let _ = std::fs::write(kitty_dir.join("theme.conf"), out);
     }

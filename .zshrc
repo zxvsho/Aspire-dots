@@ -43,13 +43,8 @@ bindkey '^[[1;5C' forward-word
 bindkey '^[[1;5D' backward-word
 bindkey '^H' backward-kill-word
 
-# Prompt (init cacheado)
-#omp_cfg=~/.cache/oh-my-posh/themes/dracula.omp.json
-#omp_cache=~/.cache/oh-my-posh/init.zsh
-#if [[ ! -f $omp_cache || $omp_cfg -nt $omp_cache ]]; then
- # oh-my-posh init zsh --config $omp_cfg > $omp_cache
-#fi
-#source $omp_cache
+# Prompt (oh-my-posh)
+eval "$(oh-my-posh init zsh --config ~/.config/oh-my-posh/catppuccin.json)"
 
 # Sugerencias
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
@@ -57,8 +52,21 @@ source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
 # Resaltado (SIEMPRE al final)
 source /usr/share/zsh/plugins/zsh-syntax-highlighting/zsh-syntax-highlighting.zsh
 
-
-
 export PATH="$HOME/.npm-global/bin:$PATH"
-
 export PATH="$HOME/.dots/bin:$HOME/.local/bin:$PATH"
+
+##--ACCIONES CUSTOMIZADAS---##
+
+# Lanzar rmpc y MPD bajo demanda
+rmpc_session() {
+    # 1. Inicia MPD silenciosamente
+    mpd 2>/dev/null
+    
+    # 2. Abre la interfaz rmpc
+    rmpc
+    
+    # 3. Al salir de rmpc (con la tecla Q), mata MPD por completo
+    mpd --kill 2>/dev/null
+    echo "Servicio MPD cerrado."
+}
+alias music="rmpc_session"
