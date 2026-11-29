@@ -330,14 +330,15 @@ impl Palette {
 
         // wob: barra de volumen/brillo con el color de acento del sistema.
         let wob_dir = config_dir()?.join("wob");
-        let _ = std::fs::create_dir_all(&wob_dir);
+        std::fs::create_dir_all(&wob_dir)
+            .with_context(|| format!("no se pudo crear {}", wob_dir.display()))?;
         let wob_cfg = format!(
             "bar_color={}\nbackground_color={}\nborder_color={}\n",
             self.selected.hex().trim_start_matches('#'),
             self.background.hex().trim_start_matches('#'),
             self.selected.hex().trim_start_matches('#'),
         );
-        let _ = std::fs::write(wob_dir.join("wob.ini"), wob_cfg);
+        std::fs::write(wob_dir.join("wob.ini"), wob_cfg).context("no se pudo escribir wob.ini")?;
 
         // rofi importa colors/matugen-wallpaper.rasi; antes era un enlace
         // que creaba color-engine.sh. Lo recreamos como enlace a la paleta.
@@ -368,16 +369,16 @@ impl Palette {
     /// La transacción recarga solo cuando todos los pasos han ido bien.
     pub fn apply_system_files(&self) -> Result<()> {
         apply_mango_palette(self)?;
-        self.apply_mako();
-        self.apply_walker();
+        self.apply_mako()?;
+        self.apply_walker()?;
         Ok(())
     }
 
-    fn apply_mako(&self) {
-        let Ok(dir) = config_dir() else { return };
+    fn apply_mako(&self) -> Result<()> {
+        let Ok(dir) = config_dir() else { return Ok(()) };
         let path = dir.join("mako/config");
         let Ok(text) = std::fs::read_to_string(&path) else {
-            return;
+            return Ok(());
         };
         let mut section = String::new();
         let mut out = String::with_capacity(text.len() + 64);
@@ -403,15 +404,16 @@ impl Palette {
             out.push_str(&replacement.unwrap_or_else(|| line.to_string()));
             out.push('\n');
         }
-        let _ = std::fs::write(&path, out);
+        std::fs::write(&path, out).context("no se pudo escribir la configuración de mako")?;
         run("makoctl", &["reload"]);
+        Ok(())
     }
 
-    fn apply_walker(&self) {
-        let Ok(dir) = config_dir() else { return };
+    fn apply_walker(&self) -> Result<()> {
+        let Ok(dir) = config_dir() else { return Ok(()) };
         let path = dir.join("walker/themes/mango-theme/style.css");
         let Ok(text) = std::fs::read_to_string(&path) else {
-            return;
+            return Ok(());
         };
         let values = [
             ("window_bg_color", self.background),
@@ -424,7 +426,8 @@ impl Palette {
         for (name, color) in values {
             out = replace_define_color(&out, name, &color.hex());
         }
-        let _ = std::fs::write(&path, out);
+        std::fs::write(&path, out).context("no se pudo escribir el CSS de Walker")?;
+        Ok(())
     }
 }
 
@@ -1441,7 +1444,8 @@ fn write_tinty_terminals(slots: &HashMap<String, String>) -> Result<()> {
         for i in 0..16u8 {
             out.push_str(&format!("color{i} #{}\n", slot(i)));
         }
-        let _ = std::fs::write(kitty_dir.join("theme.conf"), out);
+        std::fs::write(kitty_dir.join("theme.conf"), out)
+            .context("no se pudo escribir kitty/theme.conf")?;
     }
 
     let alacritty_dir = dir.join("alacritty");
@@ -1462,12 +1466,14 @@ fn write_tinty_terminals(slots: &HashMap<String, String>) -> Result<()> {
         for (i, name) in names.iter().enumerate() {
             out.push_str(&format!("{name} = '#{}'\n", slot(i as u8 + 8)));
         }
-        let _ = std::fs::write(alacritty_dir.join("colors.toml"), out);
+        std::fs::write(alacritty_dir.join("colors.toml"), out)
+            .context("no se pudo escribir alacritty/colors.toml")?;
     }
 
     let foot_dir = dir.join("foot");
     if foot_dir.is_dir() {
-        let _ = std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot));
+        std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot))
+            .context("no se pudo escribir foot/colors-dark.ini")?;
     }
     Ok(())
 }
@@ -1588,7 +1594,8 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
         for i in 0..16u8 {
             out.push_str(&format!("color{i} #{}\n", slot(i)));
         }
-        let _ = std::fs::write(kitty_dir.join("theme.conf"), out);
+        std::fs::write(kitty_dir.join("theme.conf"), out)
+            .context("no se pudo escribir kitty/theme.conf")?;
     }
     let alacritty_dir = dir.join("alacritty");
     if alacritty_dir.is_dir() {
@@ -1608,11 +1615,13 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
         for (i, name) in names.iter().enumerate() {
             out.push_str(&format!("{name} = '#{}'\\n", slot(i as u8 + 8)));
         }
-        let _ = std::fs::write(alacritty_dir.join("colors.toml"), out);
+        std::fs::write(alacritty_dir.join("colors.toml"), out)
+            .context("no se pudo escribir alacritty/colors.toml")?;
     }
     let foot_dir = dir.join("foot");
     if foot_dir.is_dir() {
-        let _ = std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot));
+        std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot))
+            .context("no se pudo escribir foot/colors-dark.ini")?;
     }
     Ok(())
 }
