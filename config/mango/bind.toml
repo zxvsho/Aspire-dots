@@ -33,7 +33,7 @@
 # Recarga y lanzamiento de barras, menús y aplicaciones Aspire.
 "SUPER+CTRL+return" = "reload_config"
 "SUPER+space" = "spawn_shell,bash ~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh"
-"ALT+Return" = "spawn,footclient"
+"ALT+Return" = "spawn,foot"
 "SUPER+Return" = "spawn,kitty --single-instance"
 "ALT+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
 "SUPER+b" = "spawn,bash -c \"pkill waybar || waybar &\""
