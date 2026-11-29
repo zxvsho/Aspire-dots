@@ -179,6 +179,6 @@
 "Escape" = "killclient"
 "q" = "killclient"
 
-# ESC cierra solo las TUIs flotantes de Rio (aspire-*); la tecla se pasa al cliente.
+# ESC cierra solo las TUIs flotantes de Kitty (aspire-*); la tecla se pasa al cliente.
 [bind.default.pass]
 "Escape" = "spawn_shell,bash ~/.config/mango/scripts/close-tui.sh"
