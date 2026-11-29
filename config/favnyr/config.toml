@@ -1,7 +1,7 @@
 language = "es"
 theme = "auto"
 theme_id = "builtin:everforest"
-window_width = 1672
+window_width = 832
 window_height = 1016
 confirm_permanent_delete = true
 left_panel = 1

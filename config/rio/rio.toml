@@ -4,5 +4,5 @@ copy-on-select = true
 margin = [4]
 
 [fonts]
-family = "VictorMono Nerd Font"
-size = 22
+family = "JetBrainsMono Nerd Font"
+size = 14
