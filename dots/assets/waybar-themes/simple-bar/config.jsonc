@@ -101,7 +101,7 @@
             }
         },
         "on-click-right": "mode",
-        "on-click": "exec rio --app-id aspire-peaclock -e peaclock --config=/home/miguel/.config/peaclock/clock.conf",
+        "on-click": "exec kitty --class aspire-peaclock --single-instance -e peaclock --config=/home/miguel/.config/peaclock/clock.conf",
         "interval": 60
     },
 
@@ -124,8 +124,8 @@
         "tooltip-format": "Dispositivo: {ifname}\nTipo: {iftype}\n{ipaddr}",
         "tooltip-format-wifi": "Red: {essid}\nSeñal: {signalStrength}%",
         "tooltip-format-disconnected": "Desconectado",
-        "on-click": "rio --app-id aspire-impala -e impala",
-        "on-click-right": "rio --app-id aspire-impala -e impala",
+        "on-click": "kitty --class aspire-impala --single-instance -e impala",
+        "on-click-right": "kitty --class aspire-impala --single-instance -e impala",
         "interval": 2
     },
 
@@ -149,7 +149,7 @@
         "tooltip": true,
         "tooltip-format": "Bluetooth: {status}",
         "tooltip-format-connected": "Conectado: {device_name}",
-        "on-click": "rio --app-id aspire-bluetui -e bluetui",
+        "on-click": "kitty --class aspire-bluetui --single-instance -e bluetui",
         "interval": 5
     },
 
@@ -164,7 +164,7 @@
         "format-icons-headphone": ["󰋋", "󰋋", "󰋋"],
         "format-icons-headset": ["󰋎", "󰋎", "󰋎"],
         "format-icons-hands-free": ["󰋎", "󰋎", "󰋎"],
-        "on-click": "rio --app-id aspire-wiremix -e wiremix",
+        "on-click": "kitty --class aspire-wiremix --single-instance -e wiremix",
         "on-scroll-up": "pactl set-sink-volume @DEFAULT_SINK@ +2%",
         "on-scroll-down": "pactl set-sink-volume @DEFAULT_SINK@ -2%",
         "tooltip": true,
@@ -184,7 +184,7 @@
     "cpu": {
         "format": "󰻠 {usage}%",
         "interval": 3,
-        "on-click": "rio --app-id aspire-btop -e btop",
+        "on-click": "kitty --class aspire-btop --single-instance -e btop",
         "tooltip-format": "CPU: {usage}%"
     },
 
