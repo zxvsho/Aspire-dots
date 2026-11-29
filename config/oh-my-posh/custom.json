@@ -1,12 +1,12 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
   "palette": {
-    "white": "white",
+    "white": "black",
     "tan": "red",
     "teal": "cyan",
     "plum": "magenta",
-    "blush": "magenta",
-    "salmon": "yellow",
+    "blush": "yellow",
+    "salmon": "green",
     "sky": "blue",
     "teal_blue": "blue"
   },
