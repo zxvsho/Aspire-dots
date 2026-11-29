@@ -1,3 +1,0 @@
-2026-11-29T18:05:10.487649Z  WARN rio-vt/src/performer/handler.rs:1422: [csi_dispatch] params=[996], intermediates=[63], should_ignore=false, action='n'
-2026-11-29T18:05:10.496080Z  WARN rio-vt/src/performer/handler.rs:944: [unhandled osc_dispatch]: [['7''2'],['t''=''o'':''x''=''1'],[],] at line 944
-2026-11-29T18:05:10.496104Z  WARN rio-vt/src/performer/handler.rs:944: [unhandled osc_dispatch]: [['7''2'],['t''=''a'],['t''e''x''t''/''u''r''i''-''l''i''s''t'],] at line 944

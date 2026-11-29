@@ -80,8 +80,9 @@ para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
-| **Rio** | Terminal principal (Wayland nativo) | `~/.config/rio/` | `rio --help`, `man rio` |
+| **kitty** | Terminal principal (Wayland, single-instance) | `~/.config/kitty/` | `kitty --help`, `man kitty` |
 | **foot** | Terminal secundaria | `~/.config/foot/` | `man foot`, `man foot.ini` |
+| **Rio** | Terminal terciaria | `~/.config/rio/` | `rio --help` |
 | **kitty** | Terminal alternativa | `~/.config/kitty/` | `kitty --help`, `man kitty` |
 | **alacritty** | Terminal alternativa | `~/.config/alacritty/` | `man alacritty` |
 | **ghostty** | Terminal alternativa | `~/.config/ghostty/` | `ghostty --help` |
