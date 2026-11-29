@@ -544,13 +544,18 @@ fn move_selection(ui: &Ui, delta: isize) {
 fn apply_current(ui: &Ui) {
     let shown = ui.shown.borrow();
     let cur = *ui.current.borrow();
+    eprintln!("aspire-themes: apply_current cur={} shown.len={}", cur, shown.len());
     let Some(&idx) = shown.get(cur) else {
+        eprintln!("aspire-themes: no idx");
         return;
     };
     let pkg = ui.themes[idx].clone();
     drop(shown);
+    eprintln!("aspire-themes: applying {}", pkg.id);
     if let Err(error) = themes::apply_theme(&pkg) {
         eprintln!("aspire-themes: apply failed: {error:#}");
+    } else {
+        eprintln!("aspire-themes: apply ok");
     }
     ui.window.close();
 }
