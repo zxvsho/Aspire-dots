@@ -1,0 +1,16 @@
+[character]
+success_symbol = "●❯"
+error_symbol = "●❯"
+style = "bold green"
+disabled = false
+
+[username]
+show_always = true
+
+[hostname]
+ssh_only = false
+
+[directory]
+truncation_length = 3
+truncation_symbol = "…/"
+EOF

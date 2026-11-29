@@ -43,6 +43,10 @@ bindkey '^[[1;5C' forward-word
 bindkey '^[[1;5D' backward-word
 bindkey '^H' backward-kill-word
 
+# Starship prompt
+if command -v starship >/dev/null 2>&1; then
+  eval "$(starship init zsh)"
+fi
 
 # Sugerencias
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
