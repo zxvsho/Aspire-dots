@@ -43,8 +43,6 @@ bindkey '^[[1;5C' forward-word
 bindkey '^[[1;5D' backward-word
 bindkey '^H' backward-kill-word
 
-# Prompt (oh-my-posh)
-eval "$(oh-my-posh init zsh --config ~/.config/oh-my-posh/custom.json)"
 
 # Sugerencias
 source /usr/share/zsh/plugins/zsh-autosuggestions/zsh-autosuggestions.zsh
