@@ -12,7 +12,7 @@ except Exception:
 
 case "$APPID" in
     aspire-peaclock|aspire-bluetui|aspire-impala|aspire-wiremix| \
-    aspire-battery)
+    aspire-btop|aspire-battery)
         mmsg dispatch smartkillclient >/dev/null 2>&1
         ;;
 esac
