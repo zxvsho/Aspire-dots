@@ -1,14 +1,14 @@
 {
   "$schema": "https://raw.githubusercontent.com/JanDeDobbeleer/oh-my-posh/main/themes/schema.json",
   "palette": {
-    "white": "#FFFFFF",
-    "tan": "#CC3802",
-    "teal": "#047E84",
-    "plum": "#9A348E",
-    "blush": "#DA627D",
-    "salmon": "#FCA17D",
-    "sky": "#86BBD8",
-    "teal_blue": "#33658A"
+    "white": "white",
+    "tan": "red",
+    "teal": "cyan",
+    "plum": "magenta",
+    "blush": "red",
+    "salmon": "yellow",
+    "sky": "blue",
+    "teal_blue": "blue"
   },
   "blocks": [
     {
