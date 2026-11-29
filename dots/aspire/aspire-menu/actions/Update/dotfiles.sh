@@ -1,7 +1,7 @@
 #!/bin/bash
 # Actualiza los dotfiles de ASPIRE descargando la última versión del repositorio.
 
-rio --app-id aspire-update-sm --title-placeholder "ASPIRE — Actualización de dotfiles" -e bash -c '
+kitty --class aspire-update-sm --single-instance --title "ASPIRE — Actualización de dotfiles" -e bash -c '
 cat ~/.dots/assets/aspire-logo.txt 2>/dev/null
 printf "\n"
 

@@ -1,7 +1,7 @@
 #!/bin/bash
 # Actualiza el sistema (pacman + AUR) en una terminal Rio centrada.
 
-rio --app-id aspire-update --title-placeholder "ASPIRE — Actualización del sistema" -e bash -c '
+kitty --class aspire-update --single-instance --title "ASPIRE — Actualización del sistema" -e bash -c '
 cat ~/.dots/assets/aspire-logo.txt
 printf "\n"
 
