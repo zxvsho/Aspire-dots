@@ -140,6 +140,7 @@ SUPER+s          →  ~/.dots/scripts/rofi_menu_selector.sh              (select
 SUPER+x          →  ~/.dots/scripts/rofi_powermenu.sh                  (powermenu legacy)
 SUPER+p          →  ~/.dots/assets/rofi/applets/power/power-profiles.sh (menú Rofi de perfiles)
 SUPER+SHIFT+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
+SUPER+SHIFT+e          →  wlogout
 SUPER+SHIFT+s    →  screenshot región (solo portapapeles)
 Print            →  screenshot pantalla completa (solo portapapeles)
 SUPER+CTRL+s     →  screenshot región (portapapeles + disco)

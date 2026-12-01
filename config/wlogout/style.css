@@ -11,8 +11,8 @@ window {
 button {
     background-repeat: no-repeat;
     background-position: top center;
-    background-size: 40%;
-    padding-top: 70px;
+    background-size: 35%;
+    padding-top: 60px;
     font-size: 12pt;
     border: 1px solid @selected;
     color: @foreground;
