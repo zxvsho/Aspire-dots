@@ -46,6 +46,11 @@ pub enum Decoded {
     Image(tiny_skia::Pixmap),
 }
 
+/// Wrapper público para convertir una imagen a Pixmap premultiplicado.
+pub fn into_pixmap_public(img: image::DynamicImage) -> Option<tiny_skia::Pixmap> {
+    into_premultiplied_pixmap(img)
+}
+
 /// Convierte una imagen `image` a un `Pixmap` premultiplicado (lo que
 /// `tiny-skia` espera), píxel a píxel.
 fn into_premultiplied_pixmap(img: image::DynamicImage) -> Option<tiny_skia::Pixmap> {
@@ -152,6 +157,15 @@ fn decode_raw(id: u64) -> Option<Vec<u8>> {
         return None;
     }
     Some(out.stdout)
+}
+
+/// Decodifica la imagen original (sin escalar) para permitir zoom con calidad.
+pub fn decode_original(item: &Item) -> Option<image::DynamicImage> {
+    if !item.is_image {
+        return None;
+    }
+    let raw = decode_raw(item.id)?;
+    image::load_from_memory(&raw).ok()
 }
 
 /// Decodifica la entrada para la vista previa, escalando imágenes a
