@@ -6,3 +6,7 @@
 --
 -- Or remove existing autocmds by their group name (which is prefixed with `lazyvim_` for the defaults)
 -- e.g. vim.api.nvim_del_augroup_by_name("lazyvim_wrap_spell")
+
+-- Aplica la paleta del tema activo (theme-engine) y la mantiene sincronizada
+-- cuando cambias de tema con aspire-bg / aspire-themes.
+require("aspire.theme").setup()

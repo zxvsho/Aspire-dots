@@ -51,3 +51,15 @@ require("lazy").setup({
     },
   },
 })
+
+-- aspire-core controla los colores. Se aplica en VimEnter para cubrir también
+-- sesiones headless (donde el evento VeryLazy no se dispara) y para reaplicar
+-- después de que LazyVim cargue sus plugins.
+vim.api.nvim_create_autocmd("VimEnter", {
+  once = true,
+  callback = function()
+    vim.schedule(function()
+      require("aspire.theme").setup()
+    end)
+  end,
+})

@@ -97,6 +97,81 @@ Los esquemas Tinty y personalizados siguen siendo entradas en
 y no se ejecutan para renderizar configuración. El tema activo se
 reemplaza, no se versiona.
 
+## Aplicaciones que heredan el tema
+
+### Neovim / LazyVim
+
+`~/.config/theme-engine/templates/nvim-palette.lua.tpl` genera
+`current/nvim-palette.lua` con la paleta activa. El módulo
+`~/.config/nvim/lua/aspire/theme.lua` la lee y construye los grupos de
+resaltado: editor, sintaxis clásica, treesitter, LSP, diagnósticos y los
+plugins de LazyVim (blink.cmp, snacks, telescope, neo-tree, which-key,
+noice, gitsigns, bufferline, lazy, mason, trouble, todo-comments, flash,
+fidget, navic, mini.icons…).
+
+- Se aplica en `VimEnter` y en `VeryLazy`.
+- `lua/plugins/theme.lua` desactiva el colorscheme por defecto de LazyVim
+  con `colorscheme = function() end` y fija lualine a `theme = "aspire"`.
+- `lua/lualine/themes/aspire.lua` deriva la barra de estado de la paleta.
+- Un watcher (`vim.uv.new_fs_event`) vigila `~/.config/theme-engine`: al
+  cambiar de tema con `aspire-bg` o `aspire-themes`, Neovim reaplica los
+  colores sin reiniciar.
+- Un tema puede pedir un colorscheme nativo con
+  `assets/themes/<id>/include/nvim-colorscheme.lua`
+  (`return { colorscheme = "dracula" }`). Si el plugin no está instalado,
+  se ignora y se usa la paleta generada.
+
+Comprobar:
+
+```bash
+nvim --headless -c 'lua vim.defer_fn(function()
+  print(vim.inspect(vim.api.nvim_get_hl(0, { name = "Normal" })))
+  vim.cmd("qa!")
+end, 3000)'
+```
+
+`Normal.bg` debe ser el fondo del tema y `Normal.fg` el texto. Para volver
+a un colorscheme propio: `:colorscheme gruvbox-material` (sigue instalado).
+
+### Cava
+
+`cava-theme.tpl` genera `current/cava-theme` a partir de los tokens.
+`~/.config/cava/config` usa `theme = 'aspire'` y
+`~/.config/cava/themes/aspire` es un symlink a `current/cava-theme`.
+Cava no recibe señales: pulsa `r` (recargar) o `c` (solo colores) en la
+ventana, o reinícialo.
+
+### Apps que ya siguen el terminal
+
+No necesitan plantilla propia porque leen los 16 colores ANSI del
+terminal, que aspire-core reescribe en Kitty y foot:
+
+- `btop` con `color_theme = "TTY"`.
+- `yazi`, `htop`, `micro` (temas basados en terminal) y `fastfetch`.
+
+### Añadir una app nueva
+
+1. Crea `~/.config/theme-engine/templates/<app>.<ext>.tpl` usando los
+   tokens de la tabla de arriba. El nombre de salida es el del archivo sin
+   `.tpl` (por eso `nvim-palette.lua.tpl` genera `nvim-palette.lua`).
+2. Enlaza la configuración de la app a
+   `~/.config/theme-engine/current/<archivo>`.
+3. Si la app necesita recarga, añade una entrada en
+   `~/.config/theme-engine/targets.toml`:
+
+```toml
+[miapp]
+signal = "SIGUSR1"
+process = "miapp"
+# o bien:
+# command = "miapp --reload"
+```
+
+Un tema puede sobrescribir un archivo concreto con
+`assets/themes/<id>/include/<archivo>` (copia literal, sin tokens). Por
+ejemplo, `dracula/include/cava-theme` fuerza su gradiente y
+`dracula/include/nvim-colorscheme.lua` selecciona el colorscheme nativo.
+
 ## Atomicidad al aplicar un tema
 
 `themes::apply_package` funciona en tres fases:
