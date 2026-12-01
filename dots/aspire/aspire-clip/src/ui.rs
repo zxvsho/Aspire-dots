@@ -5,7 +5,6 @@
 //! solo se repinta cuando el estado cambia.
 
 use tiny_skia::{Paint, PixmapMut, Transform};
-use image;
 
 use aspire_graph::text::TextEngine;
 use aspire_graph::Rgba;
@@ -50,12 +49,6 @@ pub struct AppState {
     pub list_scroll: f32,
     /// Desplazamiento vertical de la vista previa de texto, en píxeles.
     pub preview_scroll: f32,
-    /// Zoom de la vista previa de imagen (1.0 = ajustar al panel).
-    pub image_zoom: f32,
-    /// Imagen original decodificada para zoom con calidad.
-    pub image_original: Option<(u64, image::DynamicImage)>,
-    /// Pixmap escalado al zoom actual (caché).
-    pub image_zoomed: Option<(u64, i32, tiny_skia::Pixmap)>,
     cache: PreviewCache,
 }
 
@@ -74,9 +67,6 @@ impl AppState {
             current: 0,
             list_scroll: 0.0,
             preview_scroll: 0.0,
-            image_zoom: 1.0,
-            image_original: None,
-            image_zoomed: None,
             cache: PreviewCache::default(),
         }
     }
@@ -104,9 +94,6 @@ impl AppState {
         self.current = 0;
         self.list_scroll = 0.0;
         self.preview_scroll = 0.0;
-        self.image_zoom = 1.0;
-        self.image_original = None;
-        self.image_zoomed = None;
     }
 
     pub fn push_char(&mut self, ch: char) {
@@ -150,9 +137,6 @@ impl AppState {
         let next = (self.current as isize + delta).rem_euclid(n) as usize;
         self.current = next;
         self.preview_scroll = 0.0;
-        self.image_zoom = 1.0;
-        self.image_original = None;
-        self.image_zoomed = None;
         self.ensure_visible();
         true
     }
@@ -167,9 +151,6 @@ impl AppState {
         }
         self.current = index;
         self.preview_scroll = 0.0;
-        self.image_zoom = 1.0;
-        self.image_original = None;
-        self.image_zoomed = None;
         ClickRow::Selected
     }
 
@@ -202,17 +183,6 @@ impl AppState {
         let next = (self.preview_scroll + delta).max(0.0);
         let changed = (next - self.preview_scroll).abs() > f32::EPSILON;
         self.preview_scroll = next;
-        changed
-    }
-
-    /// Ajusta el zoom de la imagen seleccionada. Devuelve true si cambió.
-    pub fn zoom_image(&mut self, factor: f32) -> bool {
-        let next = (self.image_zoom * factor).clamp(1.0, 4.0);
-        let changed = (next - self.image_zoom).abs() > f32::EPSILON;
-        self.image_zoom = next;
-        if changed {
-            self.image_zoomed = None;
-        }
         changed
     }
 
@@ -411,57 +381,15 @@ pub fn draw(pixmap: &mut PixmapMut<'_>, text: &mut TextEngine, state: &mut AppSt
                 );
             }
             Some(Decoded::Image(pixmap_img)) => {
-                let panel_w = (theme::WIN_W as i32 - 1 - theme::RIGHT_X) as u32;
-                let panel_h = (theme::WIN_H as i32 - 2) as u32;
-                let zoom = state.image_zoom;
-                if (zoom - 1.0).abs() < f32::EPSILON {
-                    let w = pixmap_img.width() as i32;
-                    let h = pixmap_img.height() as i32;
-                    let x = theme::RIGHT_X + (panel_w as i32 - w) / 2;
-                    let y = 1 + (panel_h as i32 - h) / 2;
-                    let mut paint = tiny_skia::PixmapPaint::default();
-                    paint.opacity = 1.0;
-                    pixmap.draw_pixmap(x, y, pixmap_img.as_ref(), &paint, Transform::identity(), None);
-                } else {
-                    // Cargar la imagen original si no está cacheada.
-                    if state.image_original.as_ref().map(|(id, _)| *id) != Some(item.id) {
-                        state.image_original =
-                            clipboard::decode_original(&item).map(|img| (item.id, img));
-                        state.image_zoomed = None;
-                    }
-                    let zoom_key = (state.image_zoom * 10.0) as i32;
-                    // Escalar desde el original si no hay caché para este zoom.
-                    if state
-                        .image_zoomed
-                        .as_ref()
-                        .map(|(id, z, _)| *id != item.id || *z != zoom_key)
-                        .unwrap_or(true)
-                    {
-                        if let Some((_, original)) = state.image_original.as_ref() {
-                            let orig_w = original.width() as f32;
-                            let orig_h = original.height() as f32;
-                            let target_w = (panel_w as f32 * zoom).min(orig_w) as u32;
-                            let target_h = (panel_h as f32 * zoom).min(orig_h) as u32;
-                            let scaled = original.resize_exact(
-                                target_w.max(1),
-                                target_h.max(1),
-                                image::imageops::FilterType::Lanczos3,
-                            );
-                            if let Some(pm) = crate::clipboard::into_pixmap_public(scaled) {
-                                state.image_zoomed = Some((item.id, zoom_key, pm));
-                            }
-                        }
-                    }
-                    if let Some((_, _, zoomed)) = state.image_zoomed.as_ref() {
-                        let w = zoomed.width() as i32;
-                        let h = zoomed.height() as i32;
-                        let x = theme::RIGHT_X + (panel_w as i32 - w) / 2;
-                        let y = 1 + (panel_h as i32 - h) / 2;
-                        let mut paint = tiny_skia::PixmapPaint::default();
-                        paint.opacity = 1.0;
-                        pixmap.draw_pixmap(x, y, zoomed.as_ref(), &paint, Transform::identity(), None);
-                    }
-                }
+                let w = pixmap_img.width() as i32;
+                let h = pixmap_img.height() as i32;
+                let panel_w = theme::WIN_W as i32 - 1 - theme::RIGHT_X;
+                let panel_h = theme::WIN_H as i32 - 2;
+                let x = theme::RIGHT_X + (panel_w - w) / 2;
+                let y = 1 + (panel_h - h) / 2;
+                let mut paint = tiny_skia::PixmapPaint::default();
+                paint.opacity = 1.0;
+                pixmap.draw_pixmap(x, y, pixmap_img.as_ref(), &paint, Transform::identity(), None);
             }
             None => {
                 let msg = fg.with_alpha(0.6);

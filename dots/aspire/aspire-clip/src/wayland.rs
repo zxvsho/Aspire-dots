@@ -716,7 +716,8 @@ impl PointerHandler for App {
                         continue;
                     };
                     // Sobre el panel izquierdo desplaza la lista; sobre el
-                    // derecho, la vista previa de texto.
+                    // derecho, hace zoom si la selección es una imagen o
+                    // desplaza la vista previa de texto.
                     let over_left = event.position.0 < theme::LEFT_W as f64;
                     let changed = if over_left {
                         self.ui.scroll_list(unit * theme::ROW_H)
