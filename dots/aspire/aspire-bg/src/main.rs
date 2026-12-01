@@ -1216,7 +1216,6 @@ struct Ui {
 
 struct BgAppInit {
     config: BgConfig,
-    images: Vec<String>,
     theme_system: Option<String>,
 }
 
@@ -1253,7 +1252,7 @@ impl SimpleComponent for BgApp {
         root: Self::Root,
         sender: ComponentSender<Self>,
     ) -> ComponentParts<Self> {
-        let ui = build_ui(root, init.config, init.images, init.theme_system, sender.clone());
+        let ui = build_ui(root, init.config, init.theme_system, sender.clone());
         if !std::path::Path::new(&ui.config.borrow().folder).is_dir() {
             let s = sender.clone();
             glib::idle_add_local_once(move || s.input(BgMsg::ChooseFolder));
@@ -2524,7 +2523,6 @@ fn opt_row(label: &str) -> (GtkBox, Label) {
 fn build_ui(
     window: ApplicationWindow,
     config: BgConfig,
-    _images: Vec<String>,
     theme_system: Option<String>,
     sender: ComponentSender<BgApp>,
 ) -> Ui {
@@ -2891,7 +2889,22 @@ fn build_ui(
         picture.add_controller(click);
     }
     rebuild_grid(&ui);
-    launch_sample(&ui);
+    // La cuadrícula se rellena después del primer frame. Si se hace antes,
+    // el layout/dibujo de las miniaturas retrasa la aparición de la ventana.
+    {
+        let ui_tick = ui.clone();
+        let ticks = std::cell::Cell::new(0u8);
+        ui.window.add_tick_callback(move |_, _| {
+            ticks.set(ticks.get() + 1);
+            if ticks.get() < 2 {
+                return glib::ControlFlow::Continue;
+            }
+            if ui_tick.state.borrow().shown.is_empty() {
+                launch_sample(&ui_tick);
+            }
+            glib::ControlFlow::Break
+        });
+    }
     if ui.config.borrow().carousel_mode {
         set_carousel_mode(&ui, true);
     } else if ui.config.borrow().zen_mode {
@@ -3896,15 +3909,14 @@ fn main() -> glib::ExitCode {
         Action::Gui => {}
     }
 
-    let walked = walk_images(&config.folder, config.subfolders, config.show_hidden);
-    let images = order_images(walked, &config.sort.clone());
+    // La cuadrícula se llena en segundo plano con `sample_images`; recorrer
+    // toda la carpeta aquí solo retrasaba la aparición de la ventana.
     // Los flags ya están consumidos arriba: a GTK se le pasa argv vacío
     // porque rechaza ("Opción desconocida") todo lo que no conoce.
     RelmApp::from_app(Application::builder().build())
         .with_args(Vec::new())
         .run::<BgApp>(BgAppInit {
             config,
-            images,
             theme_system,
         });
     glib::ExitCode::SUCCESS

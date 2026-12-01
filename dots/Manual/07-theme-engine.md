@@ -132,6 +132,12 @@ los `@define-color` nuevos de `current/colors.css`. Sin esa entrada, GTK
 puede conservar en caché la paleta anterior y la barra queda con los colores
 del tema anterior hasta reiniciarla a mano.
 
+`wob` tampoco recarga su configuración en caliente. `targets.toml` lo
+reinicia con `~/.config/mango/scripts/wob-restart.sh`, que conserva el
+pipeline `tail -f /tmp/wobpipe | wob`; así la barra de volumen/brillo
+estrena el `bar_color` (el acento del tema) al cambiar de tema. El script
+solo actúa si `wob` estaba corriendo.
+
 Las plantillas de terminales/rofi de `~/.config/tinty/config.toml` están
 desactivadas: `aspire-core` es el único que escribe `foot/colors-dark.ini`,
 `rio.toml` y `rofi/colors/matugen-wallpaper.rasi` desde la paleta aplicada,
@@ -239,7 +245,8 @@ ejemplo, `dracula/include/cava-theme` fuerza su gradiente y
    que se van a reescribir (`theme-engine/*`, `kitty/theme.conf`,
    `mako`, `walker`, `mango`, GTK, estado, enlaces de fuente/iconos y los
    valores de `gsettings`). Son unos pocos KB, así que el coste es
-   despreciable.
+   despreciable. **No se crean copias en disco**: el snapshot vive solo en
+   memoria y el render anterior se elimina al confirmar.
 3. **Aplicación**: escribe paleta, renderiza plantillas (con un journal
    que permite volver al render anterior), terminales, fuente, iconos y
    fondo. Si cualquier paso devuelve error, se restaura el snapshot, se

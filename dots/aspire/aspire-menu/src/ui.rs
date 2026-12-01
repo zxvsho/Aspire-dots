@@ -400,15 +400,6 @@ fn draw_header(
     colors: &theme::ThemeColors,
 ) {
     let header = header_rect();
-    // Borde inferior de la cabecera.
-    renderer::fill_rect(
-        pixmap,
-        header.x,
-        header.bottom() - 1.0,
-        header.w,
-        1.0,
-        colors.background_alt.color(),
-    );
 
     let prompt = state.prompt();
     let max_w = header.w - 40.0;
@@ -460,7 +451,7 @@ fn draw_list(
     colors: &theme::ThemeColors,
 ) {
     let query_empty = state.query.is_empty();
-    let at_root = !state.engine && query_empty && state.app.level_stack.len() == 1;
+    let at_root = !state.engine && query_empty && state.app.current_level == "root";
 
     // Sin resultados: la lista se colapsa a su padding (como en el menú real).
     if state.items.is_empty() {
@@ -472,17 +463,9 @@ fn draw_list(
         let selected = i == state.current;
         let hovered = state.hover == Some(i);
 
-        if selected {
-            renderer::fill_round_rect(
-                pixmap,
-                row.x,
-                row.y,
-                row.w,
-                row.h,
-                0.0,
-                colors.selected.color(),
-            );
-        } else if hovered {
+        // La selección no pinta una caja: cambia el tono (y el peso) de la
+        // fuente. El hover sí mantiene un fondo sutil.
+        if hovered && !selected {
             renderer::fill_round_rect(
                 pixmap,
                 row.x,
@@ -495,9 +478,14 @@ fn draw_list(
         }
 
         let fg = if selected {
-            colors.selectedtext
+            colors.selected
         } else {
             colors.foreground
+        };
+        let weight = if selected {
+            Weight::BOLD
+        } else {
+            Weight::NORMAL
         };
 
         // Icono (24 px de ancho).
@@ -508,7 +496,7 @@ fn draw_list(
             icon_x,
             row.y + line_top(row.h, theme::FONT_ICON),
             theme::FONT_ICON,
-            Weight::NORMAL,
+            weight,
             rgba(fg),
             Some(24.0),
             Align::Center,
@@ -523,7 +511,7 @@ fn draw_list(
             label_x,
             row.y + line_top(row.h, theme::FONT_LABEL),
             theme::FONT_LABEL,
-            Weight::NORMAL,
+            weight,
             rgba(fg),
             Some(label_w),
             Align::Left,
@@ -569,7 +557,7 @@ fn draw_list(
                 row.right() - 12.0 - 16.0,
                 row.y + line_top(row.h, theme::FONT_ICON),
                 theme::FONT_ICON,
-                Weight::NORMAL,
+                weight,
                 rgba(fg),
                 Some(16.0),
                 Align::Right,

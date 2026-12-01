@@ -40,6 +40,7 @@ brillo escriben ahí el nivel actual para que WOB lo muestre.
 | [`volume.sh`](../../.config/mango/scripts/volume.sh) | Teclas multimedia de volumen y `SUPER+F1/F2/F3` | Sube, baja o silencia PipeWire con `wpctl`; actualiza WOB. |
 | [`mic.sh`](../../.config/mango/scripts/mic.sh) | `XF86Launch6` | Alterna el mute del micrófono y actualiza WOB. |
 | [`brightness.sh`](../../.config/mango/scripts/brightness.sh) | `XF86MonBrightnessUp/Down` | Ajusta el brillo con `brightnessctl` y actualiza WOB. |
+| [`wob-restart.sh`](../../.config/mango/scripts/wob-restart.sh) | Automático al cambiar de tema | Reinicia WOB para releer `wob.ini` y conserva el FIFO `/tmp/wobpipe`. |
 | [`close-tui.sh`](../../.config/mango/scripts/close-tui.sh) | `Escape` en el modo TUI de Mango | Cierra con `smartkillclient` solo las TUIs Aspire reconocidas. |
 | [`lock.sh`](../aspire/aspire-menu/actions/System/lock.sh) | `SUPER+l` | Bloquea con `swaylock` y el fondo configurado en Aspire BG. |
 | [`screenshot.sh`](../aspire/aspire-menu/actions/Utils/screenshot.sh) | `SUPER+SHIFT+s`, `Print`, `SUPER+CTRL+s/Print` | Captura área o pantalla; copia al portapapeles y, con los atajos `CTRL`, también guarda en disco. |

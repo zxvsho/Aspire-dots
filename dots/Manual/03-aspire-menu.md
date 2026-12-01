@@ -18,6 +18,8 @@ de Mango y problemas comunes.
   exclusivo; Escape cierra.
 - Recarga la paleta del theme-engine **en vivo** (inotify sobre
   `~/.config/theme-engine`).
+- La opción seleccionada no pinta una caja de fondo: cambia el tono de la
+  fuente (color de acento) y la pone en negrita.
 - Fuente del código: `~/.dots/aspire/aspire-menu/`.
 - Aspire Menu es independiente de Rofi; algunas acciones invocan
   `rofi -dmenu`. El lanzador y sus temas se documentan en

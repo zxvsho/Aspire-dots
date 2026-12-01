@@ -36,3 +36,8 @@ command = "touch ~/.config/rio/config.toml ~/.config/rio/themes/aspire.toml ~/.c
 signal = "SIGUSR1"
 process = "aspire-files"
 
+# wob no recarga su configuración en caliente: se reinicia para releer
+# ~/.config/wob/wob.ini con el nuevo color de acento.
+[wob]
+command = "~/.config/mango/scripts/wob-restart.sh"
+
