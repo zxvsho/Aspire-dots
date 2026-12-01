@@ -372,7 +372,6 @@ impl Palette {
     pub fn apply_system_files(&self) -> Result<()> {
         apply_mango_palette(self)?;
         self.apply_mako()?;
-        self.apply_walker()?;
         Ok(())
     }
 
@@ -408,27 +407,6 @@ impl Palette {
         }
         std::fs::write(&path, out).context("no se pudo escribir la configuración de mako")?;
         run("makoctl", &["reload"]);
-        Ok(())
-    }
-
-    fn apply_walker(&self) -> Result<()> {
-        let Ok(dir) = config_dir() else { return Ok(()) };
-        let path = dir.join("walker/themes/mango-theme/style.css");
-        let Ok(text) = std::fs::read_to_string(&path) else {
-            return Ok(());
-        };
-        let values = [
-            ("window_bg_color", self.background),
-            ("accent_bg_color", self.selected),
-            ("theme_fg_color", self.foreground),
-            ("error_bg_color", self.urgent),
-            ("error_fg_color", self.background),
-        ];
-        let mut out = text;
-        for (name, color) in values {
-            out = replace_define_color(&out, name, &color.hex());
-        }
-        std::fs::write(&path, out).context("no se pudo escribir el CSS de Walker")?;
         Ok(())
     }
 }
@@ -1644,7 +1622,6 @@ pub(crate) fn snapshot_palette_state(tx: &mut Transaction) -> Result<()> {
         "foot/colors-dark.ini",
         "rofi/colors/matugen-wallpaper.rasi",
         "mako/config",
-        "walker/themes/mango-theme/style.css",
         "mango/config.toml",
         "mango/config.conf",
         "color-engine/mango-focuscolor.conf",

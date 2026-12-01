@@ -10,7 +10,7 @@ GTK/gdk). Contiene el motor de color y la lectura de la paleta.
   `colors.rasi` en la raíz) → `ThemeColors`.
 - `theme_engine`: selección matugen/tinty, paleta canónica, renderizado
   Rust de plantillas y publicación atómica de `current`, aplicación a
-  mango/mako/walker y recarga de clientes.
+  mango/mako y recarga de clientes.
 - `mango_config`: edición TOML estructurada de `~/.config/mango/config.toml`,
   conservando comentarios y creando backup antes de escribir. Solo usa
   `config.conf` cuando no existe `config.toml`, como compatibilidad heredada.

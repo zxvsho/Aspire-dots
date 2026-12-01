@@ -200,7 +200,7 @@ matugen     tinty
 aspire-core::theme_engine: 7 colores canónicos
         │
         ├── ~/.config/theme-engine/colors.{rasi,css} → rofi, mangobar, aspire-*
-        ├── mango (root/border/focus/urgent…), mako, walker
+        ├── mango (root/border/focus/urgent…), mako
         ├── matugen (CLI): plantillas → foot, kitty, alacritty, ghostty
         └── tinty (Rust): al aplicar el motor, genera kitty, alacritty
             y foot directamente (sin pasar por la CLI de tinty);

@@ -254,7 +254,7 @@ de Matugen, Tinty, escritura de colores y aplicación a otros componentes.
 - Matugen se ejecuta en respuesta a cambios de imágenes y escribe la paleta
   canónica; Tinty mantiene la paleta mientras solo cambia el fondo.
 - `aspire-core::theme_engine::Palette::apply_system` actualiza los archivos
-  presentes para Mango, Mako y Walker, recarga sus servicios/clientes y
+  presentes para Mango y Mako, recarga sus servicios/clientes y
   reinicia Waybar únicamente si ya se estaba ejecutando.
 - La paleta canónica está en `~/.config/theme-engine/colors.rasi` y
   `colors.css`; otros consumidores del dotfile leen esos archivos o sus

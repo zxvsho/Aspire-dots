@@ -243,7 +243,7 @@ ejemplo, `dracula/include/cava-theme` fuerza su gradiente y
    incluidos existan. Si algo falla, no se ha tocado ningún archivo.
 2. **Snapshot**: guarda en memoria el contenido de los archivos pequeños
    que se van a reescribir (`theme-engine/*`, `kitty/theme.conf`,
-   `mako`, `walker`, `mango`, GTK, estado, enlaces de fuente/iconos y los
+   `mako`, `mango`, GTK, estado, enlaces de fuente/iconos y los
    valores de `gsettings`). Son unos pocos KB, así que el coste es
    despreciable. **No se crean copias en disco**: el snapshot vive solo en
    memoria y el render anterior se elimina al confirmar.
