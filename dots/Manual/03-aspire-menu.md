@@ -176,3 +176,82 @@ Cierre automático al usar una acción.
 2. `man programa` para el detalle.
 3. Mirar su carpeta en `~/.config/` — los ficheros comentados enseñan más que los wikis.
 4. Probarla desde `aspire-menu` o desde terminal antes de atarla a un bind.
+
+## Opciones del primer nivel (`root`)
+
+El menú principal se abre con **`SUPER+space`** (o `SUPER+Shift+space` para
+el lanzador directo). Cada entrada del nivel `root` lleva a un submenú o
+ejecuta una acción. Estas son las opciones de primer nivel y lo que controlan.
+
+### Apps
+
+Lanza el **lanzador de aplicaciones** (`rofi drun`) con el tema activo.
+Es la única entrada de tipo `action` en la raíz: no abre submenú, ejecuta
+directamente `apps_launcher`.
+
+### Settings
+
+Ajustes rápidos del sistema:
+
+| Opción | Acción |
+|---|---|
+| Monitors | Configuración de monitores. |
+| Keyboard | Layout y opciones de teclado. |
+| Bluetooth | Emparejamiento y dispositivos Bluetooth. |
+| Network | Conexiones de red. |
+
+### Style
+
+Centro de control visual del dotfile. Casi todo lo que cambia colores,
+fuentes o apariencia vive aquí.
+
+| Submenú | Qué controla |
+|---|---|
+| Background | Selector, aleatorio, recolorear y temas base16/base24 (`aspire-bg`). |
+| Engine | Matugen (color dinámico) vs Tinty (gestores de tema). |
+| Theme | Selector de temas Tinty, aplicar y temas personalizados. |
+| Launcher | Tipo/estilo de Rofi y aplicación. |
+| Powermenu | Estilo del powermenu Rofi y aplicación. |
+| Menu Bar | Tema de Waybar y reinicio. |
+| Font | Familia Nerd Font y vista previa. |
+| Custom | Colores, CSS y creación de temas. |
+
+Ver también [07 — theme-engine](07-theme-engine.md) y [12 — aspire-themes](12-aspire-themes.md).
+
+### Utils
+
+Utilidades rápidas: Screenshot, Clipboard, Color Picker, Calculator, Emoji,
+Night Light.
+
+### Install
+
+Instalación de software y recursos: Packages, Fonts, Themes, Store.
+
+### Remove
+
+Limpieza: Packages, Orphans, Cache.
+
+### Update
+
+Actualización: System, Dotfiles, Themes.
+
+### Extras
+
+Accesos adicionales: Games, Media, Tools.
+
+### Tools
+
+Herramientas sueltas: Color Picker, Calculator.
+
+### System
+
+Acciones de sesión y energía: Powermenu, Lock, Logout, Reboot, Shutdown.
+
+### Navegación
+
+- `↑`/`↓` o `Alt+j`/`Alt+k`: mover selección.
+- `Alt+l` o `Enter`: activar.
+- `Alt+h` o `Esc`: retroceder/cerrar.
+- Escribir filtra la lista (búsqueda difusa).
+- En `Style › Engine`, las opciones `Dynamic Color` y `Theme Managers`
+  son toggles que cambian el motor de color (`matugen`/`tinty`).
