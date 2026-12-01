@@ -2271,9 +2271,7 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
                 .as_ref()
                 .map(|s| s.visible_child_name().as_deref() == Some("wallhaven"))
                 .unwrap_or(false);
-            let typing = ui_k
-                .window
-                .focus()
+            let typing = gtk::prelude::GtkWindowExt::focus(&ui_k.window)
                 .and_then(|w| w.downcast::<gtk::Entry>().ok())
                 .is_some();
             if !wh_mode && !typing && state == ModifierType::empty() {
