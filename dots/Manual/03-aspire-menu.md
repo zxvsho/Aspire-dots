@@ -250,7 +250,7 @@ Acciones de sesión y energía: Shutdown, Reboot, Suspend, Logout, Lock.
 ### Navegación
 
 - `↑`/`↓` o `Alt/Super+j`/`Alt/Super+k`: mover selección.
-- `Alt/Super+l` o `Enter`: activar.
+- `Enter`: activar. (`Alt/Super+l` ahora solo mueve.)
 - `Alt/Super+h` o `Esc`: retroceder/cerrar.
 - Escribir filtra la lista (búsqueda difusa).
 - En `Style › Engine`, las opciones `Dynamic Color` y `Theme Managers`

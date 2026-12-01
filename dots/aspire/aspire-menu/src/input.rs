@@ -4,7 +4,7 @@
 //! - Ctrl/Alt + H: retroceder (limpiar query, salir de Engine, o subir nivel)
 //! - Ctrl/Alt + J: mover selección abajo
 //! - Ctrl/Alt + K: mover selección arriba
-//! - Ctrl/Alt + L: activar
+//! - Ctrl/Alt/Super + L: mover selección a la derecha
 //! - Escape: cerrar
 //! - Up/Down: mover selección
 //! - Home/End: primera/última
@@ -51,7 +51,7 @@ pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
             return Action::MoveSelection(-1);
         }
         if sym == Keysym::l || sym == Keysym::L {
-            return Action::Activate;
+            return Action::MoveSelection(1);
         }
         return Action::None;
     }
@@ -165,7 +165,7 @@ mod tests {
         );
         assert_eq!(
             translate(&key(Keysym::l, Some("l")), &ctrl),
-            Action::Activate
+            Action::MoveSelection(1)
         );
     }
 
