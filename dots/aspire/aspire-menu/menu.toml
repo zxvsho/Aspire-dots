@@ -143,12 +143,24 @@ prompt = "Utils"
 data = "utils"
 parent = "root"
 items = [
-  { type = "action", label = "Screenshot", icon = "󰄄", action = "utils_screenshot" },
+  { type = "submenu", label = "Screenshot", icon = "󰄄", target = "screenshots" },
   { type = "action", label = "Clipboard", icon = "󰅇", action = "utils_clipboard" },
   { type = "action", label = "Color Picker", icon = "󰏘", action = "utils_color_picker" },
   { type = "action", label = "Calculator", icon = "󰃬", action = "utils_calculator" },
   { type = "action", label = "Emoji", icon = "󰏘", action = "utils_emoji" },
   { type = "action", label = "Night Light", icon = "󰖔", action = "utils_night_light" },
+]
+
+# ==================== SCREENSHOTS ====================
+[levels.screenshots]
+prompt = "Screenshot"
+data = "screenshots"
+parent = "utils"
+items = [
+  { type = "action", label = "Área → portapapeles", icon = "󰄄", action = "utils_screenshot_region" },
+  { type = "action", label = "Pantalla → portapapeles", icon = "󰍹", action = "utils_screenshot_full" },
+  { type = "action", label = "Área → disco", icon = "󰄄", action = "utils_screenshot_region_save" },
+  { type = "action", label = "Pantalla → disco", icon = "󰍹", action = "utils_screenshot_full_save" },
 ]
 
 # ==================== INSTALL ====================
@@ -249,7 +261,10 @@ font_preview = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style
 custom_colors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/colors.sh" }
 custom_css = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/css.sh" }
 custom_create_theme = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/create-theme.sh" }
-utils_screenshot = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh" }
+utils_screenshot_region = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region" }
+utils_screenshot_full = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full" }
+utils_screenshot_region_save = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region-save" }
+utils_screenshot_full_save = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full-save" }
 utils_clipboard = { type = "spawn", cmd = "pkill -x aspire-clip || ~/.local/bin/aspire-clip" }
 utils_color_picker = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/color-picker.sh" }
 utils_calculator = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/calculator.sh" }
