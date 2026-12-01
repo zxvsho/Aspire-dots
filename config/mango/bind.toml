@@ -162,7 +162,6 @@
 
 # Bloqueo, fondos y capturas de pantalla.
 "SUPER+SHIFT+l" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/System/lock.sh"
-"SUPER+Escape" = "spawn,wlogout"
 "SUPER+w" = "spawn_shell,pkill -x aspire-bg || ~/.local/bin/aspire-bg"
 "SUPER+SHIFT+s" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region"
 "Print" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full"
@@ -171,7 +170,7 @@
 
 # Selectores Rofi heredados y control de Waybar.
 "SUPER+s" = "spawn,bash ~/.dots/scripts/rofi_menu_selector.sh"
-"SUPER+x" = "spawn,bash ~/.dots/scripts/rofi_powermenu.sh"
+"SUPER+x" = "spawn,wlogout"
 "SUPER+p" = "spawn,bash ~/.dots/assets/rofi/applets/power/power-profiles.sh"
 "SUPER+q" = "spawn,bash -c \"pkill waybar || waybar &\""
 

@@ -99,10 +99,6 @@ atajos activos ni en `autostart.sh`:
 
 - `config_check.sh`: muestra en una notificación la salida de `mango -p`.
 - `virmon.sh`: crea o alterna una salida virtual y el servicio Sunshine.
-- `idle.sh`: configura `swayidle` para apagar o atenuar la pantalla; no lo
-  inicia el `autostart.sh` actual.
-- `exitdim.sh` y `restart_wlsunset.sh`: hooks usados por `idle.sh`; al no
-  iniciarse esa cadena, no están activos automáticamente.
 
 ## Compilación
 

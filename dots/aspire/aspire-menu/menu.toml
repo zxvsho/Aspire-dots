@@ -217,6 +217,7 @@ items = [
   { type = "action", label = "Lock", icon = "󰌾", action = "system_lock" },
   { type = "action", label = "Logout", icon = "󰍃", action = "system_logout" },
   { type = "action", label = "Reboot", icon = "󰑓", action = "system_reboot" },
+  { type = "action", label = "Suspend", icon = "󰤄", action = "system_suspend" },
   { type = "action", label = "Shutdown", icon = "󰐥", action = "system_shutdown" },
 ]
 
@@ -272,6 +273,7 @@ system_powermenu = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/S
 system_lock = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/System/lock.sh" }
 system_logout = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/System/logout.sh" }
 system_reboot = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/System/reboot.sh" }
+system_suspend = { type = "spawn", cmd = "systemctl suspend" }
 system_shutdown = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/System/shutdown.sh" }
 
 internal_quit = { type = "internal", cmd = "quit" }
