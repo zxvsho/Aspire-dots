@@ -1,41 +1,41 @@
 {
     "label" : "lock",
     "action" : "swaylock -f -c 000000 &",
-    "text" : "  Lock",
+    "text" : "",
     "keybind" : "l"
 }
 
 {
     "label" : "logout",
     "action" : "mmsg dispatch quit",
-    "text" : "  Logout",
+    "text" : "",
     "keybind" : "m"
 }
 
 {
     "label" : "shutdown",
     "action" : "shutdown -h now",
-    "text" : "  Shutdown",
+    "text" : "",
     "keybind" : "d"
 }
 
 {
     "label" : "reboot",
     "action" : "reboot",
-    "text" : "  Reboot",
+    "text" : "",
     "keybind" : "r"
 }
 
 {
     "label" : "suspend",
     "action" : "systemctl suspend",
-    "text" : "  Suspend",
+    "text" : "",
     "keybind" : "s"
 }
 
 {
     "label" : "hibernate",
     "action" : "systemctl hibernate",
-    "text" : "  Hibernate",
+    "text" : "",
     "keybind" : "h"
 }

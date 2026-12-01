@@ -25,3 +25,9 @@ button:hover {
     color: @background;
 }
 
+#lock { background-image: image(url("/home/miguel/.config/wlogout/icons/lock.png")); }
+#logout { background-image: image(url("/home/miguel/.config/wlogout/icons/logout.png")); }
+#suspend { background-image: image(url("/home/miguel/.config/wlogout/icons/sleep.png")); }
+#shutdown { background-image: image(url("/home/miguel/.config/wlogout/icons/power.png")); }
+#reboot { background-image: image(url("/home/miguel/.config/wlogout/icons/restart.png")); }
+#hibernate { background-image: image(url("/home/miguel/.config/wlogout/icons/hibernate.png")); }

@@ -34,8 +34,8 @@ Los atajos se definen en
 
 | Atajo | Acción |
 |---|---|
-| `SUPER+space` | Abre el lanzador `drun` con el tema guardado en `launcher_activo`. |
-| `ALT+space` | Abre Aspire Menu; no es el lanzador Rofi. |
+| `ALT+space` | Abre el lanzador `drun` con el tema guardado en `launcher_activo`. |
+| `SUPER+space` | Abre Aspire Menu. |
 | `SUPER+x` | Ejecuta el powermenu Rofi heredado. |
 | `SUPER+p` | Abre el menú Rofi de perfiles de energía (`assets/rofi/applets/power/`), el mismo que el clic del módulo de batería. |
 | `SUPER+ALT+b` | Abre con Rofi el selector de temas de Waybar. |

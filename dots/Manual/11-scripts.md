@@ -45,7 +45,7 @@ brillo escriben ahí el nivel actual para que WOB lo muestre.
 | [`lock.sh`](../aspire/aspire-menu/actions/System/lock.sh) | `SUPER+l` | Bloquea con `swaylock` y el fondo configurado en Aspire BG. |
 | [`screenshot.sh`](../aspire/aspire-menu/actions/Utils/screenshot.sh) | `SUPER+SHIFT+s`, `Print`, `SUPER+CTRL+s/Print` | Captura área o pantalla; copia al portapapeles y, con los atajos `CTRL`, también guarda en disco. |
 | [`MenuBar/selector.sh`](../aspire/aspire-menu/actions/Style/MenuBar/selector.sh) | `SUPER+ALT+b` | Elige y aplica un tema de Waybar, y reinicia la barra. |
-| [`launcher.sh`](../aspire/aspire-menu/actions/Apps/launcher.sh) | `SUPER+space` | Abre Rofi `drun` con el tema guardado en `launcher_activo`. |
+| [`launcher.sh`](../aspire/aspire-menu/actions/Apps/launcher.sh) | `ALT+space` | Abre Rofi `drun` con el tema guardado en `launcher_activo`. |
 | [`power-profiles.sh`](../assets/rofi/applets/power/power-profiles.sh) | Clic en `battery#bat1` y opción del applet | Menú Rofi para elegir y aplicar los 3 perfiles de energía. |
 
 ## Acciones de Aspire Menu

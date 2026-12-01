@@ -163,7 +163,7 @@ En `~/.config/mango/bind.toml`:
 
 ```toml
 [bind.default]
-"SUPER+ALT+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
+"SUPER+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
 ```
 
 Cierre automático al usar una acción.
