@@ -49,6 +49,8 @@ pub struct AppState {
     pub list_scroll: f32,
     /// Desplazamiento vertical de la vista previa de texto, en píxeles.
     pub preview_scroll: f32,
+    /// Zoom de la vista previa de imagen (1.0 = ajustar al panel).
+    pub image_zoom: f32,
     cache: PreviewCache,
 }
 
@@ -67,6 +69,7 @@ impl AppState {
             current: 0,
             list_scroll: 0.0,
             preview_scroll: 0.0,
+            image_zoom: 1.0,
             cache: PreviewCache::default(),
         }
     }
@@ -94,6 +97,7 @@ impl AppState {
         self.current = 0;
         self.list_scroll = 0.0;
         self.preview_scroll = 0.0;
+        self.image_zoom = 1.0;
     }
 
     pub fn push_char(&mut self, ch: char) {
@@ -137,6 +141,7 @@ impl AppState {
         let next = (self.current as isize + delta).rem_euclid(n) as usize;
         self.current = next;
         self.preview_scroll = 0.0;
+        self.image_zoom = 1.0;
         self.ensure_visible();
         true
     }
@@ -151,6 +156,7 @@ impl AppState {
         }
         self.current = index;
         self.preview_scroll = 0.0;
+        self.image_zoom = 1.0;
         ClickRow::Selected
     }
 
@@ -183,6 +189,14 @@ impl AppState {
         let next = (self.preview_scroll + delta).max(0.0);
         let changed = (next - self.preview_scroll).abs() > f32::EPSILON;
         self.preview_scroll = next;
+        changed
+    }
+
+    /// Ajusta el zoom de la imagen seleccionada. Devuelve true si cambió.
+    pub fn zoom_image(&mut self, factor: f32) -> bool {
+        let next = (self.image_zoom * factor).clamp(1.0, 4.0);
+        let changed = (next - self.image_zoom).abs() > f32::EPSILON;
+        self.image_zoom = next;
         changed
     }
 
@@ -381,15 +395,32 @@ pub fn draw(pixmap: &mut PixmapMut<'_>, text: &mut TextEngine, state: &mut AppSt
                 );
             }
             Some(Decoded::Image(pixmap_img)) => {
-                let w = pixmap_img.width() as i32;
-                let h = pixmap_img.height() as i32;
-                let panel_w = theme::WIN_W as i32 - 1 - theme::RIGHT_X;
-                let panel_h = theme::WIN_H as i32 - 2;
-                let x = theme::RIGHT_X + (panel_w - w) / 2;
-                let y = 1 + (panel_h - h) / 2;
-                let mut paint = tiny_skia::PixmapPaint::default();
-                paint.opacity = 1.0;
-                pixmap.draw_pixmap(x, y, pixmap_img.as_ref(), &paint, Transform::identity(), None);
+                let panel_w = (theme::WIN_W as i32 - 1 - theme::RIGHT_X) as u32;
+                let panel_h = (theme::WIN_H as i32 - 2) as u32;
+                let zoom = state.image_zoom;
+                if (zoom - 1.0).abs() < f32::EPSILON {
+                    let w = pixmap_img.width() as i32;
+                    let h = pixmap_img.height() as i32;
+                    let x = theme::RIGHT_X + (panel_w as i32 - w) / 2;
+                    let y = 1 + (panel_h as i32 - h) / 2;
+                    let mut paint = tiny_skia::PixmapPaint::default();
+                    paint.opacity = 1.0;
+                    pixmap.draw_pixmap(x, y, pixmap_img.as_ref(), &paint, Transform::identity(), None);
+                } else if let Some(mut tmp) = tiny_skia::Pixmap::new(panel_w, panel_h) {
+                    let w = pixmap_img.width() as f32;
+                    let h = pixmap_img.height() as f32;
+                    let zw = w * zoom;
+                    let zh = h * zoom;
+                    let tx = (panel_w as f32 - zw) / 2.0;
+                    let ty = (panel_h as f32 - zh) / 2.0;
+                    let transform = Transform::from_scale(zoom, zoom).post_translate(tx, ty);
+                    let mut paint = tiny_skia::PixmapPaint::default();
+                    paint.opacity = 1.0;
+                    tmp.draw_pixmap(0, 0, pixmap_img.as_ref(), &paint, transform, None);
+                    let mut paint2 = tiny_skia::PixmapPaint::default();
+                    paint2.opacity = 1.0;
+                    pixmap.draw_pixmap(theme::RIGHT_X, 1, tmp.as_ref(), &paint2, Transform::identity(), None);
+                }
             }
             None => {
                 let msg = fg.with_alpha(0.6);
