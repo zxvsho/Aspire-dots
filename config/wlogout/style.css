@@ -10,9 +10,9 @@ window {
 
 button {
     background-repeat: no-repeat;
-    background-position: center 20px;
-    background-size: 45%;
-    padding-top: 70px;
+    background-position: center 25px;
+    background-size: 40%;
+    padding-top: 75px;
     font-size: 12pt;
     border: 1px solid @selected;
     color: @foreground;
