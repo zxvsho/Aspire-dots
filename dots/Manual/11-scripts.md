@@ -42,7 +42,7 @@ brillo escriben ahí el nivel actual para que WOB lo muestre.
 | [`brightness.sh`](../../.config/mango/scripts/brightness.sh) | `XF86MonBrightnessUp/Down` | Ajusta el brillo con `brightnessctl` y actualiza WOB. |
 | [`wob-restart.sh`](../../.config/mango/scripts/wob-restart.sh) | Automático al cambiar de tema | Reinicia WOB para releer `wob.ini` y conserva el FIFO `/tmp/wobpipe`. |
 | [`close-tui.sh`](../../.config/mango/scripts/close-tui.sh) | `Escape` en el modo TUI de Mango | Cierra con `smartkillclient` solo las TUIs Aspire reconocidas. |
-| [`lock.sh`](../aspire/aspire-menu/actions/System/lock.sh) | `SUPER+l` | Bloquea con `swaylock` y el fondo configurado en Aspire BG. |
+| [`lock.sh`](../aspire/aspire-menu/actions/System/lock.sh) | `SUPER+SHIFT+l` | Bloquea con `swaylock` y el fondo configurado en Aspire BG. |
 | [`screenshot.sh`](../aspire/aspire-menu/actions/Utils/screenshot.sh) | `SUPER+SHIFT+s`, `Print`, `SUPER+CTRL+s/Print` | Captura área o pantalla; copia al portapapeles y, con los atajos `CTRL`, también guarda en disco. |
 | [`MenuBar/selector.sh`](../aspire/aspire-menu/actions/Style/MenuBar/selector.sh) | `SUPER+ALT+b` | Elige y aplica un tema de Waybar, y reinicia la barra. |
 | [`launcher.sh`](../aspire/aspire-menu/actions/Apps/launcher.sh) | `ALT+space` | Abre Rofi `drun` con el tema guardado en `launcher_activo`. |
@@ -64,7 +64,7 @@ subdirectorios describen su categoría.
 | `Style/MenuBar/selector.sh` | Selector de temas de Waybar; detalle en [09-aspire-tools.md](09-aspire-tools.md). |
 | `Utils/screenshot.sh` | Captura área o pantalla; admite `region`, `full`, `region-save` y `full-save`. |
 | `Utils/clipboard.sh` | Selecciona una entrada de `cliphist` con Rofi y la copia con `wl-copy`. |
-| `System/lock.sh` | Bloqueo compartido por `SUPER+l`, Aspire Menu y ambos powermenues; usa el fondo de Aspire BG. |
+| `System/lock.sh` | Bloqueo compartido por `SUPER+SHIFT+l`, Aspire Menu y ambos powermenues; usa el fondo de Aspire BG. |
 | `System/powermenu.sh` | Powermenu de Aspire Menu; sus acciones incluyen bloqueo, salir, reiniciar y apagar. |
 | `System/logout.sh`, `reboot.sh`, `shutdown.sh` | Salir de Mango, reiniciar o apagar. |
 | `Install/store.sh` | Interfaz FZF para buscar, instalar, inspeccionar, actualizar o quitar paquetes. |

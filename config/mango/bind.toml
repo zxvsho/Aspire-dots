@@ -161,7 +161,7 @@
 "XF86MonBrightnessDown" = "spawn,~/.config/mango/scripts/brightness.sh down"
 
 # Bloqueo, fondos y capturas de pantalla.
-"SUPER+l" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/System/lock.sh"
+"SUPER+SHIFT+l" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/System/lock.sh"
 "SUPER+w" = "spawn_shell,pkill -x aspire-bg || ~/.local/bin/aspire-bg"
 "SUPER+SHIFT+s" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region"
 "Print" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full"

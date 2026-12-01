@@ -139,7 +139,7 @@ SUPER+w          →  pkill -x aspire-bg || ~/.local/bin/aspire-bg       (select
 SUPER+s          →  ~/.dots/scripts/rofi_menu_selector.sh              (selector legacy incompleto)
 SUPER+x          →  ~/.dots/scripts/rofi_powermenu.sh                  (powermenu legacy)
 SUPER+p          →  ~/.dots/assets/rofi/applets/power/power-profiles.sh (menú Rofi de perfiles)
-SUPER+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
+SUPER+SHIFT+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
 SUPER+SHIFT+s    →  screenshot región (solo portapapeles)
 Print            →  screenshot pantalla completa (solo portapapeles)
 SUPER+CTRL+s     →  screenshot región (portapapeles + disco)
@@ -273,7 +273,7 @@ Para el lanzador, selectores `dmenu` y sus temas, consulta
 - `SUPER+espacio` abre el lanzador Rofi `drun` con el tema activo.
 - `SUPER+x` apunta a `rofi_powermenu.sh`; los detalles de sus temas están en
   [08-rofi.md](08-rofi.md).
-- `SUPER+l` y `SUPER+SHIFT+s` apuntan a
+- `SUPER+SHIFT+l` y `SUPER+SHIFT+s` apuntan a
   `~/.dots/aspire/aspire-menu/actions/...`, que sí existen.
 - **Capturas** (`actions/Utils/screenshot.sh`): siempre copian al
   portapapeles. Con `-save` además archivan en `~/Imágenes/Screenshots`
