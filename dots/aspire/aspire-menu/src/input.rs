@@ -61,6 +61,12 @@ pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
     if sym == Keysym::Down {
         return Action::MoveSelection(1);
     }
+    if sym == Keysym::Left {
+        return Action::GoBack;
+    }
+    if sym == Keysym::Right {
+        return Action::Activate;
+    }
     if sym == Keysym::Home {
         return Action::First;
     }
