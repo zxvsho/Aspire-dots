@@ -32,7 +32,7 @@ pub enum Action {
 
 pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
     let sym = event.keysym;
-    let ctrl_alt = modifiers.ctrl || modifiers.alt;
+    let ctrl_alt = modifiers.ctrl || modifiers.alt || modifiers.logo;
 
     if sym == Keysym::Escape {
         return Action::Exit;

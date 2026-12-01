@@ -2274,7 +2274,7 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
             let typing = gtk::prelude::GtkWindowExt::focus(&ui_k.window)
                 .and_then(|w| w.downcast::<gtk::Entry>().ok())
                 .is_some();
-            if !wh_mode && !typing && state == ModifierType::empty() {
+            if !wh_mode && !typing && state.contains(ModifierType::SUPER_MASK) {
                 match keyval {
                     Key::h => {
                         sender.input(BgMsg::MoveSelection {

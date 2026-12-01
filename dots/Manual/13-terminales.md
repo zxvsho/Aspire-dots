@@ -43,7 +43,7 @@ automáticamente al portapapeles.
 |---|---|
 | `Alt+N` | `launch --location=vsplit --cwd=current` |
 | `Alt+M` | `launch --location=hsplit --cwd=current` |
-| `Alt+H` / `Alt+L` / `Alt+K` / `Alt+J` | `neighboring_window` left/right/up/down |
+| `Super+H` / `Super+L` / `Super+K` / `Super+J` | `neighboring_window` left/right/up/down |
 
 ### Search
 

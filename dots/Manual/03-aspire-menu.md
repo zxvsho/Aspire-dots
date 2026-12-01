@@ -249,9 +249,9 @@ Acciones de sesión y energía: Powermenu, Lock, Logout, Reboot, Shutdown.
 
 ### Navegación
 
-- `↑`/`↓` o `Alt+j`/`Alt+k`: mover selección.
-- `Alt+l` o `Enter`: activar.
-- `Alt+h` o `Esc`: retroceder/cerrar.
+- `↑`/`↓` o `Alt/Super+j`/`Alt/Super+k`: mover selección.
+- `Alt/Super+l` o `Enter`: activar.
+- `Alt/Super+h` o `Esc`: retroceder/cerrar.
 - Escribir filtra la lista (búsqueda difusa).
 - En `Style › Engine`, las opciones `Dynamic Color` y `Theme Managers`
   son toggles que cambian el motor de color (`matugen`/`tinty`).

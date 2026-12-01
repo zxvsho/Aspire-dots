@@ -568,7 +568,8 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<ThemesApp>) {
         key.connect_key_pressed(move |_, keyval, _, state| {
             let alt = state.contains(ModifierType::ALT_MASK);
             let ctrl = state.contains(ModifierType::CONTROL_MASK);
-            if alt || ctrl {
+            let superk = state.contains(ModifierType::SUPER_MASK);
+            if alt || ctrl || superk {
                 if keyval == Key::j {
                     sender.input(AppMsg::MoveSelection(1));
                     return Propagation::Stop;

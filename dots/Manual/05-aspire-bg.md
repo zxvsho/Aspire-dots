@@ -97,7 +97,7 @@ decodificador del sistema los admite.
 
 **Carousel** muestra una imagen principal centrada y hasta cuatro imágenes
 vecinas. La ventana se expande a la pantalla para centrar esta vista. La
-selección actual puede cambiarse con las flechas, `Alt+H/J/K/L` o la rueda del
+selección actual puede cambiarse con las flechas, `Super+H/J/K/L` o la rueda del
 ratón.
 
 - Haz clic en la imagen central para aplicar el fondo seleccionado.
@@ -158,7 +158,7 @@ con los permisos apropiados.
 | `Ctrl+Z` | Ocultar o mostrar la barra del modo local |
 | `Esc` | Cerrar Aspire BG |
 
-Las flechas y los atajos `Alt+H/J/K/L` funcionan aunque el puntero no esté
+Las flechas y los atajos `Super+H/J/K/L` funcionan aunque el puntero no esté
 encima de una miniatura. `Ctrl+S`, `Ctrl+D` y `Ctrl+Z` actúan en los modos
 locales indicados; Wallhaven tiene sus propios controles en la barra.
 

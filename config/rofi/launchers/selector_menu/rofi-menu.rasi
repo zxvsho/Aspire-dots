@@ -34,11 +34,11 @@ configuration {
     kb-remove-to-eol:    "";
     kb-mode-complete:    "";
 
-    kb-row-down:          "Down,Alt+j";
-    kb-row-up:            "Up,Alt+k";
+    kb-row-down:          "Down,Super+j";
+    kb-row-up:            "Up,Super+k";
 
-    kb-custom-1:          "Alt+h";
-    kb-accept-entry:      "Return,KP_Enter,Alt+l";
+    kb-custom-1:          "Super+h";
+    kb-accept-entry:      "Return,KP_Enter,Super+l";
     kb-cancel:            "Escape";
 }
 
