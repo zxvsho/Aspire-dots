@@ -1,0 +1,27 @@
+# Paleta Retro 82 — estilo synthwave / outrun años 80
+# Fondo azul profundo, acentos neón en naranja, magenta y cian.
+background     = "#0f0f1a"
+background_alt = "#1a1a2e"
+foreground     = "#ff9900"
+selected       = "#00ffff"
+selectedtext   = "#0f0f1a"
+active         = "#ff00ff"
+urgent         = "#ff3333"
+
+[ansi]
+color0  = "#0f0f1a"
+color1  = "#ff3333"
+color2  = "#33ff33"
+color3  = "#ffcc00"
+color4  = "#3366ff"
+color5  = "#ff00ff"
+color6  = "#00ffff"
+color7  = "#ffffff"
+color8  = "#33334d"
+color9  = "#ff6666"
+color10 = "#66ff66"
+color11 = "#ffff66"
+color12 = "#6699ff"
+color13 = "#ff99ff"
+color14 = "#99ffff"
+color15 = "#ffffff"
