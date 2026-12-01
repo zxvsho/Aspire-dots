@@ -1,10 +1,10 @@
 #!/usr/bin/env bash
 # Menú Rofi de perfiles de energía (powerprofiles-daemon).
-# Basado en el estilo de applets/type-1/style-2.rasi de adi1090x/rofi.
+# Basado en el estilo de applets/type-1/style-1.rasi de adi1090x/rofi.
 # Reemplaza al selector de la TUI aspire-battery: clic en Waybar y Super+P.
 set -u
 
-THEME="$HOME/.dots/assets/rofi/applets/power/style-2.rasi"
+THEME="$HOME/.dots/assets/rofi/applets/power/style-1.rasi"
 
 # Fuente activa (familia + tamaño) de los dotfiles, sin fijarla aquí.
 font_spec=""

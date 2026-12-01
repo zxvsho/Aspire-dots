@@ -1,7 +1,7 @@
 # Menú de perfiles de energía (Rofi)
 
 Selector de los tres perfiles de `powerprofilesctl` con estilo de
-**applets/type-1/style-2.rasi** de [`adi1090x/rofi`](https://github.com/adi1090x/rofi),
+**applets/type-1/style-1.rasi** de [`adi1090x/rofi`](https://github.com/adi1090x/rofi),
 adaptado a los dotfiles: colores del theme-engine, fuente activa de
 `~/.config/rofi/font.rasi` y esquinas cuadradas.
 
@@ -32,9 +32,9 @@ batería, que se eliminaron.
 ## Archivos
 
 - `power-profiles.sh`: script del menú (rutas absolutas y fuente dinámica).
-- `style-2.rasi`: tema Rofi adaptado (ancho 320 px; altura automática ajustada
+- `style-1.rasi`: tema Rofi adaptado (ancho 320 px; altura automática ajustada
   a las 3 filas, sin valor fijo).
 - `README.md`: este índice.
 
 Para editar: cambia las opciones y teclas en `power-profiles.sh`; cambia
-colores, fuente o dimensiones en `style-2.rasi`.
+colores, fuente o dimensiones en `style-1.rasi`.

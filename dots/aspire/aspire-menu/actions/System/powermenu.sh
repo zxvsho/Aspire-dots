@@ -8,8 +8,6 @@ fi
 estilo=$(cat "$estado_file")
 rasi_final="$HOME/.config/rofi/powermenu/type1/${estilo}/style.rasi"
 
-lastlogin="$(last $USER | head -n1 | tr -s ' ' | cut -d' ' -f5,6,7)"
-uptime="$(uptime -p | sed -e 's/up //g')"
 host=$(cat /proc/sys/kernel/hostname)
 
 # Iconos Nerd Font (códigos unicode)
@@ -31,7 +29,6 @@ lock_txt="$lock Lock"
 rofi_cmd() {
   rofi -dmenu \
     -p " $USER@$host" \
-    -mesg " Last Login: $lastlogin |  Uptime: $uptime" \
     -selected-row 0 \
     -theme "$rasi_final"
 }

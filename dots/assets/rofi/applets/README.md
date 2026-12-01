@@ -10,7 +10,7 @@ qué editar.
 Archivos:
 
 - `power-profiles.sh` — lógica: perfiles, consumo y acciones.
-- `style-2.rasi` — tema (colores del theme-engine, fuente activa, esquinas cuadradas, 320×260).
+- `style-1.rasi` — tema (colores del theme-engine, fuente activa, esquinas cuadradas, 320×260).
 - `README.md` — índice rápido de edición.
 
 No hay applet de batería: fue sustituido por este menú.
