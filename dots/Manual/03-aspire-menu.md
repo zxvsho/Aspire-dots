@@ -245,7 +245,7 @@ Herramientas sueltas: Color Picker, Calculator.
 
 ### System
 
-Acciones de sesión y energía: Powermenu, Lock, Suspend, Logout, Reboot, Shutdown.
+Acciones de sesión y energía: Lock, Suspend, Logout, Reboot, Shutdown.
 
 ### Navegación
 
