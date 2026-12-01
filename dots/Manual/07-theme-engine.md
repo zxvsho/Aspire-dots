@@ -5,6 +5,61 @@ consumidores de `aspire-core`. La sustitución de tokens y publicación de
 archivos se hace en Rust; no ejecuta scripts shell para generar
 configuración.
 
+## Anatomía de un tema
+
+Un tema es una carpeta en `~/.dots/assets/themes/<id>/` (o en
+`~/.local/share/aspire/themes/<id>/` para temas creados por el usuario).
+El `id` es el nombre de la carpeta y debe ser un slug.
+
+```
+<id>/
+├── theme.toml        # metadatos: nombre, sistema, tinty_id, fuente, iconos, fondo
+├── scheme.yaml       # paleta base16/base24 (opcional si existe tinty_id)
+├── colors.toml       # paleta semántica + ANSI que usa aspire-core
+├── wallpapers/       # fondos; el tema elige uno de aquí
+├── include/          # opcional: archivos literales que sobrescriben el render
+├── templates/        # opcional: plantillas .tpl propias del tema
+├── fonts/            # opcional: fuentes incluidas
+└── icons/            # opcional: pack de iconos incluido
+```
+
+Prioridad al resolver la paleta: `colors.toml` manda en los campos
+semánticos y en los slots ANSI que defina; `scheme.yaml` (o el `tinty_id`)
+aporta el resto. Si no hay `colors.toml`, se usa solo el esquema.
+
+`theme.toml`:
+
+```toml
+name    = "Retro 82"
+system  = "base24"          # base16 | base24
+tinty_id = "retro-82"       # respaldo si falta scheme.yaml
+wallpaper = "random"        # opcional: "random" o un nombre de wallpapers/
+default_wallpaper = "18-last-signal.jpg"  # opcional: dentro de wallpapers/
+# font  = { family = "...", source = "bundled|global|system" }
+# icons = { name = "...", source = "bundled|global|system" }
+```
+
+El fondo siempre sale de `wallpapers/` dentro de la carpeta del tema:
+`wallpaper` tiene prioridad; si falta, se usa `default_wallpaper`; si
+tampoco existe, se elige uno al azar de esa carpeta.
+
+`colors.toml`:
+
+```toml
+background     = "#00172e"
+background_alt = "#001123"
+foreground     = "#f6dcac"
+selected       = "#faa968"
+selectedtext   = "#00172e"
+active         = "#faa968"
+urgent         = "#f85525"
+focus          = "#faa968"   # opcional; si falta, usa selected
+
+[ansi]
+color0  = "#00172e"
+# ... color1..color15
+```
+
 ## Flujo
 
 1. `aspire-bg` obtiene la paleta desde Matugen o desde el esquema Tinty
@@ -16,8 +71,9 @@ configuración.
 5. Renombra staging a un directorio publicado y crea un symlink temporal.
    `std::fs::rename` reemplaza `~/.config/theme-engine/current`
    atómicamente.
-6. El directorio renderizado anterior se elimina después del cambio; no
-   se conserva historial ni existe rollback.
+6. El directorio renderizado anterior se elimina al confirmar el cambio.
+   Durante la aplicación se conserva un journal que permite volver al
+   render anterior si algo falla (ver **Atomicidad**).
 
 El staging, el directorio publicado y el symlink están bajo
 `~/.config/theme-engine`, en el mismo filesystem. Si `current` existe

@@ -67,6 +67,11 @@ Las fuentes de temas de Waybar están en
 El selector Aspire aplica el tema elegido y reinicia Waybar; actualmente
 `current` indica `simple-bar`.
 
+El funcionamiento completo de los temas (anatomía de un paquete, paleta,
+tokens, renderizado, recarga y **cómo añadir apps compatibles**) está en
+**[07 — theme-engine](./07-theme-engine.md)**. El selector gráfico se
+documenta en **[12 — aspire-themes](./12-aspire-themes.md)**.
+
 En Mango, `config.conf` es el punto de entrada que carga `config.toml`;
 este último incluye los cinco TOML activos. `env.conf`, `monitor.conf` y
 `tag.conf` conservan los mismos valores que sus equivalentes TOML, pero
