@@ -250,7 +250,7 @@ custom_colors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Styl
 custom_css = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/css.sh" }
 custom_create_theme = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/create-theme.sh" }
 utils_screenshot = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh" }
-utils_clipboard = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/clipboard.sh" }
+utils_clipboard = { type = "spawn", cmd = "pkill -x aspire-clip || ~/.local/bin/aspire-clip" }
 utils_color_picker = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/color-picker.sh" }
 utils_calculator = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/calculator.sh" }
 utils_emoji = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Utils/emoji.sh" }
