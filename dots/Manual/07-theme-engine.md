@@ -236,38 +236,32 @@ ejemplo, `dracula/include/cava-theme` fuerza su gradiente y
 
 ## Atomicidad al aplicar un tema
 
-`themes::apply_package` funciona en tres fases:
+`themes::apply_package` funciona en dos fases:
 
 1. **Preflight**: resuelve el esquema, construye la paleta (valida
    `colors.toml`), elige el fondo y comprueba que las fuentes/iconos
    incluidos existan. Si algo falla, no se ha tocado ningún archivo.
-2. **Snapshot**: guarda en memoria el contenido de los archivos pequeños
-   que se van a reescribir (`theme-engine/*`, `kitty/theme.conf`,
-   `mako`, `mango`, GTK, estado, enlaces de fuente/iconos y los
-   valores de `gsettings`). Son unos pocos KB, así que el coste es
-   despreciable. **No se crean copias en disco**: el snapshot vive solo en
-   memoria y el render anterior se elimina al confirmar.
-3. **Aplicación**: escribe paleta, renderiza plantillas (con un journal
-   que permite volver al render anterior), terminales, fuente, iconos y
-   fondo. Si cualquier paso devuelve error, se restaura el snapshot, se
-   recarga todo con el tema anterior y se devuelve el error original.
+2. **Aplicación**: escribe paleta, terminales, archivos de sistema, fuente,
+   iconos y fondo. El render de `theme-engine/current` se hace al final,
+   por lo que `current` solo cambia si todos los pasos anteriores han ido
+   bien. Si algo falla antes, `current` no se toca.
+
+No se guardan snapshots en memoria ni en disco: si una escritura falla,
+la operación se aborta y se devuelve el error. El render de plantillas
+sigue siendo atómico por sí mismo (staging + intercambio de `current`).
 
 La recarga de programas (`reload_all`) se hace una sola vez al final, no
-entre pasos intermedios. El render de plantillas ya era atómico por sí
-mismo (staging + intercambio de `current`); ahora además se puede
-deshacer. En la práctica la aplicación sigue tardando lo mismo: el
-snapshot añade un par de lecturas pequeñas y dos `gsettings get`.
+entre pasos intermedios. Si la recarga de alguna app falla, no se revierte
+el tema: la recarga es best-effort.
 
-Todos los flujos de color aplican con la misma transacción:
+Todos los flujos de color aplican con el mismo flujo:
 
-- `themes::apply_package` (tema con paquete): fases preflight, snapshot,
-  aplicación, rollback.
+- `themes::apply_package` (tema con paquete): preflight y aplicación.
 - `theme_engine::apply_tinty_scheme` (esquema tinty suelto, p. ej.
   `base16-aspire-dracula`): igual, vía `apply_palette_transaction`.
-- `theme_engine::apply_matugen` (wallpaper → matugen): mismo snapshot y
-  transacción, que además cubre las plantillas de matugen (kitty, foot,
-  rofi, ghostty) que matugen escribe por sí solo antes de devolver la
-  paleta.
+- `theme_engine::apply_matugen` (wallpaper → matugen): mismo flujo, que
+  además cubre las plantillas de matugen (kitty, foot, rofi, ghostty) que
+  matugen escribe por sí solo antes de devolver la paleta.
 
 ## Código y pruebas
 

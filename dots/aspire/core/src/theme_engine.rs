@@ -19,7 +19,6 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use crate::transaction::Transaction;
 
 pub use crate::reload::{mango_target_handled, TargetCfg, waybar_target_handled};
 
@@ -1180,20 +1179,6 @@ mod tests {
     }
 }
 
-fn replace_define_color(text: &str, name: &str, hex: &str) -> String {
-    let needle = format!("@define-color {name} ");
-    let mut out = String::with_capacity(text.len() + 64);
-    for line in text.lines() {
-        if line.trim_start().starts_with(&needle) {
-            out.push_str(&format!("@define-color {name} #{hex};"));
-        } else {
-            out.push_str(line);
-        }
-        out.push('\n');
-    }
-    out
-}
-
 /// Recarga Waybar con SIGUSR2 tras validar que los @import del style.css activo
 /// se resuelven a archivos existentes. Si algún import falta, no recarga.
 #[cfg(test)]
@@ -1349,118 +1334,7 @@ pub fn parse_tinty_yaml_slots(text: &str) -> HashMap<String, String> {
     slots
 }
 
-fn write_tinty_terminals(slots: &HashMap<String, String>) -> Result<()> {
-    let Ok(dir) = config_dir() else { return Ok(()) };
-    let base24 = slots.contains_key("base12");
-    let slot = |idx: u8| -> String {
-        let key = match idx {
-            0 => "base00",
-            1 => "base08",
-            9 => {
-                if base24 {
-                    "base12"
-                } else {
-                    "base08"
-                }
-            }
-            2 => "base0b",
-            10 => {
-                if base24 {
-                    "base14"
-                } else {
-                    "base0b"
-                }
-            }
-            3 => "base0a",
-            11 => {
-                if base24 {
-                    "base13"
-                } else {
-                    "base0a"
-                }
-            }
-            4 => "base0d",
-            12 => {
-                if base24 {
-                    "base16"
-                } else {
-                    "base0d"
-                }
-            }
-            5 => "base0e",
-            13 => {
-                if base24 {
-                    "base17"
-                } else {
-                    "base0e"
-                }
-            }
-            6 => "base0c",
-            14 => {
-                if base24 {
-                    "base15"
-                } else {
-                    "base0c"
-                }
-            }
-            7 => "base05",
-            8 => "base03",
-            15 => "base07",
-            _ => "base00",
-        };
-        slots.get(key).cloned().unwrap_or_default()
-    };
 
-    let kitty_dir = dir.join("kitty");
-    if kitty_dir.is_dir() {
-        let mut out = format!(
-            "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\ninactive_border_color #{}\n\n",
-            slot(0),
-            slot(5),
-            slot(4),
-            slot(4),
-            slot(8)
-        );
-        for i in 0..16u8 {
-            out.push_str(&format!("color{i} #{}\n", slot(i)));
-        }
-        std::fs::write(kitty_dir.join("theme.conf"), out)
-            .context("no se pudo escribir kitty/theme.conf")?;
-    }
-
-    let alacritty_dir = dir.join("alacritty");
-    if alacritty_dir.is_dir() {
-        let names = [
-            "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
-        ];
-        let mut out = format!(
-            "[colors.primary]\nbackground = '#{}'\nforeground = '#{}'\n\n[colors.cursor]\ncursor = '#{}'\n\n[colors.normal]\n",
-            slot(0),
-            slot(5),
-            slot(4)
-        );
-        for (i, name) in names.iter().enumerate() {
-            out.push_str(&format!("{name} = '#{}'\n", slot(i as u8)));
-        }
-        out.push_str("\n[colors.bright]\n");
-        for (i, name) in names.iter().enumerate() {
-            out.push_str(&format!("{name} = '#{}'\n", slot(i as u8 + 8)));
-        }
-        std::fs::write(alacritty_dir.join("colors.toml"), out)
-            .context("no se pudo escribir alacritty/colors.toml")?;
-    }
-
-    let foot_dir = dir.join("foot");
-    if foot_dir.is_dir() {
-        std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot))
-            .context("no se pudo escribir foot/colors-dark.ini")?;
-    }
-    Ok(())
-}
-
-/// Contenido de `foot/colors-dark.ini` para el motor tinty.
-/// Hex sin `#` (formato que espera foot), sin alpha (paridad con la
-/// plantilla matugen de foot).
 fn foot_colors_dark_ini(slot: &dyn Fn(u8) -> String) -> String {
     let mut out = String::from("[colors-dark]\n");
     out.push_str(&format!("foreground={}\nbackground={}\n", slot(7), slot(0)));
@@ -1606,78 +1480,30 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     Ok(())
 }
 
-/// Guarda el estado que puede modificar una aplicación de paleta.
-/// Lo usan tanto matugen como los esquemas tinty sueltos y los paquetes.
-pub(crate) fn snapshot_palette_state(tx: &mut Transaction) -> Result<()> {
-    let home = home()?;
-    let config = config_dir()?;
-    for rel in [
-        "theme-engine/colors.rasi",
-        "theme-engine/colors.css",
-        "theme-engine/current",
-        "wob/wob.ini",
-        "kitty/theme.conf",
-        "ghostty/themes/tema_matugen",
-        "alacritty/colors.toml",
-        "foot/colors-dark.ini",
-        "rofi/colors/matugen-wallpaper.rasi",
-        "mako/config",
-        "mango/config.toml",
-        "mango/config.conf",
-        "color-engine/mango-focuscolor.conf",
-    ] {
-        tx.snapshot_file(config.join(rel));
-    }
-    let state = home.join(".config/color-engine");
-    for name in ["active", "tinty-theme", "last-wallpaper"] {
-        tx.snapshot_file(state.join(name));
-    }
-    Ok(())
-}
-
 /// Aplica una paleta de forma transaccional: escribe todos los archivos,
 /// renderiza plantillas y recarga una sola vez. Si algo falla, restaura el
 /// snapshot y recarga con la paleta anterior.
 fn apply_palette_transaction(
-    mut tx: Transaction,
     palette: &Palette,
     engine: Engine,
     scheme: Option<&str>,
 ) -> Result<()> {
-    let result = (|| -> Result<()> {
-        // Guardar el esquema antes de renderizar: las plantillas del tema
-        // se resuelven a partir de `tinty-theme`.
-        if let Some(scheme) = scheme {
-            save_tinty_scheme(scheme)?;
-        }
-        palette.write_files(engine)?;
-        if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
-            tx.attach_render(journal);
-        }
-        write_tinty_terminals_from_palette(palette)?;
-        palette.apply_system_files()?;
-        Ok(())
-    })();
-
-    match result {
-        Ok(()) => {
-            tx.commit();
-            crate::reload::reload_all(&crate::reload::Ctx {
-                palette: Some(palette),
-            });
-            Ok(())
-        }
-        Err(error) => {
-            let rollback = tx.rollback();
-            crate::reload::reload_all(&crate::reload::Ctx { palette: None });
-            match rollback {
-                Ok(()) => Err(error.context("se revirtió la paleta anterior")),
-                Err(rollback_error) => Err(error.context(format!(
-                    "rollback incompleto: {rollback_error:#}"
-                ))),
-            }
-        }
+    // Guardar el esquema antes de renderizar: las plantillas del tema
+    // se resuelven a partir de `tinty-theme`.
+    if let Some(scheme) = scheme {
+        save_tinty_scheme(scheme)?;
     }
+    palette.write_files(engine)?;
+    write_tinty_terminals_from_palette(palette)?;
+    palette.apply_system_files()?;
+    // Render atómico al final: si algo anterior falló, `current` no cambia.
+    if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
+        journal.finalize();
+    }
+    crate::reload::reload_all(&crate::reload::Ctx {
+        palette: Some(palette),
+    });
+    Ok(())
 }
 
 pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
@@ -1688,9 +1514,6 @@ pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
     // Matugen escribe sus propias plantillas (kitty, foot, rofi, ghostty…)
     // antes de que tengamos la paleta. Hacemos el snapshot antes de
     // ejecutarlo para poder revertir también esas escrituras.
-    let mut tx = Transaction::new();
-    snapshot_palette_state(&mut tx)?;
-
     let mut cmd = Command::new("matugen");
     cmd.args([
         "image",
@@ -1722,7 +1545,7 @@ pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
         .context("matugen no devolvió JSON")?
         .context("matugen devolvió JSON inválido")?;
     let palette = Palette::from_matugen(&json)?;
-    apply_palette_transaction(tx, &palette, Engine::Matugen, None)?;
+    apply_palette_transaction(&palette, Engine::Matugen, None)?;
     Ok(palette)
 }
 
@@ -1813,9 +1636,7 @@ pub fn apply_tinty_scheme(scheme: &str) -> Result<Palette> {
     };
     let palette = Palette::from_tinty_slots(&slots)
         .with_context(|| format!("no se pudieron leer los colores de {scheme}"))?;
-    let mut tx = Transaction::new();
-    snapshot_palette_state(&mut tx)?;
-    apply_palette_transaction(tx, &palette, Engine::Tinty, Some(scheme))?;
+    apply_palette_transaction(&palette, Engine::Tinty, Some(scheme))?;
     Ok(palette)
 }
 
