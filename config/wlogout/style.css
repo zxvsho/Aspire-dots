@@ -11,8 +11,7 @@ window {
 button {
     background-repeat: no-repeat;
     background-position: center;
-    font-size: 24px;
-    background-size: 60%;
+    font-size: 18pt;
     border: 1px solid @selected;
     color: @foreground;
     border-radius: 8px;
@@ -24,7 +23,6 @@ button {
 button:hover {
     background-color: @selected;
     color: @background;
-    background-size: 70%;
 }
 
 #lock { background-image: image(url("/home/miguel/.config/wlogout/icons/lock.png")); }

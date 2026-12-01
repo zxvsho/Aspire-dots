@@ -2271,6 +2271,44 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
                 .as_ref()
                 .map(|s| s.visible_child_name().as_deref() == Some("wallhaven"))
                 .unwrap_or(false);
+            let typing = ui_k
+                .window
+                .focus()
+                .and_then(|w| w.downcast::<gtk::Entry>().ok())
+                .is_some();
+            if !wh_mode && !typing && state == ModifierType::empty() {
+                match keyval {
+                    Key::h => {
+                        sender.input(BgMsg::MoveSelection {
+                            delta: -1,
+                            by_row: false,
+                        });
+                        return Propagation::Stop;
+                    }
+                    Key::j => {
+                        sender.input(BgMsg::MoveSelection {
+                            delta: 1,
+                            by_row: true,
+                        });
+                        return Propagation::Stop;
+                    }
+                    Key::k => {
+                        sender.input(BgMsg::MoveSelection {
+                            delta: -1,
+                            by_row: true,
+                        });
+                        return Propagation::Stop;
+                    }
+                    Key::l => {
+                        sender.input(BgMsg::MoveSelection {
+                            delta: 1,
+                            by_row: false,
+                        });
+                        return Propagation::Stop;
+                    }
+                    _ => {}
+                }
+            }
             if state.contains(ModifierType::ALT_MASK) {
                 match keyval {
                     Key::h => {
