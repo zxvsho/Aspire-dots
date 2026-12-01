@@ -162,7 +162,7 @@
 
 # Bloqueo, fondos y capturas de pantalla.
 "SUPER+SHIFT+l" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/System/lock.sh"
-"SUPER+SHIFT+e" = "spawn,wlogout"
+"SUPER+Escape" = "spawn,wlogout"
 "SUPER+w" = "spawn_shell,pkill -x aspire-bg || ~/.local/bin/aspire-bg"
 "SUPER+SHIFT+s" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh region"
 "Print" = "spawn,bash ~/.dots/aspire/aspire-menu/actions/Utils/screenshot.sh full"
