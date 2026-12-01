@@ -170,7 +170,7 @@ pub fn decode_preview(item: &Item, max_w: u32, max_h: u32) -> Option<Decoded> {
         if scale < 1.0 {
             let nw = ((w as f32 * scale) as u32).max(1);
             let nh = ((h as f32 * scale) as u32).max(1);
-            let scaled = image.resize_exact(nw, nh, image::imageops::FilterType::Triangle);
+            let scaled = image.resize_exact(nw, nh, image::imageops::FilterType::Lanczos3);
             into_premultiplied_pixmap(scaled).map(Decoded::Image)
         } else {
             into_premultiplied_pixmap(image).map(Decoded::Image)

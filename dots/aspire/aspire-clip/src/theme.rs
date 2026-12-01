@@ -43,8 +43,8 @@ pub const LIST_BOTTOM: f32 = WIN_H as f32 - 1.0 - LIST_PAD_BOTTOM;
 pub const PREVIEW_TEXT_X: f32 = RIGHT_X as f32 + 20.0;
 pub const PREVIEW_TEXT_W: f32 = WIN_W as f32 - PREVIEW_TEXT_X - 20.0;
 /// Caja máxima para decodificar imágenes (cae por debajo del panel).
-pub const PREVIEW_MAX_W: u32 = 401;
-pub const PREVIEW_MAX_H: u32 = 486;
+pub const PREVIEW_MAX_W: u32 = 437;
+pub const PREVIEW_MAX_H: u32 = 516;
 
 /// Recorte del panel de vista previa (no debe sangrar al resto).
 pub const PREVIEW_CLIP: (i32, i32, i32, i32) = (RIGHT_X, 1, WIN_W as i32, WIN_H as i32 - 1);
