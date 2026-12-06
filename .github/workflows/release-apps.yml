@@ -61,9 +61,13 @@ jobs:
       - name: Publicar en el release
         env:
           GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
           TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
         run: |
           set -euo pipefail
+          # actions/checkout y los `run` pueden usar usuarios distintos dentro
+          # del contenedor; sin esto `gh` falla con "dubious ownership".
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
           if ! gh release view "$TAG" >/dev/null 2>&1; then
             gh release create "$TAG" --title "$TAG" --generate-notes
           fi
