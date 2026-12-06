@@ -139,6 +139,8 @@ fi
 if [[ "$SKIP_PATH" == 0 ]]; then
   aspire_link_bins "$HOME/.dots/bin" || \
     aspire_info "Se continúa; algunos enlaces no se pudieron crear."
+  aspire_install_desktop_assets "$HOME/.dots" || \
+    aspire_info "Se continúa; revisa el lanzador de Loom."
   aspire_ensure_path || \
     aspire_info "Se continúa; revisa el PATH manualmente si hace falta."
 else

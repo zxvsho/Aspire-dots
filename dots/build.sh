@@ -73,6 +73,7 @@ fi
 
 if [[ "$LINK" == 1 && "$DRY_RUN" != 1 ]]; then
   aspire_link_bins "$DOTS_DIR/bin"
+  aspire_install_desktop_assets "$DOTS_DIR"
 fi
 
 aspire_info "Binarios staged en $DOTS_DIR/bin"

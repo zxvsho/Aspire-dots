@@ -534,6 +534,44 @@ aspire_build_apps() {
 # ---------------------------------------------------------------------------
 # Enlaces y PATH
 # ---------------------------------------------------------------------------
+# Instala los .desktop e iconos que traen las propias apps (hoy, loom).
+aspire_install_desktop_assets() {
+  local dots_dir=$1
+  local assets="$dots_dir/aspire/loom/assets"
+  [[ -d "$assets" ]] || return 0
+
+  local data="${XDG_DATA_HOME:-$HOME/.local/share}"
+  local apps_dir="$data/applications"
+  local icons_dir="$data/icons/hicolor"
+  local rc=0 pair src dest
+
+  aspire_step "Instalando lanzador e iconos"
+  for pair in \
+    "loom.desktop:$apps_dir/loom.desktop" \
+    "loom.svg:$icons_dir/scalable/apps/loom.svg" \
+    "loom-symbolic.svg:$icons_dir/symbolic/apps/loom-symbolic.svg"; do
+    src="$assets/${pair%%:*}"
+    dest="${pair#*:}"
+    [[ -f "$src" ]] || continue
+    if aspire_run install -Dm644 "$src" "$dest"; then
+      aspire_info "$(basename "$dest")"
+    else
+      aspire_fail "No se pudo instalar $(basename "$dest")."
+      rc=1
+    fi
+  done
+
+  if [[ "$DRY_RUN" != 1 ]]; then
+    if aspire_have gtk-update-icon-cache; then
+      aspire_run gtk-update-icon-cache -f -t "$icons_dir" >/dev/null 2>&1 || true
+    fi
+    if aspire_have update-desktop-database; then
+      aspire_run update-desktop-database "$apps_dir" >/dev/null 2>&1 || true
+    fi
+  fi
+  return "$rc"
+}
+
 aspire_link_bins() {
   local stage_dir=$1
   local rc=0
