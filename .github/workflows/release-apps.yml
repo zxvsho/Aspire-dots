@@ -64,14 +64,26 @@ jobs:
               core|graph) continue ;;
             esac
 
-            mapfile -t bins < <(
+            mapfile -t all_bins < <(
               cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" \
                 | jq -r '.packages[].targets[] | select(.kind[] == "bin") | .name' \
                 | sort -u
             )
-            if ((${#bins[@]} == 0)); then
+            if ((${#all_bins[@]} == 0)); then
               echo "::warning::$app no genera binarios; se omite"
               continue
+            fi
+
+            # Se publican el binario principal y sus variantes (loom, loom-gui),
+            # no utilidades internas como headless_layout.
+            bins=()
+            for bin in "${all_bins[@]}"; do
+              if [[ "$bin" == "$app" || "$bin" == "$app"-* ]]; then
+                bins+=("$bin")
+              fi
+            done
+            if ((${#bins[@]} == 0)); then
+              bins=("${all_bins[@]}")
             fi
 
             target_dir="$(

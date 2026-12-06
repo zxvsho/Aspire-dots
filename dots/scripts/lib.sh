@@ -492,21 +492,34 @@ aspire_build_apps() {
       fi
     fi
 
-    local -a bins=()
-    mapfile -t bins < <(
+    local -a all_bins=() bins=()
+    mapfile -t all_bins < <(
       sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' "$json" | sort -u
     )
     rm -f "$json"
 
     # Fallback para crates de un solo binario con el nombre del directorio.
-    if ((${#bins[@]} == 0)) && [[ -x "$dir/target/release/$app" ]]; then
-      bins=("$dir/target/release/$app")
+    if ((${#all_bins[@]} == 0)) && [[ -x "$dir/target/release/$app" ]]; then
+      all_bins=("$dir/target/release/$app")
     fi
 
-    if ((${#bins[@]} == 0)); then
+    if ((${#all_bins[@]} == 0)); then
       aspire_fail "No se generó ningún binario en $app."
       failed+=("$app")
       continue
+    fi
+
+    # Igual que el workflow: se queda con el binario principal y sus variantes
+    # (loom, loom-gui), no con utilidades internas como headless_layout.
+    local base
+    for bin in "${all_bins[@]}"; do
+      base="$(basename "$bin")"
+      if [[ "$base" == "$app" || "$base" == "$app"-* ]]; then
+        bins+=("$bin")
+      fi
+    done
+    if ((${#bins[@]} == 0)); then
+      bins=("${all_bins[@]}")
     fi
 
     local ok=1
