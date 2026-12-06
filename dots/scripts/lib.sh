@@ -233,7 +233,7 @@ aspire_backup() {
 # Restaurar configuraciones del repo
 # ---------------------------------------------------------------------------
 aspire_restore_configs() {
-  local repo=$1
+  local repo=$1 prune=${2:-0}
   local rc=0
   aspire_step "Restaurando configuraciones"
 
@@ -241,6 +241,16 @@ aspire_restore_configs() {
     aspire_fail "No se pudieron crear ~/.config o ~/.dots."
     return 1
   }
+
+  # cp -a mezcla y no borra: las apps eliminadas del repo seguirían en ~/.dots.
+  # --prune-apps hace una sincronización limpia de apps y binarios.
+  if [[ "$prune" == 1 ]]; then
+    aspire_info "Eliminando apps y binarios locales para sincronizar con el repo."
+    if ! aspire_run rm -rf "$HOME/.dots/aspire" "$HOME/.dots/bin"; then
+      aspire_fail "No se pudieron limpiar ~/.dots/aspire y ~/.dots/bin."
+      rc=1
+    fi
+  fi
 
   if [[ -d "$repo/config" ]]; then
     if aspire_run cp -a "$repo/config/." "$HOME/.config/"; then
@@ -401,12 +411,33 @@ aspire_fetch_apps() {
   return 1
 }
 
-# Intenta binarios precompilados y, si no hay, compila desde fuente.
+# Intenta binarios precompilados y compila las apps que falten en el release.
 aspire_install_apps() {
   local apps_dir=$1 stage_dir=$2 filter=${3:-all}
   if aspire_fetch_apps "$stage_dir" "$filter"; then
-    return 0
+    if [[ "$filter" != "all" ]]; then
+      return 0
+    fi
+
+    local dir app rc=0
+    local -a missing=()
+    for dir in "$apps_dir"/*/; do
+      [[ -f "$dir/Cargo.toml" ]] || continue
+      app="$(basename "$dir")"
+      aspire_is_lib_crate "$app" && continue
+      [[ -x "$stage_dir/$app" ]] || missing+=("$app")
+    done
+
+    if ((${#missing[@]} == 0)); then
+      return 0
+    fi
+    aspire_warn "El release no incluye: ${missing[*]}; compilando solo esas apps."
+    for app in "${missing[@]}"; do
+      aspire_build_apps "$apps_dir" "$stage_dir" "$app" || rc=1
+    done
+    return "$rc"
   fi
+
   aspire_build_apps "$apps_dir" "$stage_dir" "$filter"
 }
 

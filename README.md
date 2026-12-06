@@ -58,6 +58,11 @@ El instalador:
    `~/.dots/bin/` (si falla, compila desde fuente).
 6. Crea los symlinks en `~/.local/bin/` y asegura el `PATH`.
 
+El código fuente de las apps se copia de `dots/aspire/` a `~/.dots/aspire/`.
+Si añades una app nueva al repositorio, el workflow la compila y publica
+automáticamente en el siguiente tag. Si quitas una, usa `--prune-apps` para
+borrar también la copia y el binario antiguos de `~/.dots`.
+
 Al terminar, cierra sesión y vuelve a entrar. El instalador elimina la carpeta
 del repositorio descargado para no dejar basura (usa `--keep-repo` para
 conservarla).
@@ -71,6 +76,7 @@ conservarla).
 ./install.sh --skip-build      # no instala las apps
 ./install.sh --from-source     # compila las apps en vez de descargarlas
 ./install.sh --version v0.1.5  # usa una versión concreta del release
+./install.sh --prune-apps      # borra apps locales que ya no están en el repo
 ./install.sh --skip-path       # no enlaza binarios ni toca el PATH
 ./install.sh --keep-repo       # conserva la carpeta del repositorio
 ./install.sh --dry-run         # muestra las acciones sin ejecutarlas

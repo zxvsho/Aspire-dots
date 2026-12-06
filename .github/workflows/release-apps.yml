@@ -38,7 +38,7 @@ jobs:
       - name: Instalar dependencias
         run: |
           pacman -S --noconfirm --needed \
-            base-devel rust pkgconf \
+            base-devel rust pkgconf jq \
             gtk4 gtk4-layer-shell gdk-pixbuf2 \
             wayland wayland-protocols libxkbcommon \
             github-cli
@@ -46,13 +46,32 @@ jobs:
       - name: Compilar apps
         run: |
           set -euo pipefail
-          apps=(aspire-bg aspire-clip aspire-menu aspire-themes aspire-tui)
+          # Descubre automáticamente cualquier crate nuevo en dots/aspire/.
+          # core y graph son librerías compartidas y no generan binario.
+          mapfile -t manifests < <(find dots/aspire -mindepth 2 -maxdepth 2 -name Cargo.toml | sort)
+          ((${#manifests[@]})) || { echo "::error::No hay apps en dots/aspire"; exit 1; }
           mkdir -p stage
-          for app in "${apps[@]}"; do
+          for manifest in "${manifests[@]}"; do
+            dir="$(dirname "$manifest")"
+            app="$(basename "$dir")"
+            case "$app" in
+              core|graph) continue ;;
+            esac
             echo "::group::Compilando $app"
-            cargo build --release --locked \
-              --manifest-path "dots/aspire/$app/Cargo.toml"
-            install -Dm755 "dots/aspire/$app/target/release/$app" "stage/$app"
+            cargo build --release --locked --manifest-path "$manifest"
+            mapfile -t bins < <(
+              cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" \
+                | jq -r '.packages[].targets[] | select(.kind[] == "bin") | .name' \
+                | sort -u
+            )
+            if ((${#bins[@]} == 0)); then
+              echo "::error::$app no genera ningún binario"
+              exit 1
+            fi
+            for bin in "${bins[@]}"; do
+              install -Dm755 "$dir/target/release/$bin" "stage/$bin"
+              echo "  -> $bin"
+            done
             echo "::endgroup::"
           done
           tar -czf aspire-apps-x86_64-linux.tar.gz -C stage .

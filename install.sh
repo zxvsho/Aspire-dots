@@ -9,6 +9,7 @@
 #   ./install.sh --skip-build    no instala las apps Aspire
 #   ./install.sh --from-source   compila las apps en vez de descargarlas
 #   ./install.sh --version v0.2  usa una versión concreta de los binarios
+#   ./install.sh --prune-apps    borra apps locales que ya no están en el repo
 #   ./install.sh --skip-path     no toca ~/.local/bin ni el PATH
 #   ./install.sh --dry-run       muestra lo que haría sin ejecutar
 # ============================================================================
@@ -26,6 +27,7 @@ SKIP_BUILD=0
 SKIP_PATH=0
 KEEP_REPO=0
 FROM_SOURCE=0
+PRUNE_APPS=0
 ASPIRE_BACKUP_DIR=""
 
 usage() {
@@ -36,6 +38,7 @@ usage() {
   printf '  --skip-build     No instala las apps Aspire\n'
   printf '  --from-source    Compila las apps en vez de descargar binarios\n'
   printf '  --version TAG    Versión del release a descargar (por defecto: latest)\n'
+  printf '  --prune-apps     Borra apps/binarios locales que ya no están en el repo\n'
   printf '  --skip-path      No enlaza binarios ni modifica el PATH\n'
   printf '  --dry-run        Muestra las acciones sin ejecutarlas\n'
   printf '  -h, --help       Muestra esta ayuda\n'
@@ -53,6 +56,7 @@ while (($#)); do
       (($#)) || { aspire_err "Falta el tag para --version."; exit 2; }
       ASPIRE_APPS_VERSION="$1"
       ;;
+    --prune-apps)    PRUNE_APPS=1 ;;
     --skip-path)     SKIP_PATH=1 ;;
     --dry-run)       DRY_RUN=1 ;;
     -h|--help)       usage; exit 0 ;;
@@ -113,7 +117,7 @@ fi
 # 3. Configuraciones
 # ---------------------------------------------------------------------------
 if [[ "$SKIP_RESTORE" == 0 ]]; then
-  aspire_restore_configs "$REPO_DIR" || \
+  aspire_restore_configs "$REPO_DIR" "$PRUNE_APPS" || \
     aspire_info "Se continúa con el resto de la instalación."
 else
   aspire_info "Restauración de configuraciones omitida"
