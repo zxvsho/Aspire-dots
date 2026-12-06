@@ -1,0 +1,73 @@
+name: Release apps
+
+# Compila las apps Aspire dentro de un contenedor Arch Linux (el mismo target
+# que usan los dotfiles) y adjunta un tarball al release.
+#
+#   - Push de un tag v*  -> compila y sube los binarios a ese release.
+#   - Manual             -> compila y sube al release indicado en `tag`.
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Tag del release donde subir los binarios (p. ej. v0.2.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    container:
+      image: archlinux:latest
+    steps:
+      # La imagen archlinux:latest es mínima y actions/checkout necesita git.
+      - name: Preparar git
+        run: pacman -Syu --noconfirm --needed git ca-certificates curl
+
+      - uses: actions/checkout@v4
+        with:
+          # En ejecución manual compila el tag indicado, no la rama actual.
+          ref: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref }}
+
+      - name: Instalar dependencias
+        run: |
+          pacman -S --noconfirm --needed \
+            base-devel rust pkgconf \
+            gtk4 gtk4-layer-shell gdk-pixbuf2 \
+            wayland wayland-protocols libxkbcommon \
+            github-cli
+
+      - name: Compilar apps
+        run: |
+          set -euo pipefail
+          apps=(aspire-bg aspire-clip aspire-menu aspire-themes aspire-tui)
+          mkdir -p stage
+          for app in "${apps[@]}"; do
+            echo "::group::Compilando $app"
+            cargo build --release --locked \
+              --manifest-path "dots/aspire/$app/Cargo.toml"
+            install -Dm755 "dots/aspire/$app/target/release/$app" "stage/$app"
+            echo "::endgroup::"
+          done
+          tar -czf aspire-apps-x86_64-linux.tar.gz -C stage .
+          (cd stage && sha256sum -- * > ../aspire-apps-x86_64-linux.sha256)
+
+      - name: Publicar en el release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.event_name == 'workflow_dispatch' && inputs.tag || github.ref_name }}
+        run: |
+          set -euo pipefail
+          if ! gh release view "$TAG" >/dev/null 2>&1; then
+            gh release create "$TAG" --title "$TAG" --generate-notes
+          fi
+          gh release upload "$TAG" \
+            aspire-apps-x86_64-linux.tar.gz \
+            aspire-apps-x86_64-linux.sha256 \
+            --clobber

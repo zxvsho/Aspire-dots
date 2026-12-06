@@ -274,9 +274,12 @@ aspire_restore_configs() {
 }
 
 # ---------------------------------------------------------------------------
-# Compilar apps Aspire
+# Apps Aspire: binarios precompilados y compilación
 # ---------------------------------------------------------------------------
 ASPIRE_LIB_CRATES=(core graph)
+ASPIRE_APPS_REPO="${ASPIRE_APPS_REPO:-zxvsho/Aspire-dots}"
+ASPIRE_APPS_VERSION="${ASPIRE_APPS_VERSION:-latest}"
+ASPIRE_PREFER_SOURCE="${ASPIRE_PREFER_SOURCE:-0}"
 
 aspire_is_lib_crate() {
   local app=$1 c
@@ -284,6 +287,127 @@ aspire_is_lib_crate() {
     [[ "$app" == "$c" ]] && return 0
   done
   return 1
+}
+
+# Nombre del tarball publicado en GitHub Releases para esta arquitectura.
+# Devuelve 1 si no hay binarios para la arquitectura actual.
+aspire_apps_asset_name() {
+  local arch
+  arch="$(uname -m 2>/dev/null || printf 'unknown')"
+  case "$arch" in
+    x86_64|amd64) printf 'aspire-apps-x86_64-linux' ;;
+    *) return 1 ;;
+  esac
+}
+
+aspire_download() {
+  local url=$1 dest=$2
+  if aspire_have curl; then
+    curl -fL --retry 3 --connect-timeout 15 --progress-bar -o "$dest" "$url"
+  elif aspire_have wget; then
+    wget -q --show-progress -O "$dest" "$url"
+  else
+    return 1
+  fi
+}
+
+# Descarga el tarball de binarios del release y copia a stage_dir las apps
+# pedidas. Devuelve 1 (sin abortar) si no se puede usar el precompilado, para
+# que el llamador pueda recurrir a la compilación desde fuente.
+aspire_fetch_apps() {
+  local stage_dir=$1 filter=${2:-all}
+  local base asset url sha_url tmp bin name found=0 rc=0 version
+  version="$ASPIRE_APPS_VERSION"
+
+  if [[ "$ASPIRE_PREFER_SOURCE" == 1 ]]; then
+    return 1
+  fi
+  if ! base="$(aspire_apps_asset_name)"; then
+    aspire_warn "No hay binarios precompilados para $(uname -m 2>/dev/null || printf 'esta arquitectura'); se compilará desde fuente."
+    return 1
+  fi
+  if ! aspire_have tar; then
+    aspire_warn "tar no está disponible; se compilará desde fuente."
+    return 1
+  fi
+  if ! aspire_have curl && ! aspire_have wget; then
+    aspire_warn "No hay curl ni wget; se compilará desde fuente."
+    return 1
+  fi
+
+  asset="$base.tar.gz"
+  sha_url="$base.sha256"
+  if [[ "$version" == "latest" ]]; then
+    url="https://github.com/$ASPIRE_APPS_REPO/releases/latest/download/$asset"
+    sha_url="https://github.com/$ASPIRE_APPS_REPO/releases/latest/download/$base.sha256"
+  else
+    url="https://github.com/$ASPIRE_APPS_REPO/releases/download/$version/$asset"
+    sha_url="https://github.com/$ASPIRE_APPS_REPO/releases/download/$version/$base.sha256"
+  fi
+
+  aspire_step "Binarios precompilados ($version)"
+  if [[ "$DRY_RUN" == 1 ]]; then
+    aspire_info "[dry-run] descargaría $url"
+    return 1
+  fi
+
+  tmp="$(mktemp -d)" || {
+    aspire_warn "No se pudo crear un directorio temporal; se compilará desde fuente."
+    return 1
+  }
+
+  if ! aspire_download "$url" "$tmp/$asset"; then
+    aspire_warn "No se pudo descargar $asset; se compilará desde fuente."
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  if ! mkdir -p "$tmp/out" || ! tar -xzf "$tmp/$asset" -C "$tmp/out"; then
+    aspire_warn "No se pudo extraer $asset; se compilará desde fuente."
+    rm -rf "$tmp"
+    return 1
+  fi
+
+  if aspire_have sha256sum && aspire_download "$sha_url" "$tmp/$base.sha256" 2>/dev/null; then
+    if ! (cd "$tmp/out" && sha256sum -c "$tmp/$base.sha256" >/dev/null 2>&1); then
+      aspire_warn "La suma SHA-256 de $asset no coincide; se compilará desde fuente."
+      rm -rf "$tmp"
+      return 1
+    fi
+  fi
+
+  for bin in "$tmp/out"/*; do
+    [[ -f "$bin" ]] || continue
+    name="$(basename "$bin")"
+    [[ "$filter" == "all" || "$name" == "$filter" ]] || continue
+    if install -Dm755 "$bin" "$stage_dir/$name"; then
+      aspire_info "Descargado: $stage_dir/$name"
+      found=1
+    else
+      aspire_fail "No se pudo copiar $name a $stage_dir."
+      rc=1
+      break
+    fi
+  done
+  rm -rf "$tmp"
+
+  if [[ "$filter" != "all" && "$found" == 0 ]]; then
+    aspire_warn "El release no incluye '$filter'; se compilará desde fuente."
+    return 1
+  fi
+  if [[ "$rc" == 0 && "$found" == 1 ]]; then
+    return 0
+  fi
+  return 1
+}
+
+# Intenta binarios precompilados y, si no hay, compila desde fuente.
+aspire_install_apps() {
+  local apps_dir=$1 stage_dir=$2 filter=${3:-all}
+  if aspire_fetch_apps "$stage_dir" "$filter"; then
+    return 0
+  fi
+  aspire_build_apps "$apps_dir" "$stage_dir" "$filter"
 }
 
 aspire_build_apps() {

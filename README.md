@@ -16,15 +16,18 @@
 Dotfiles para **Arch Linux / CachyOS** con **MangoWM** en Wayland: configuración
 del escritorio, temas, scripts y las apps propias **Aspire** escritas en Rust.
 
-El repositorio contiene **solo configuración y código fuente**. Los binarios se
-compilan en la máquina destino con `install.sh` o `dots/build.sh`.
+El repositorio contiene **solo configuración y código fuente**. Las apps Aspire
+se publican como binarios precompilados en
+[GitHub Releases](https://github.com/zxvsho/Aspire-dots/releases). `install.sh`
+los descarga y los enlaza en `~/.local/bin` sin compilar; solo recurre a
+`cargo build` si la descarga falla o si se pasa `--from-source`.
 
 ## Requisitos
 
 - Arch Linux o CachyOS (repositorios oficiales `core` / `extra`).
 - `pacman` y conexión a internet.
-- `base-devel`, `git`, `rust` y `pkgconf` (el instalador los añade).
-- GTK4 y `gtk4-layer-shell` para las apps Aspire (también los añade).
+- `base-devel`, `git`, `pkgconf` y GTK4 (`gtk4-layer-shell`) (el instalador los añade).
+- `rust` solo si compilas desde fuente (`--from-source` o fallback).
 
 El instalador funciona igual en Arch y en CachyOS porque usa los mismos
 nombres de paquete de los repositorios oficiales. Para AUR detecta `paru` o
@@ -51,7 +54,8 @@ El instalador:
 3. Detecta o construye un helper de AUR e instala `packages/aur.txt`.
 4. Copia `config/` a `~/.config/`, `dots/` a `~/.dots/` y los archivos del
    shell (`.zshrc`, `.bashrc`, `.bash_profile`, `.gitconfig`) a `~`.
-5. Compila todas las apps Aspire y las deja en `~/.dots/bin/`.
+5. Descarga los binarios de las apps Aspire desde el release y los deja en
+   `~/.dots/bin/` (si falla, compila desde fuente).
 6. Crea los symlinks en `~/.local/bin/` y asegura el `PATH`.
 
 Al terminar, cierra sesión y vuelve a entrar. El instalador elimina la carpeta
@@ -64,7 +68,9 @@ conservarla).
 ./install.sh --skip-packages   # solo configuración y compilación
 ./install.sh --skip-backup     # no crea copia de seguridad
 ./install.sh --skip-restore    # no copia config/ ni dots/ a ~
-./install.sh --skip-build      # no compila las apps
+./install.sh --skip-build      # no instala las apps
+./install.sh --from-source     # compila las apps en vez de descargarlas
+./install.sh --version v0.1.5  # usa una versión concreta del release
 ./install.sh --skip-path       # no enlaza binarios ni toca el PATH
 ./install.sh --keep-repo       # conserva la carpeta del repositorio
 ./install.sh --dry-run         # muestra las acciones sin ejecutarlas
@@ -77,6 +83,7 @@ El instalador no aborta por un paquete o una app concreta:
 - Si falla la instalación conjunta de paquetes, reintenta **uno a uno**.
 - Si falla `pacman -Syu`, intenta refrescar el llavero y seguir.
 - Si no hay `paru`/`yay`, construye `paru`; si tampoco puede, omite AUR y sigue.
+- Si no se puede descargar el release, compila las apps desde fuente.
 - Si una app falla al compilar, **reintenta una vez** y continúa con las demás.
 - Si falla el respaldo, la copia de configuraciones o los enlaces, avisa y sigue.
 - Al final muestra un **resumen de avisos** con todo lo que no se pudo completar.
