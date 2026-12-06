@@ -188,7 +188,7 @@ aspire_verify_packages() {
     return 0
   fi
   local -a critical=(
-    mangowm waybar matugen swaybg neovim rofi fuzzel mako foot rio yazi imv
+    mangowm waybar swaybg neovim rofi fuzzel mako foot rio yazi imv
     gtk4 gtk4-layer-shell gdk-pixbuf2 pkgconf rust poppler ffmpegthumbnailer
     cliphist tinty-git wlogout xfce-polkit ttf-ms-fonts oh-my-posh-bin
   )
@@ -454,7 +454,7 @@ aspire_build_apps() {
     return 1
   fi
 
-  local dir app bin
+  local dir app bin json
   local -a built=() failed=()
 
   for dir in "$apps_dir"/*/; do
@@ -477,28 +477,49 @@ aspire_build_apps() {
     fi
 
     aspire_info "Compilando $app..."
-    if ! cargo build --release --manifest-path "$dir/Cargo.toml"; then
+    json="$(mktemp)"
+    # --message-format=json deja los binarios reales en "executable", así se
+    # soportan workspaces (loom -> loom + loom-gui) y varios [[bin]] por crate.
+    if ! cargo build --release --manifest-path "$dir/Cargo.toml" \
+         --message-format=json >"$json"; then
       aspire_warn "Falló la compilación de $app; reintentando una vez..."
-      if ! cargo build --release --manifest-path "$dir/Cargo.toml"; then
+      if ! cargo build --release --manifest-path "$dir/Cargo.toml" \
+           --message-format=json >"$json"; then
+        rm -f "$json"
         aspire_fail "Falló la compilación de $app."
         failed+=("$app")
         continue
       fi
     fi
 
-    bin="$dir/target/release/$app"
-    if [[ -x "$bin" ]]; then
-      if install -Dm755 "$bin" "$stage_dir/$app"; then
-        built+=("$app")
-        aspire_info "Staging: $stage_dir/$app"
-      else
-        aspire_fail "No se pudo copiar $app a $stage_dir."
-        failed+=("$app")
-      fi
-    else
-      aspire_fail "No se generó el binario esperado: $bin"
-      failed+=("$app")
+    local -a bins=()
+    mapfile -t bins < <(
+      sed -n 's/.*"executable":"\([^"]*\)".*/\1/p' "$json" | sort -u
+    )
+    rm -f "$json"
+
+    # Fallback para crates de un solo binario con el nombre del directorio.
+    if ((${#bins[@]} == 0)) && [[ -x "$dir/target/release/$app" ]]; then
+      bins=("$dir/target/release/$app")
     fi
+
+    if ((${#bins[@]} == 0)); then
+      aspire_fail "No se generó ningún binario en $app."
+      failed+=("$app")
+      continue
+    fi
+
+    local ok=1
+    for bin in "${bins[@]}"; do
+      if install -Dm755 "$bin" "$stage_dir/$(basename "$bin")"; then
+        aspire_info "Staging: $stage_dir/$(basename "$bin")"
+        built+=("$(basename "$bin")")
+      else
+        aspire_fail "No se pudo copiar $(basename "$bin") a $stage_dir."
+        ok=0
+      fi
+    done
+    [[ "$ok" == 1 ]] || failed+=("$app")
   done
 
   if ((${#failed[@]})); then

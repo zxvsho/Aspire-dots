@@ -25,6 +25,11 @@ jobs:
     runs-on: ubuntu-latest
     container:
       image: archlinux:latest
+    defaults:
+      run:
+        # El shell por defecto de los jobs con contenedor es `sh`; los pasos
+        # usan arrays y `mapfile`, que necesitan bash.
+        shell: bash
     steps:
       # La imagen archlinux:latest es mínima y actions/checkout necesita git.
       - name: Preparar git
@@ -46,34 +51,48 @@ jobs:
       - name: Compilar apps
         run: |
           set -euo pipefail
-          # Descubre automáticamente cualquier crate nuevo en dots/aspire/.
-          # core y graph son librerías compartidas y no generan binario.
-          mapfile -t manifests < <(find dots/aspire -mindepth 2 -maxdepth 2 -name Cargo.toml | sort)
-          ((${#manifests[@]})) || { echo "::error::No hay apps en dots/aspire"; exit 1; }
+          # Descubre automáticamente cualquier crate en dots/aspire/. Sirve tanto
+          # para apps sueltas como para workspaces (p. ej. loom, que produce
+          # loom + loom-gui). core y graph son librerías compartidas.
           mkdir -p stage
-          for manifest in "${manifests[@]}"; do
-            dir="$(dirname "$manifest")"
+          built=0
+          for dir in dots/aspire/*/; do
+            manifest="$dir/Cargo.toml"
+            [[ -f "$manifest" ]] || continue
             app="$(basename "$dir")"
             case "$app" in
               core|graph) continue ;;
             esac
-            echo "::group::Compilando $app"
-            cargo build --release --locked --manifest-path "$manifest"
+
             mapfile -t bins < <(
               cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" \
                 | jq -r '.packages[].targets[] | select(.kind[] == "bin") | .name' \
                 | sort -u
             )
             if ((${#bins[@]} == 0)); then
-              echo "::error::$app no genera ningún binario"
-              exit 1
+              echo "::warning::$app no genera binarios; se omite"
+              continue
             fi
+
+            target_dir="$(
+              cargo metadata --no-deps --format-version 1 --manifest-path "$manifest" \
+                | jq -r '.target_directory'
+            )"
+
+            echo "::group::Compilando $app (${bins[*]})"
+            cargo build --release --locked --manifest-path "$manifest"
             for bin in "${bins[@]}"; do
-              install -Dm755 "$dir/target/release/$bin" "stage/$bin"
+              install -Dm755 "$target_dir/release/$bin" "stage/$bin"
               echo "  -> $bin"
+              built=$((built + 1))
             done
             echo "::endgroup::"
           done
+
+          if ((built == 0)); then
+            echo "::error::No se generó ningún binario"
+            exit 1
+          fi
           tar -czf aspire-apps-x86_64-linux.tar.gz -C stage .
           (cd stage && sha256sum -- * > ../aspire-apps-x86_64-linux.sha256)
 
