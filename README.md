@@ -124,11 +124,14 @@ Aspire-dots/
 
 | App | Qué hace | Config |
 |---|---|---|
-| `aspire-bg` | Selector de fondos y motor de color (matugen/tinty). Backend por defecto: `swaybg` | `~/.config/aspire-bg/` |
+| `aspire-bg` | Selector de fondos y aplicación de la paleta de Loom. Backend por defecto: `swaybg` | `~/.config/aspire-bg/` |
 | `aspire-clip` | Historial de portapapeles con vista previa (lee `cliphist`) | — |
 | `aspire-menu` | Menú global del dotfile | `~/.config/rofi-menu/menu.toml` |
 | `aspire-themes` | Selector de temas con vista previa | — |
+| `aspire-tui` | Menú de terminal para lanzar las apps y utilidades | — |
+| `loom` / `loom-gui` | Editor de paletas: extrae, edita y aplica colores (CLI y GUI) | `~/.config/loom/` |
 | `aspire-core` | Librería compartida (motor de color y paleta). No genera binario | — |
+| `aspire-graph` | Librería gráfica compartida (layer-shell, tiny-skia, cosmic-text). No genera binario | — |
 
 Gestor de archivos principal: **favnyr** (externo). `yazi` queda como secundario.
 Terminal principal: **Rio**. `foot` es la secundaria.
