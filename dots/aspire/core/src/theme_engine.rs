@@ -1480,6 +1480,37 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     Ok(())
 }
 
+/// Guarda en la transacción los archivos que una paleta puede reescribir.
+/// Lo usa `themes::apply_package` para poder deshacer una aplicación a medias.
+pub fn snapshot_palette_state(tx: &mut crate::transaction::Transaction) -> Result<()> {
+    let config = config_dir()?;
+    let state = crate::state::state_dir()?;
+    let mut paths = vec![
+        config.join("theme-engine/colors.rasi"),
+        config.join("theme-engine/colors.css"),
+        config.join("wob/wob.ini"),
+        config.join("kitty/theme.conf"),
+        config.join("alacritty/colors.toml"),
+        config.join("foot/colors-dark.ini"),
+        config.join("ghostty/themes/aspire"),
+        config.join("mako/config"),
+        config.join("favnyr/config.toml"),
+        config.join("rofi/colors/matugen-wallpaper.rasi"),
+        config.join("mango/config.toml"),
+        config.join("mango/config.conf"),
+        state.join("active"),
+        state.join("tinty-theme"),
+        state.join("last-wallpaper"),
+    ];
+    if let Some(data) = dirs::data_dir() {
+        paths.push(data.join("favnyr/themes/aspire-core.toml"));
+    }
+    for path in paths {
+        tx.snapshot_file(path);
+    }
+    Ok(())
+}
+
 /// Aplica una paleta de forma transaccional: escribe todos los archivos,
 /// renderiza plantillas y recarga una sola vez. Si algo falla, restaura el
 /// snapshot y recarga con la paleta anterior.
