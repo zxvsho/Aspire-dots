@@ -6,7 +6,9 @@
 #   ./install.sh --skip-packages no instala paquetes (solo configs y build)
 #   ./install.sh --skip-backup   no crea copia de seguridad
 #   ./install.sh --skip-restore  no copia config/ ni dots/ a ~
-#   ./install.sh --skip-build    no compila las apps Aspire
+#   ./install.sh --skip-build    no instala las apps Aspire
+#   ./install.sh --from-source   compila las apps en vez de descargarlas
+#   ./install.sh --version v0.2  usa una versión concreta de los binarios
 #   ./install.sh --skip-path     no toca ~/.local/bin ni el PATH
 #   ./install.sh --dry-run       muestra lo que haría sin ejecutar
 # ============================================================================
@@ -23,6 +25,7 @@ SKIP_RESTORE=0
 SKIP_BUILD=0
 SKIP_PATH=0
 KEEP_REPO=0
+FROM_SOURCE=0
 ASPIRE_BACKUP_DIR=""
 
 usage() {
@@ -30,7 +33,9 @@ usage() {
   printf '  --skip-packages  No instala paquetes de pacman ni de AUR\n'
   printf '  --skip-backup    No crea copia de seguridad en ~/.aspire-backup\n'
   printf '  --skip-restore   No copia config/ ni dots/ a ~\n'
-  printf '  --skip-build     No compila las apps Aspire\n'
+  printf '  --skip-build     No instala las apps Aspire\n'
+  printf '  --from-source    Compila las apps en vez de descargar binarios\n'
+  printf '  --version TAG    Versión del release a descargar (por defecto: latest)\n'
   printf '  --skip-path      No enlaza binarios ni modifica el PATH\n'
   printf '  --dry-run        Muestra las acciones sin ejecutarlas\n'
   printf '  -h, --help       Muestra esta ayuda\n'
@@ -42,6 +47,12 @@ while (($#)); do
     --skip-backup)   SKIP_BACKUP=1 ;;
     --skip-restore)  SKIP_RESTORE=1 ;;
     --skip-build)    SKIP_BUILD=1 ;;
+    --from-source)   FROM_SOURCE=1 ;;
+    --version)
+      shift
+      (($#)) || { aspire_err "Falta el tag para --version."; exit 2; }
+      ASPIRE_APPS_VERSION="$1"
+      ;;
     --skip-path)     SKIP_PATH=1 ;;
     --dry-run)       DRY_RUN=1 ;;
     -h|--help)       usage; exit 0 ;;
@@ -49,6 +60,8 @@ while (($#)); do
   esac
   shift
 done
+
+ASPIRE_PREFER_SOURCE="$FROM_SOURCE"
 
 aspire_require_arch
 
@@ -107,13 +120,13 @@ else
 fi
 
 # ---------------------------------------------------------------------------
-# 4. Compilar apps
+# 4. Instalar apps (binarios del release o compilación desde fuente)
 # ---------------------------------------------------------------------------
 if [[ "$SKIP_BUILD" == 0 ]]; then
-  aspire_build_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" || \
+  aspire_install_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" || \
     aspire_info "Se continúa con enlaces y PATH; revisa las apps que fallaron."
 else
-  aspire_info "Compilación omitida"
+  aspire_info "Instalación de apps omitida"
 fi
 
 # ---------------------------------------------------------------------------
