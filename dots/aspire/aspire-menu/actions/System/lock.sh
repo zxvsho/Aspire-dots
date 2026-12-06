@@ -1,6 +1,8 @@
 #!/bin/bash
 
 CONFIG_FILE="${XDG_CONFIG_HOME:-$HOME/.config}/aspire-bg/config.ini"
+COLOR_WALLPAPER_FILE="$HOME/.config/color-engine/last-wallpaper"
+ASPIRE_BG="$HOME/.local/bin/aspire-bg"
 
 if ! command -v swaylock >/dev/null 2>&1; then
     printf 'Error: swaylock no está instalado o no está en PATH.\n' >&2
@@ -8,16 +10,22 @@ if ! command -v swaylock >/dev/null 2>&1; then
     exit 127
 fi
 
-if [[ ! -r "$CONFIG_FILE" ]]; then
-    printf 'Error: no se puede leer la configuración de Aspire BG: %s\n' "$CONFIG_FILE" >&2
-    notify-send "Bloqueo de pantalla" "No se pudo leer la configuración de Aspire BG." 2>/dev/null || true
-    exit 1
+WALLPAPER=""
+if [[ -x "$ASPIRE_BG" ]]; then
+    WALLPAPER=$("$ASPIRE_BG" --status 2>/dev/null | sed -n 's/^wallpaper: //p')
 fi
 
-WALLPAPER=$(sed -n 's/^wallpaper = //p' "$CONFIG_FILE")
+if [[ ! -r "$WALLPAPER" && -r "$COLOR_WALLPAPER_FILE" ]]; then
+    WALLPAPER=$(<"$COLOR_WALLPAPER_FILE")
+fi
+
+if [[ ! -r "$WALLPAPER" && -r "$CONFIG_FILE" ]]; then
+    WALLPAPER=$(sed -n 's/^wallpaper = //p' "$CONFIG_FILE")
+fi
+
 if [[ -z "$WALLPAPER" || ! -r "$WALLPAPER" ]]; then
-    printf 'Error: no se puede leer el fondo configurado por Aspire BG: %s\n' "$WALLPAPER" >&2
-    notify-send "Bloqueo de pantalla" "El fondo configurado por Aspire BG no está disponible." 2>/dev/null || true
+    printf 'Error: no se encontró un fondo de pantalla legible para el bloqueo: %s\n' "$WALLPAPER" >&2
+    notify-send "Bloqueo de pantalla" "No se encontró un fondo legible." 2>/dev/null || true
     exit 1
 fi
 

@@ -1373,8 +1373,7 @@ fn selected_wallpaper(cfg: &BgConfig) -> &str {
     }
 }
 
-/// Reacciona a un cambio de fondo: matugen recolorea, tinty no toca nada.
-/// En modo "crear tema tinty" genera el esquema y lo aplica.
+/// Cambiar el fondo conserva la paleta; crear un esquema Tinty es explícito.
 fn start_color_job(ui: &Ui, path: String, quit_on_ok: bool) {
     if let Some(system) = ui.theme_system.clone() {
         run_color_job(
@@ -1392,20 +1391,7 @@ fn start_color_job(ui: &Ui, path: String, quit_on_ok: bool) {
         );
         return;
     }
-    match theme_engine::active_engine() {
-        Engine::Matugen => {
-            run_color_job(
-                ui,
-                move || {
-                    theme_engine::apply_matugen(Path::new(&path))
-                        .map(|_| "Colors updated".to_string())
-                        .map_err(|e| format!("{e:#}"))
-                },
-                false,
-            );
-        }
-        Engine::Tinty => set_status(ui, "Wallpaper applied · Tinty keeps the current colors"),
-    }
+    set_status(ui, "Wallpaper applied · Tinty keeps the current colors");
 }
 
 fn build_css() -> String {
@@ -1637,18 +1623,6 @@ fn apply_current(ui: &Ui) {
     if was_carousel {
         // En carousel, al aplicar un fondo se cierra la app (no se vuelve a la grilla).
         notify_wallpaper_changed();
-        if !is_video(&path) && theme_engine::active_engine() == theme_engine::Engine::Matugen {
-            // Solo matugen recolorea al cambiar de fondo; tinty conserva su paleta.
-            // Se aplica en un proceso aparte para no bloquear el cierre.
-            if let Ok(exe) = std::env::current_exe() {
-                let _ = std::process::Command::new(exe)
-                    .arg("--apply-colors")
-                    .stdin(std::process::Stdio::null())
-                    .stdout(std::process::Stdio::null())
-                    .stderr(std::process::Stdio::null())
-                    .spawn();
-            }
-        }
         ui.window.close();
         return;
     }
@@ -1675,16 +1649,6 @@ fn apply_random(ui: &Ui) {
         }
         if was_carousel {
             notify_wallpaper_changed();
-            if !is_video(&path) && theme_engine::active_engine() == theme_engine::Engine::Matugen {
-                if let Ok(exe) = std::env::current_exe() {
-                    let _ = std::process::Command::new(exe)
-                        .arg("--apply-colors")
-                        .stdin(std::process::Stdio::null())
-                        .stdout(std::process::Stdio::null())
-                        .stderr(std::process::Stdio::null())
-                        .spawn();
-                }
-            }
             ui.window.close();
             return;
         }
@@ -1952,7 +1916,7 @@ fn show_help(parent: &ApplicationWindow) {
         .title("Aspire Background shortcuts")
         .build();
     let label = Label::new(Some(
-        "        Arrow keys or Alt+H/J/K/L — move through wallpapers in every mode\n\
+        "        Arrow keys — move through wallpapers in every mode\n\
          Enter — apply wallpaper\n\
          Random — apply a random wallpaper   Ctrl+R — refresh the grid\n\
          Ctrl+S — toggle grid/carousel (saved for next launch)\n\
@@ -2271,91 +2235,6 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
                 .as_ref()
                 .map(|s| s.visible_child_name().as_deref() == Some("wallhaven"))
                 .unwrap_or(false);
-            let typing = gtk::prelude::GtkWindowExt::focus(&ui_k.window)
-                .and_then(|w| w.downcast::<gtk::Entry>().ok())
-                .is_some();
-            if !wh_mode && !typing && state.contains(ModifierType::SUPER_MASK) {
-                match keyval {
-                    Key::h => {
-                        sender.input(BgMsg::MoveSelection {
-                            delta: -1,
-                            by_row: false,
-                        });
-                        return Propagation::Stop;
-                    }
-                    Key::j => {
-                        sender.input(BgMsg::MoveSelection {
-                            delta: 1,
-                            by_row: true,
-                        });
-                        return Propagation::Stop;
-                    }
-                    Key::k => {
-                        sender.input(BgMsg::MoveSelection {
-                            delta: -1,
-                            by_row: true,
-                        });
-                        return Propagation::Stop;
-                    }
-                    Key::l => {
-                        sender.input(BgMsg::MoveSelection {
-                            delta: 1,
-                            by_row: false,
-                        });
-                        return Propagation::Stop;
-                    }
-                    _ => {}
-                }
-            }
-            if state.contains(ModifierType::ALT_MASK) {
-                match keyval {
-                    Key::h => {
-                        if wh_mode {
-                            move_wallhaven_selection(&ui_k, -1, false);
-                        } else {
-                            sender.input(BgMsg::MoveSelection {
-                                delta: -1,
-                                by_row: false,
-                            });
-                        }
-                        return Propagation::Stop;
-                    }
-                    Key::j => {
-                        if wh_mode {
-                            move_wallhaven_selection(&ui_k, 1, true);
-                        } else {
-                            sender.input(BgMsg::MoveSelection {
-                                delta: 1,
-                                by_row: true,
-                            });
-                        }
-                        return Propagation::Stop;
-                    }
-                    Key::k => {
-                        if wh_mode {
-                            move_wallhaven_selection(&ui_k, -1, true);
-                        } else {
-                            sender.input(BgMsg::MoveSelection {
-                                delta: -1,
-                                by_row: true,
-                            });
-                        }
-                        return Propagation::Stop;
-                    }
-                    Key::l => {
-                        if wh_mode {
-                            move_wallhaven_selection(&ui_k, 1, false);
-                        } else {
-                            sender.input(BgMsg::MoveSelection {
-                                delta: 1,
-                                by_row: false,
-                            });
-                        }
-                        return Propagation::Stop;
-                    }
-                    _ => {}
-                }
-            }
             if !wh_mode && state.contains(ModifierType::CONTROL_MASK) && keyval == Key::s {
                 sender.input(BgMsg::ToggleCarousel);
                 return Propagation::Stop;
@@ -2381,6 +2260,25 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
                 if keyval == Key::Escape {
                     sender.input(BgMsg::Close);
                     return Propagation::Stop;
+                }
+                match keyval {
+                    Key::Left => {
+                        move_wallhaven_selection(&ui_k, -1, false);
+                        return Propagation::Stop;
+                    }
+                    Key::Right => {
+                        move_wallhaven_selection(&ui_k, 1, false);
+                        return Propagation::Stop;
+                    }
+                    Key::Up => {
+                        move_wallhaven_selection(&ui_k, -1, true);
+                        return Propagation::Stop;
+                    }
+                    Key::Down => {
+                        move_wallhaven_selection(&ui_k, 1, true);
+                        return Propagation::Stop;
+                    }
+                    _ => {}
                 }
                 return Propagation::Proceed;
             }
@@ -2590,10 +2488,7 @@ fn build_ui(
 
     let bar = GtkBox::new(Orientation::Horizontal, 10);
     bar.add_css_class("bg-bar");
-    let engine_name = match theme_engine::active_engine() {
-        Engine::Matugen => "Matugen",
-        Engine::Tinty => "Tinty",
-    };
+    let engine_name = "Tinty";
     let engine_label = Label::new(Some(engine_name));
     engine_label.add_css_class("bg-engine-indicator");
     engine_label.set_valign(gtk::Align::Center);
@@ -3661,7 +3556,6 @@ Usage: aspire-bg [OPTIONS]\n\
   --next                     choose the next wallpaper by name\n\
   --wallpaper IMG            apply IMG\n\
   --apply-colors             reapply the active color palette\n\
-  --set-engine matugen|tinty select and apply the color engine\n\
   --set-tinty-theme NAME     apply and save a Tinty scheme\n\
   --create-tinty-theme [S]   open the picker to create a Tinty theme (base16|base24)\n\
   --generate-tinty-theme IMG create and apply a Tinty theme without the GUI\n\
@@ -3682,7 +3576,7 @@ Usage: aspire-bg [OPTIONS]\n\
 
 fn print_status() {
     let config = load_config();
-    println!("engine: {}", theme_engine::active_engine().as_str());
+    println!("engine: tinty");
     println!("wallpaper: {}", config.wallpaper);
     if let Some(scheme) = theme_engine::tinty_scheme() {
         println!("tinty-theme: {scheme}");
@@ -3698,7 +3592,6 @@ enum Action {
     Restore,
     List,
     ApplyColors,
-    SetEngine(String),
     SetTintyTheme(String),
     Status,
     GenerateTheme(String),
@@ -3777,12 +3670,6 @@ fn main() -> glib::ExitCode {
             "--restore" => action = Action::Restore,
             "--list" => action = Action::List,
             "--apply-colors" => action = Action::ApplyColors,
-            "--set-engine" => {
-                i += 1;
-                if let Some(v) = args.get(i) {
-                    action = Action::SetEngine(v.clone());
-                }
-            }
             "--set-tinty-theme" => {
                 i += 1;
                 if let Some(v) = args.get(i) {
@@ -3889,25 +3776,9 @@ fn main() -> glib::ExitCode {
             return match theme_engine::apply_current_colors() {
                 Ok(Some(_)) => glib::ExitCode::SUCCESS,
                 Ok(None) => {
-                    eprintln!(
-                        "aspire-bg: no wallpaper or Tinty theme is saved for engine {}",
-                        theme_engine::active_engine().as_str()
-                    );
+                    eprintln!("aspire-bg: no Tinty theme is saved");
                     glib::ExitCode::FAILURE
                 }
-                Err(e) => {
-                    eprintln!("aspire-bg: {e:#}");
-                    glib::ExitCode::FAILURE
-                }
-            };
-        }
-        Action::SetEngine(name) => {
-            let Some(engine) = Engine::parse(&name) else {
-                eprintln!("aspire-bg: invalid engine: {name} (matugen|tinty)");
-                return glib::ExitCode::FAILURE;
-            };
-            return match theme_engine::set_engine(engine) {
-                Ok(_) => glib::ExitCode::SUCCESS,
                 Err(e) => {
                     eprintln!("aspire-bg: {e:#}");
                     glib::ExitCode::FAILURE

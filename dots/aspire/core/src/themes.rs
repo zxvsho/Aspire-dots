@@ -7,8 +7,6 @@ use serde::Deserialize;
 use std::fs;
 use std::path::PathBuf;
 
-use crate::transaction::Transaction;
-
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ThemeFont {
     #[serde(default)]
@@ -179,24 +177,14 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
     validate_theme_assets(pkg)?;
 
     // ------------------------------------------------------------------
-    // FASE 2: snapshot barato (en memoria) de lo que se va a reescribir.
-    // ------------------------------------------------------------------
-    let mut tx = Transaction::new();
-    snapshot_theme_state(&mut tx, pkg, &system, scheme_src.as_ref())?;
-
-    // ------------------------------------------------------------------
-    // FASE 3: aplicar. Si algo falla, se restaura el snapshot completo.
+    // FASE 2: aplicar. Si algo falla, se aborta; el render de plantillas
+    // se hace al final para que `current` solo cambie si todo fue bien.
     // ------------------------------------------------------------------
     let result = (|| -> Result<()> {
         // 0. Revertir overrides del tema anterior (idempotente).
         revert_theme_assets();
 
-        // 1. Si el motor es matugen, cambiarlo a tinty.
-        if theme_engine::active_engine() == Engine::Matugen {
-            theme_engine::set_active_engine(Engine::Tinty)?;
-        }
-
-        // 2. Enlazar scheme.yaml si existe (compatibilidad).
+        // 1. Enlazar scheme.yaml si existe (compatibilidad).
         if let Some(src) = &scheme_src {
             let custom_dir = home()?
                 .join(".local/share/tinted-theming/tinty/custom-schemes")
@@ -212,19 +200,13 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
             }
         }
 
-        // 3. Guardar el esquema ANTES de renderizar: las plantillas del
-        //    tema se resuelven a partir de `tinty-theme`.
+        // 2. Guardar el esquema y escribir la paleta.
         theme_engine::save_tinty_scheme(&scheme_name)?;
         palette.write_files(Engine::Tinty)?;
-        if let Some(journal) =
-            theme_engine::render_templates_deferred(&palette.template_tokens())?
-        {
-            tx.attach_render(journal);
-        }
         theme_engine::write_tinty_terminals_from_palette(&palette)?;
         palette.apply_system_files()?;
 
-        // 4. Fuente e iconos.
+        // 3. Fuente e iconos.
         crate::fonts::apply(pkg)?;
         crate::icons::apply(pkg)?;
 
@@ -233,30 +215,31 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
             crate::wallpaper::set_wallpaper_swaybg(chosen, "fill")?;
             crate::state::save_last_wallpaper(chosen)?;
         }
+
+        // 6. Render atómico al final: si algo anterior falló, `current`
+        //    no cambia. Si el render falla, tampoco se confirma.
+        if let Some(journal) = theme_engine::render_templates_deferred(&palette.template_tokens())?
+        {
+            journal.finalize();
+        }
+        crate::editor_targets::apply(&palette)?;
         Ok(())
     })();
 
     match result {
         Ok(()) => {
-            tx.commit();
             crate::reload::reload_all(&crate::reload::Ctx {
                 palette: Some(&palette),
             });
             Ok(())
         }
         Err(error) => {
-            let rollback = tx.rollback();
             crate::reload::reload_all(&crate::reload::Ctx { palette: None });
-            // Si había un fondo aplicado, restaurar también el proceso.
+            // Si había un fondo aplicado, intentar restaurar el anterior.
             if let Some(previous) = crate::state::last_wallpaper() {
                 let _ = crate::wallpaper::set_wallpaper_swaybg(&previous, "fill");
             }
-            match rollback {
-                Ok(()) => Err(error.context("se revirtió al tema anterior")),
-                Err(rollback_error) => Err(error.context(format!(
-                    "rollback incompleto: {rollback_error:#}"
-                ))),
-            }
+            Err(error)
         }
     }
 }
@@ -390,49 +373,6 @@ fn validate_theme_assets(pkg: &ThemePackage) -> Result<()> {
     Ok(())
 }
 
-/// Guarda el estado que `apply_package` puede modificar.
-fn snapshot_theme_state(
-    tx: &mut Transaction,
-    pkg: &ThemePackage,
-    system: &str,
-    scheme_src: Option<&PathBuf>,
-) -> Result<()> {
-    // Base común con matugen y los esquemas tinty sueltos.
-    crate::theme_engine::snapshot_palette_state(tx)?;
-
-    let home = home()?;
-    let config = home.join(".config");
-    for rel in ["gtk-3.0/settings.ini", "gtk-4.0/settings.ini"] {
-        tx.snapshot_file(config.join(rel));
-    }
-
-    let state = home.join(".config/color-engine");
-    for name in ["font-global", "icons-global"] {
-        tx.snapshot_file(state.join(name));
-    }
-
-    // Enlaces del tema anterior y del nuevo.
-    tx.snapshot_file(home.join(".local/share/fonts/aspire/theme"));
-    for link in crate::icons::theme_symlinks() {
-        tx.snapshot_file(link);
-    }
-    if let Some(icons) = &pkg.manifest.icons {
-        tx.snapshot_file(home.join(".local/share/icons").join(&icons.name));
-    }
-
-    if scheme_src.is_some() {
-        tx.snapshot_file(
-            home.join(".local/share/tinted-theming/tinty/custom-schemes")
-                .join(system)
-                .join(format!("aspire-{}.yaml", pkg.id)),
-        );
-    }
-
-    tx.snapshot_gsetting("org.gnome.desktop.interface", "font-name");
-    tx.snapshot_gsetting("org.gnome.desktop.interface", "icon-theme");
-    Ok(())
-}
-
 /// Limpia los overrides del tema (fuentes/iconos enlazados) sin tocar
 /// font-global/icons-global.
 pub fn revert_theme_assets() {
@@ -465,7 +405,7 @@ pub fn apply_theme(pkg: &ThemePackage) -> Result<()> {
     apply_package(pkg)
 }
 
-/// Reaplica las elecciones globales (fuentes/iconos) tras pasar a matugen.
+/// Reaplica las elecciones globales (fuentes/iconos) tras cambiar de tema.
 /// Limpia overrides y restaura el tema de iconos GTK a icons-global (o Papirus).
 pub fn revert_to_global() {
     crate::fonts::revert();
@@ -493,4 +433,3 @@ mod tests {
         let _ = std::fs::remove_dir_all(&tmp);
     }
 }
-

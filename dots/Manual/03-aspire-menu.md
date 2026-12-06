@@ -78,14 +78,12 @@ apps_launcher = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Apps
 |---|---|---|---|
 | **root** | Raíz (`[levels.root]`) | Muestra las categorías principales. | Acciones o submenús. |
 | **settings** | Ajustes del sistema | Monitores, teclado, Bluetooth, red. | Scripts de `actions/Settings/` (varios pendientes). |
-| **style** | Estilo visual | Submenús de fondo, motor, tema, launcher, powermenu, barra, fuente, custom. | Subniveles. |
-| **background** | Fondos | Selector, aleatorio, recolorear, temas base16/base24. | `aspire-bg` y scripts. |
-| **engine** | Motor de color | Selector, toggle Matugen/Tinty. | `aspire-bg --set-engine …` y selector. |
-| **theme** | Temas | Selector, aplicar, temas custom. | Scripts de `actions/Style/Theme/`. |
-| **theme_custom** | Temas custom | Crear nuevo tema. | Script de creación (pendiente). |
+| **style** | Estilo visual | Fondo, selector Tinty, launcher, powermenu, barra y fuente. | Subniveles. |
+| **background** | Fondos | Selector y aplicación de fondos; creación de esquemas Tinty. | `aspire-bg`. |
+| **tinty** | Temas | Lista esquemas Tinty normales y personalizados y los aplica mediante Aspire BG. | `actions/Style/Theme/selector.sh`. |
 | **launcher** | Lanzador | Selector y aplicar launcher. | Scripts de `actions/Style/Launcher/`. |
 | **powermenu** | Powermenu | Selector y aplicar powermenu. | Scripts de `actions/Style/Powermenu/`. |
-| **menubar** | Barra | Selector y aplicar tema Waybar. | `actions/Style/MenuBar/selector.sh`. |
+| **bar** | Barra | Temas de Waybar disponibles y selector adicional. | `actions/Style/MenuBar/selector.sh`. |
 | **font** | Fuente | Selector y vista previa. | `actions/Style/Font/selector.sh` (vista previa pendiente). |
 | **custom** | Personalización | Colores, CSS, crear tema. | Scripts pendientes. |
 | **utils** | Utilidades | Captura, portapapeles, color picker, calculadora, emoji. | Scripts existentes/pendientes. |
@@ -114,10 +112,9 @@ Acciones con script existente:
 | `bg_selector` | `/usr/local/bin/aspire-bg` (binario) |
 | `bg_random` | `aspire-bg --random` |
 | `bg_colors` | `aspire-bg --apply-colors` |
-| `engine_selector` | `actions/Style/Engine/selector.sh` |
-| `engine_matugen` / `engine_tinty` | `aspire-bg --set-engine …` |
-| `theme_selector` | `actions/Style/Theme/selector.sh` |
-| `menubar_selector` / `menubar_apply` | `actions/Style/MenuBar/selector.sh` |
+| `tinty_selector` | `actions/Style/Theme/selector.sh` |
+| `bar_simple_bar` | `actions/Style/MenuBar/selector.sh simple-bar` |
+| `bar_selector` | `actions/Style/MenuBar/selector.sh` |
 | `font_selector` | `actions/Style/Font/selector.sh` |
 | `launcher_selector` | `actions/Style/Launcher/selector.sh` |
 | `powermenu_selector` | `actions/Style/Powermenu/selector.sh` |
@@ -207,16 +204,14 @@ fuentes o apariencia vive aquí.
 
 | Submenú | Qué controla |
 |---|---|
-| Background | Selector, aleatorio, recolorear y temas base16/base24 (`aspire-bg`). |
-| Engine | Matugen (color dinámico) vs Tinty (gestores de tema). |
-| Theme | Selector de temas Tinty, aplicar y temas personalizados. |
+| Background | Selector local/Wallhaven y aplicación de fondos (`aspire-bg`). |
 | Launcher | Tipo/estilo de Rofi y aplicación. |
 | Powermenu | Estilo del powermenu Rofi y aplicación. |
-| Menu Bar | Tema de Waybar y reinicio. |
+| Bar | Temas de Waybar disponibles y reinicio. |
 | Font | Familia Nerd Font y vista previa. |
 | Custom | Colores, CSS y creación de temas. |
 
-Ver también [07 — theme-engine](07-theme-engine.md) y [12 — aspire-themes](12-aspire-themes.md).
+Ver también [12 — aspire-themes](12-aspire-themes.md).
 
 ### Utils
 
@@ -249,9 +244,10 @@ Acciones de sesión y energía: Shutdown, Reboot, Suspend, Logout, Lock.
 
 ### Navegación
 
-- `↑`/`↓` o `Alt/Super+j`/`Alt/Super+k`: mover selección.
-- `Enter`: activar. (`Alt/Super+l` ahora solo mueve.)
-- `Alt/Super+h` o `Esc`: retroceder/cerrar.
+- `↑`/`↓`: mover la selección.
+- `←`: retroceder, limpiar la búsqueda o subir un nivel.
+- `→` o `Enter`: activar.
+- `Esc`: retroceder/cerrar.
 - Escribir filtra la lista (búsqueda difusa).
-- En `Style › Engine`, las opciones `Dynamic Color` y `Theme Managers`
-  son toggles que cambian el motor de color (`matugen`/`tinty`).
+- `Style › Background` abre el selector de fondos y ofrece acciones de Aspire BG
+  para aplicar colores o crear esquemas Tinty.

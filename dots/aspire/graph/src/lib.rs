@@ -9,7 +9,7 @@
 //! - [`text::TextEngine`]: motor de texto con `cosmic-text`
 //!   (JetBrainsMono Nerd Font, `FontSystem` y `SwashCache` persistentes).
 //! - [`theme_watch::ThemeWatch`]: vigilante inotify de `~/.config/theme-engine`
-//!   (matugen/tinty recargan los colores en vivo).
+//!   (aspire-core recarga los colores en vivo).
 //!
 //! No depende de toolkits gráficos; es independiente de la lógica de cada app.
 

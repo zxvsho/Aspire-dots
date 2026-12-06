@@ -56,7 +56,6 @@ subdirectorios describen su categoría.
 | Categoría / script | Qué hace |
 |---|---|
 | `Apps/launcher.sh` | Abre el lanzador de aplicaciones Rofi. |
-| `Style/Engine/selector.sh` | Elige Matugen o Tinty. |
 | `Style/Theme/selector.sh` | Muestra los temas de Tinty para elegir uno. |
 | `Style/Launcher/selector.sh` | Elige el tipo y estilo del lanzador y actualiza `launcher_activo`. |
 | `Style/Powermenu/selector.sh` | Elige el estilo del powermenu y actualiza `powermenu_activo`. |
@@ -72,10 +71,9 @@ subdirectorios describen su categoría.
 | `Update/dotfiles.sh` | Intenta actualizar `~/.dots` con `git pull --ff-only` si es un repositorio Git. |
 | `Update/themes.sh` | Copia los temas base al directorio local de temas cuando existe el origen. |
 
-`Style/Background/matugen.sh` es un helper que delega en
-`aspire-bg --apply-colors`. Los scripts `lib/clamp-saturation.sh` y
-`lib/desaturate-color.sh` son helpers de color, no acciones para ejecutar
-directamente.
+Aspire BG gestiona la selección y aplicación de esquemas Tinty. Los scripts
+`lib/clamp-saturation.sh` y `lib/desaturate-color.sh` son helpers de color,
+no acciones para ejecutar directamente.
 
 El powermenu heredado de Rofi, [`rofi_powermenu.sh`](../scripts/rofi_powermenu.sh),
 se mantiene ligado a `SUPER+x`; su opción Lock delega en `System/lock.sh`.

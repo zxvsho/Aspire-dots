@@ -30,7 +30,7 @@ junto con `aspire-bar` y `aspire-bar-config`.
   no en la UI.
 - Nada residente: cada herramienta se lanza bajo demanda y termina.
 - Nada de colores fijos en lo que depende del tema: el color lo genera
-  `aspire-core::theme_engine` a partir de tinty o matugen
+  `aspire-core::theme_engine` desde el esquema Tinty activo
   (`~/.config/theme-engine/current/…`).
 - Interfaz de la herramienta en inglés; el manual en español.
 

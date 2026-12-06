@@ -129,13 +129,6 @@ impl ToggleStates {
         let home = std::env::var("HOME").ok().map(PathBuf::from);
         let Some(home) = home else { return state };
 
-        // motor de color
-        if let Ok(content) = std::fs::read_to_string(home.join(".config/color-engine/active")) {
-            let engine = content.trim();
-            if !engine.is_empty() {
-                state.states.insert("color_engine".into(), engine.into());
-            }
-        }
         // launcher
         if let Ok(content) = std::fs::read_to_string(home.join(".config/rofi/launcher_activo")) {
             let launcher = content.trim();

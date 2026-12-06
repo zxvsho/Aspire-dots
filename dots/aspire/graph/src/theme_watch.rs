@@ -2,7 +2,7 @@
 //!
 //! `theme_engine` (aspire-bg) reescribe `~/.config/theme-engine/current/colors.rasi`
 //! y re-apunta el symlink `current` a un directorio `.rendered-*` nuevo en cada
-//! cambio de tema (matugen/tinty). Para aplicar los colores en vivo hay que
+//! cambio de tema. Para aplicar los colores en vivo hay que
 //! vigilar ambos: el directorio padre (re-apuntado del symlink) y el directorio
 //! `current` resuelto (reescrituras atómicas del archivo).
 //!

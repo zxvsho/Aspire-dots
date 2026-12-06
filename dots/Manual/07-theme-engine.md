@@ -1,273 +1,43 @@
-# 07 — theme-engine (plantillas de tema)
+# 07 — API de Wallhaven para Loom
 
-Motor de renderizado de configuración compartido por `aspire-bg` y los
-consumidores de `aspire-core`. La sustitución de tokens y publicación de
-archivos se hace en Rust; no ejecuta scripts shell para generar
-configuración.
+Esta página conserva únicamente la referencia de la API de Wallhaven para una
+futura integración de Loom. La fuente oficial es
+[Wallhaven API Documentation](https://wallhaven.cc/help/api).
 
-## Anatomía de un tema
+## Búsqueda
 
-Un tema es una carpeta en `~/.dots/assets/themes/<id>/` (o en
-`~/.local/share/aspire/themes/<id>/` para temas creados por el usuario).
-El `id` es el nombre de la carpeta y debe ser un slug.
-
-```
-<id>/
-├── theme.toml        # metadatos: nombre, sistema, tinty_id, fuente, iconos, fondo
-├── scheme.yaml       # paleta base16/base24 (opcional si existe tinty_id)
-├── colors.toml       # paleta semántica + ANSI que usa aspire-core
-├── wallpapers/       # fondos; el tema elige uno de aquí
-├── include/          # opcional: archivos literales que sobrescriben el render
-├── templates/        # opcional: plantillas .tpl propias del tema
-├── fonts/            # opcional: fuentes incluidas
-└── icons/            # opcional: pack de iconos incluido
+```text
+GET https://wallhaven.cc/api/v1/search
 ```
 
-Prioridad al resolver la paleta: `colors.toml` manda en los campos
-semánticos y en los slots ANSI que defina; `scheme.yaml` (o el `tinty_id`)
-aporta el resto. Si no hay `colors.toml`, se usa solo el esquema.
+La búsqueda acepta, entre otros, estos parámetros:
 
-`theme.toml`:
-
-```toml
-name    = "Retro 82"
-system  = "base24"          # base16 | base24
-tinty_id = "retro-82"       # respaldo si falta scheme.yaml
-wallpaper = "random"        # opcional: "random" o un nombre de wallpapers/
-default_wallpaper = "18-last-signal.jpg"  # opcional: dentro de wallpapers/
-# font  = { family = "...", source = "bundled|global|system" }
-# icons = { name = "...", source = "bundled|global|system" }
-```
-
-El fondo siempre sale de `wallpapers/` dentro de la carpeta del tema:
-`wallpaper` tiene prioridad; si falta, se usa `default_wallpaper`; si
-tampoco existe, se elige uno al azar de esa carpeta.
-
-`colors.toml`:
-
-```toml
-background     = "#00172e"
-background_alt = "#001123"
-foreground     = "#f6dcac"
-selected       = "#faa968"
-selectedtext   = "#00172e"
-active         = "#faa968"
-urgent         = "#f85525"
-focus          = "#faa968"   # opcional; si falta, usa selected
-
-[ansi]
-color0  = "#00172e"
-# ... color1..color15
-```
-
-## Flujo
-
-1. `aspire-bg` obtiene la paleta desde Matugen o desde el esquema Tinty
-   activo.
-2. `aspire-core` lee `~/.config/theme-engine/templates/<app>.tpl`.
-3. Sustituye tokens y rechaza los desconocidos, mal formados o ausentes.
-4. Escribe todos los resultados en un staging temporal, valida nombres,
-   archivos y ausencia de tokens pendientes.
-5. Renombra staging a un directorio publicado y crea un symlink temporal.
-   `std::fs::rename` reemplaza `~/.config/theme-engine/current`
-   atómicamente.
-6. El directorio renderizado anterior se elimina al confirmar el cambio.
-   Durante la aplicación se conserva un journal que permite volver al
-   render anterior si algo falla (ver **Atomicidad**).
-
-El staging, el directorio publicado y el symlink están bajo
-`~/.config/theme-engine`, en el mismo filesystem. Si `current` existe
-como directorio real (no symlink), la operación falla sin reemplazarlo.
-Si aún no existe `templates/`, el motor conserva el flujo de paleta
-canónica previo y no cambia `current`.
-
-## Tokens
-
-Los colores se insertan como `#RRGGBB`:
-
-| Token | Valor |
+| Parámetro | Uso |
 |---|---|
-| `${bg}` | Alias de `${background}` |
-| `${fg}` | Alias de `${foreground}` |
-| `${background}` | Fondo |
-| `${background_alt}` | Fondo alternativo |
-| `${foreground}` | Texto principal |
-| `${selected}` | Color de selección |
-| `${selectedtext}` | Texto de selección |
-| `${active}` | Color activo |
-| `${urgent}` | Color urgente |
-| `${color0}`…`${color15}` | Slots ANSI |
+| `q` | Texto, tags y operadores de búsqueda. |
+| `categories` | Tres indicadores para General, Anime y People. |
+| `purity` | Indicadores para SFW, Sketchy y NSFW. |
+| `sorting` | `date_added`, `relevance`, `random`, `views`, `favorites` o `toplist`. |
+| `topRange` | Intervalo temporal de una búsqueda `toplist`. |
+| `atleast` | Resolución mínima, por ejemplo `1920x1080`. |
+| `ratios` | Relación de aspecto, por ejemplo `16x9`. |
+| `seed` | Semilla para conservar una búsqueda aleatoria reproducible. |
+| `page` | Página de resultados solicitada. |
 
-Tinty proporciona los 16 slots leyendo los datos del esquema sin
-ejecutarlo. Matugen los deriva de roles de su paleta Material y usa roles
-canónicos como fallback.
+`categories` y `purity` son cadenas de tres indicadores `0`/`1`; conserva el
+orden y las opciones definidos por la documentación oficial. La respuesta
+incluye resultados paginados; la API devuelve hasta 24 elementos por página.
 
-Ejemplo `~/.config/theme-engine/templates/foot.ini.tpl`:
+## Autenticación y límites
 
-```ini
-background=${color0}
-foreground=${color15}
-selection-background=${selected}
-selection-foreground=${selectedtext}
-```
+La clave se envía en el encabezado `X-API-Key`. Wallhaven requiere una clave
+para búsquedas NSFW. No incluyas la clave en el código ni en los logs.
 
-El nombre de salida será `foot.ini` dentro de
-`~/.config/theme-engine/current/`. Las plantillas son archivos planos,
-sin subdirectorios ni ejecución de comandos.
+La API documenta un límite de 45 solicitudes por minuto. La futura integración
+debe tratar explícitamente las respuestas de límite excedido y evitar lanzar
+búsquedas redundantes mientras el usuario escribe.
 
-## Recarga de aplicaciones y datos de esquemas
-
-Después de aplicar la paleta, `aspire-core` conserva las señales y
-comandos de recarga existentes para Mango, Mako, terminales y Waybar.
-Waybar se declara explícitamente en `~/.config/theme-engine/targets.toml`:
-
-```toml
-[waybar]
-signal = "SIGUSR2"
-process = "waybar"
-```
-
-Así recarga `config.jsonc` y `style.css` al final de `apply_system()` y toma
-los `@define-color` nuevos de `current/colors.css`. Sin esa entrada, GTK
-puede conservar en caché la paleta anterior y la barra queda con los colores
-del tema anterior hasta reiniciarla a mano.
-
-`wob` tampoco recarga su configuración en caliente. `targets.toml` lo
-reinicia con `~/.config/mango/scripts/wob-restart.sh`, que conserva el
-pipeline `tail -f /tmp/wobpipe | wob`; así la barra de volumen/brillo
-estrena el `bar_color` (el acento del tema) al cambiar de tema. El script
-solo actúa si `wob` estaba corriendo.
-
-Las plantillas de terminales/rofi de `~/.config/tinty/config.toml` están
-desactivadas: `aspire-core` es el único que escribe `foot/colors-dark.ini`,
-`rio.toml` y `rofi/colors/matugen-wallpaper.rasi` desde la paleta aplicada,
-así que el color de fuentes y selección coincide con el tema Tinty activo. El
-destino `[rio]` de `targets.toml` toca también `themes/aspire.toml` y
-`themes/matugen.toml` para que Rio recargue el tema, no solo `config.toml`.
-
-El tema `simple-bar` usa el acento del tema con `alpha(@accent, 0.85)` en
-texto e iconos (más suave, sin dejar de ser el color del sistema). Se corrigió
-un `@define-color urgent @urgent;` autorreferencial que impedía resolver la
-paleta al recargar.
-
-Los consumidores que leen `colors.rasi` buscan primero
-`current/colors.rasi` y luego el archivo canónico anterior en la raíz.
-
-Los esquemas Tinty y personalizados siguen siendo entradas en
-`~/.local/share/tinted-theming/tinty/`; no se copian al directorio
-`current/`. Los scripts estándar y los YAML custom se parsean como datos
-y no se ejecutan para renderizar configuración. El tema activo se
-reemplaza, no se versiona.
-
-## Aplicaciones que heredan el tema
-
-### Neovim / LazyVim
-
-`~/.config/theme-engine/templates/nvim-palette.lua.tpl` genera
-`current/nvim-palette.lua` con la paleta activa. El módulo
-`~/.config/nvim/lua/aspire/theme.lua` la lee y construye los grupos de
-resaltado: editor, sintaxis clásica, treesitter, LSP, diagnósticos y los
-plugins de LazyVim (blink.cmp, snacks, telescope, neo-tree, which-key,
-noice, gitsigns, bufferline, lazy, mason, trouble, todo-comments, flash,
-fidget, navic, mini.icons…).
-
-- Se aplica en `VimEnter` y en `VeryLazy`.
-- `lua/plugins/theme.lua` desactiva el colorscheme por defecto de LazyVim
-  con `colorscheme = function() end` y fija lualine a `theme = "aspire"`.
-- `lua/lualine/themes/aspire.lua` deriva la barra de estado de la paleta.
-- Un watcher (`vim.uv.new_fs_event`) vigila `~/.config/theme-engine`: al
-  cambiar de tema con `aspire-bg` o `aspire-themes`, Neovim reaplica los
-  colores sin reiniciar.
-- Un tema puede pedir un colorscheme nativo con
-  `assets/themes/<id>/include/nvim-colorscheme.lua`
-  (`return { colorscheme = "dracula" }`). Si el plugin no está instalado,
-  se ignora y se usa la paleta generada.
-
-Comprobar:
-
-```bash
-nvim --headless -c 'lua vim.defer_fn(function()
-  print(vim.inspect(vim.api.nvim_get_hl(0, { name = "Normal" })))
-  vim.cmd("qa!")
-end, 3000)'
-```
-
-`Normal.bg` debe ser el fondo del tema y `Normal.fg` el texto. Para volver
-a un colorscheme propio: `:colorscheme gruvbox-material` (sigue instalado).
-
-### Cava
-
-`cava-theme.tpl` genera `current/cava-theme` a partir de los tokens.
-`~/.config/cava/config` usa `theme = 'aspire'` y
-`~/.config/cava/themes/aspire` es un symlink a `current/cava-theme`.
-Cava no recibe señales: pulsa `r` (recargar) o `c` (solo colores) en la
-ventana, o reinícialo.
-
-### Apps que ya siguen el terminal
-
-No necesitan plantilla propia porque leen los 16 colores ANSI del
-terminal, que aspire-core reescribe en Kitty y foot:
-
-- `btop` con `color_theme = "TTY"`.
-- `yazi`, `htop`, `micro` (temas basados en terminal) y `fastfetch`.
-
-### Añadir una app nueva
-
-1. Crea `~/.config/theme-engine/templates/<app>.<ext>.tpl` usando los
-   tokens de la tabla de arriba. El nombre de salida es el del archivo sin
-   `.tpl` (por eso `nvim-palette.lua.tpl` genera `nvim-palette.lua`).
-2. Enlaza la configuración de la app a
-   `~/.config/theme-engine/current/<archivo>`.
-3. Si la app necesita recarga, añade una entrada en
-   `~/.config/theme-engine/targets.toml`:
-
-```toml
-[miapp]
-signal = "SIGUSR1"
-process = "miapp"
-# o bien:
-# command = "miapp --reload"
-```
-
-Un tema puede sobrescribir un archivo concreto con
-`assets/themes/<id>/include/<archivo>` (copia literal, sin tokens). Por
-ejemplo, `dracula/include/cava-theme` fuerza su gradiente y
-`dracula/include/nvim-colorscheme.lua` selecciona el colorscheme nativo.
-
-## Atomicidad al aplicar un tema
-
-`themes::apply_package` funciona en dos fases:
-
-1. **Preflight**: resuelve el esquema, construye la paleta (valida
-   `colors.toml`), elige el fondo y comprueba que las fuentes/iconos
-   incluidos existan. Si algo falla, no se ha tocado ningún archivo.
-2. **Aplicación**: escribe paleta, terminales, archivos de sistema, fuente,
-   iconos y fondo. El render de `theme-engine/current` se hace al final,
-   por lo que `current` solo cambia si todos los pasos anteriores han ido
-   bien. Si algo falla antes, `current` no se toca.
-
-No se guardan snapshots en memoria ni en disco: si una escritura falla,
-la operación se aborta y se devuelve el error. El render de plantillas
-sigue siendo atómico por sí mismo (staging + intercambio de `current`).
-
-La recarga de programas (`reload_all`) se hace una sola vez al final, no
-entre pasos intermedios. Si la recarga de alguna app falla, no se revierte
-el tema: la recarga es best-effort.
-
-Todos los flujos de color aplican con el mismo flujo:
-
-- `themes::apply_package` (tema con paquete): preflight y aplicación.
-- `theme_engine::apply_tinty_scheme` (esquema tinty suelto, p. ej.
-  `base16-aspire-dracula`): igual, vía `apply_palette_transaction`.
-- `theme_engine::apply_matugen` (wallpaper → matugen): mismo flujo, que
-  además cubre las plantillas de matugen (kitty, foot, rofi, ghostty) que
-  matugen escribe por sí solo antes de devolver la paleta.
-
-## Código y pruebas
-
-- `../aspire/core/src/theme_engine.rs`: tokenización, renderizado,
-  staging, validación y cambio atómico.
-- `../aspire/core/src/transaction.rs`: snapshot y rollback de la
-  aplicación de un paquete de tema.
-- `../aspire/core/src/colors.rs`: lector semántico y slots ANSI.
-- Validación: `cargo test --manifest-path .dots/aspire/core/Cargo.toml`.
+Aspire BG ya guarda la configuración de Wallhaven en
+`~/.config/aspire-bg/config.ini`, bajo `[wallhaven]`, con el campo `api_key`.
+Loom debe reutilizar esa configuración cuando exista; no debe duplicar ni
+sobrescribir la clave personal.

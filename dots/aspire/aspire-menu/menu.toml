@@ -42,11 +42,10 @@ data = "style"
 parent = "root"
 items = [
   { type = "submenu", label = "Background", icon = "󰋩", target = "background" },
-  { type = "submenu", label = "Engine", icon = "󰈊", target = "engine" },
-  { type = "submenu", label = "Theme", icon = "󰢵", target = "theme" },
+  { type = "submenu", label = "Tinty", icon = "󰓡", target = "tinty" },
   { type = "submenu", label = "Launcher", icon = "󰑣", target = "launcher" },
   { type = "submenu", label = "Powermenu", icon = "󰐥", target = "powermenu" },
-  { type = "submenu", label = "Menu Bar", icon = "󰕰", target = "menubar" },
+  { type = "submenu", label = "Bar", icon = "󰕰", target = "bar" },
   { type = "submenu", label = "Font", icon = "󰛖", target = "font" },
   { type = "submenu", label = "Custom", icon = "󰘮", target = "custom" },
 ]
@@ -59,36 +58,17 @@ items = [
   { type = "action", label = "Selector", icon = "󰉏", action = "bg_selector" },
   { type = "action", label = "Aleatorio", icon = "󰸉", action = "bg_random" },
   { type = "action", label = "Recolorear", icon = "󰸋", action = "bg_colors" },
-  { type = "action", label = "Tema base16…", icon = "󰓡", action = "bg_tinty_base16" },
-  { type = "action", label = "Tema base24…", icon = "󰓡", action = "bg_tinty_base24" },
+  { type = "action", label = "Crear esquema base16…", icon = "󰓡", action = "bg_tinty_base16" },
+  { type = "action", label = "Crear esquema base24…", icon = "󰓡", action = "bg_tinty_base24" },
 ]
 
-[levels.engine]
-prompt = "Engine"
-data = "engine"
+[levels.tinty]
+prompt = "Tinty"
+data = "tinty"
 parent = "style"
 items = [
-  { type = "action", label = "Selector", icon = "󰓡", action = "engine_selector" },
-  { type = "toggle", label = "Dynamic Color", icon = "󰃣", action = "engine_matugen", state_key = "color_engine", state_on = "matugen" },
-  { type = "toggle", label = "Theme Managers", icon = "󰓡", action = "engine_tinty", state_key = "color_engine", state_on = "tinty" },
-]
-
-[levels.theme]
-prompt = "Theme"
-data = "theme"
-parent = "style"
-items = [
-  { type = "action", label = "Selector", icon = "󰓡", action = "theme_selector" },
-  { type = "action", label = "Apply", icon = "󰗼", action = "theme_apply" },
-  { type = "submenu", label = "Custom Themes", icon = "󰏘", target = "theme_custom" },
-]
-
-[levels.theme_custom]
-prompt = "Custom Themes"
-data = "theme-custom"
-parent = "theme"
-items = [
-  { type = "action", label = "Create New…", icon = "󰏘", action = "theme_create" },
+  { type = "action", label = "Selector de esquemas…", icon = "󰓡", action = "tinty_selector" },
+  { type = "action", label = "Reaplicar paleta", icon = "󰸋", action = "bg_colors" },
 ]
 
 [levels.launcher]
@@ -109,13 +89,13 @@ items = [
   { type = "action", label = "Apply", icon = "󰗼", action = "powermenu_apply" },
 ]
 
-[levels.menubar]
-prompt = "Menu Bar"
-data = "menubar"
+[levels.bar]
+prompt = "Bar"
+data = "bar"
 parent = "style"
 items = [
-  { type = "action", label = "Selector", icon = "󰕮", action = "menubar_selector" },
-  { type = "action", label = "Apply", icon = "󰗼", action = "menubar_apply" },
+  { type = "action", label = "Simple Bar", icon = "󰕰", action = "bar_simple_bar" },
+  { type = "action", label = "Más temas…", icon = "󰕮", action = "bar_selector" },
 ]
 
 [levels.font]
@@ -244,18 +224,13 @@ bg_random = { type = "spawn", cmd = "~/.local/bin/aspire-bg --random" }
 bg_colors = { type = "spawn", cmd = "~/.local/bin/aspire-bg --apply-colors" }
 bg_tinty_base16 = { type = "spawn", cmd = "~/.local/bin/aspire-bg --create-tinty-theme base16" }
 bg_tinty_base24 = { type = "spawn", cmd = "~/.local/bin/aspire-bg --create-tinty-theme base24" }
-engine_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Engine/selector.sh" }
-engine_matugen = { type = "spawn", cmd = "~/.local/bin/aspire-bg --set-engine matugen" }
-engine_tinty = { type = "spawn", cmd = "~/.local/bin/aspire-bg --set-engine tinty" }
-theme_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/selector.sh" }
-menubar_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
-theme_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/apply.sh" }
-theme_create = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/create-theme.sh" }
+tinty_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/selector.sh" }
+bar_simple_bar = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh simple-bar" }
+bar_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
 launcher_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Launcher/selector.sh" }
 launcher_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Launcher/apply.sh" }
 powermenu_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/selector.sh" }
 powermenu_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/apply.sh" }
-menubar_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh" }
 font_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh" }
 font_preview = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/preview.sh" }
 custom_colors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/colors.sh" }

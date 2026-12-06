@@ -1,0 +1,151 @@
+mod app;
+mod catalog;
+mod stress;
+mod theme;
+mod thumbnail;
+mod watchdog;
+
+slint::include_modules!();
+
+fn main() -> Result<(), Box<dyn std::error::Error>> {
+    let startup = std::time::Instant::now();
+    slint::BackendSelector::new().select()?;
+    slint::set_xdg_app_id("loom")?;
+    let ui = MainWindow::new()?;
+
+    let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    ui.on_ui_ready(move || {
+        eprintln!("[ui-ready] {}ms", startup.elapsed().as_millis());
+        let _ = ready_tx.send(());
+    });
+
+    let (action_tx, action_rx) = std::sync::mpsc::channel();
+    let last_action = std::sync::Arc::new(std::sync::atomic::AtomicI32::new(0));
+    let callback_count = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let callback_max_ns = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let callback_slow_count = std::sync::Arc::new(std::sync::atomic::AtomicU64::new(0));
+    let coordinator = app::spawn_coordinator(
+        ui.as_weak(),
+        action_rx,
+        action_tx.clone(),
+        last_action.clone(),
+    );
+    let (stop_theme_watch, theme_watch) = theme::start_watch(action_tx.clone());
+    let (stop_watchdog, watchdog) = watchdog::start(last_action, ready_rx);
+
+    ui.on_ui_action({
+        let action_tx = action_tx.clone();
+        let callback_count = callback_count.clone();
+        let callback_max_ns = callback_max_ns.clone();
+        let callback_slow_count = callback_slow_count.clone();
+        move |code| {
+            let started = std::time::Instant::now();
+            if action_tx.send(app::Action::Ui(code)).is_err() {
+                eprintln!("[loom-gui] coordinator channel closed");
+            }
+            let elapsed = started.elapsed();
+            let elapsed_ns = elapsed.as_nanos().min(u128::from(u64::MAX)) as u64;
+            callback_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+            callback_max_ns.fetch_max(elapsed_ns, std::sync::atomic::Ordering::Relaxed);
+            if elapsed > std::time::Duration::from_millis(16) {
+                callback_slow_count.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                eprintln!("[cb-slow] ui-action {}us", elapsed.as_micros());
+            }
+        }
+    });
+
+    ui.on_search_changed({
+        let action_tx = action_tx.clone();
+        move |query| {
+            if action_tx
+                .send(app::Action::Search(query.to_string()))
+                .is_err()
+            {
+                eprintln!("[loom-gui] coordinator channel closed");
+            }
+        }
+    });
+
+    ui.on_hex_edited({
+        let action_tx = action_tx.clone();
+        move |hex| {
+            if action_tx
+                .send(app::Action::HexEdit(hex.to_string()))
+                .is_err()
+            {
+                eprintln!("[loom-gui] coordinator channel closed");
+            }
+        }
+    });
+
+    ui.on_save_theme({
+        let tx = action_tx.clone();
+        move |name| {
+            let _ = tx.send(app::Action::Save(name.into()));
+        }
+    });
+    ui.on_channel_edited({
+        let tx = action_tx.clone();
+        move |channel, value| {
+            let _ = tx.send(app::Action::Channel(channel as usize, value));
+        }
+    });
+    ui.on_select_local({
+        let tx = action_tx.clone();
+        move |index| {
+            let _ = tx.send(app::Action::SelectLocal(index as usize));
+        }
+    });
+    ui.on_select_theme({
+        let tx = action_tx.clone();
+        move |index| {
+            let _ = tx.send(app::Action::SelectTheme(index as usize));
+        }
+    });
+    ui.on_favorite({
+        let tx = action_tx.clone();
+        move |theme, index, toggle| {
+            let _ = tx.send(app::Action::Favorite(theme, index as usize, toggle));
+        }
+    });
+    ui.on_template_override({
+        let tx = action_tx.clone();
+        move |template, index, reset| {
+            let _ = tx.send(app::Action::TemplateOverride(
+                template.into(),
+                index as usize,
+                reset,
+            ));
+        }
+    });
+
+    let stress = (std::env::var_os("LOOM_STRESS").as_deref() == Some(std::ffi::OsStr::new("1")))
+        .then(|| stress::start(ui.as_weak()));
+
+    let result = ui.run();
+    if let Some(stress) = stress {
+        stress.stop_and_join()?;
+    }
+    eprintln!(
+        "[cb-summary] count={} max={}us slow={}",
+        callback_count.load(std::sync::atomic::Ordering::Relaxed),
+        callback_max_ns.load(std::sync::atomic::Ordering::Relaxed) / 1000,
+        callback_slow_count.load(std::sync::atomic::Ordering::Relaxed)
+    );
+    let _ = action_tx.send(app::Action::Shutdown);
+    stop_theme_watch.store(true, std::sync::atomic::Ordering::Release);
+    stop_watchdog.store(true, std::sync::atomic::Ordering::Release);
+    coordinator
+        .join()
+        .map_err(|_| std::io::Error::other("coordinator thread panicked"))?;
+    watchdog
+        .join()
+        .map_err(|_| std::io::Error::other("watchdog thread panicked"))?;
+    theme_watch
+        .join()
+        .map_err(|_| std::io::Error::other("theme watcher thread panicked"))?;
+    if result.is_err() {
+        return Err(Box::new(std::io::Error::other("Slint event loop failed")));
+    }
+    Ok(())
+}

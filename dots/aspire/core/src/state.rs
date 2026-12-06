@@ -1,7 +1,7 @@
 //! Estado centralizado del dotfile en `~/.config/color-engine/`.
 //!
-//! Un solo sitio para leer y escribir `active` (motor), `tinty-theme`,
-//! `font-global`, `icons-global` y `last-wallpaper`. El resto del crate
+//! Un solo sitio para leer y escribir `tinty-theme`, `font-global`,
+//! `icons-global` y `last-wallpaper`. El resto del crate
 //! (y los binarios `aspire-*`) consumen estas funciones en lugar de tocar
 //! los archivos a mano.
 
@@ -39,7 +39,7 @@ impl State {
             .ok()
             .map(|s| s.trim().to_string())
             .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "matugen".to_string());
+            .unwrap_or_else(|| "tinty".to_string());
         let tinty_theme = std::fs::read_to_string(dir.join("tinty-theme"))
             .ok()
             .map(|s| s.trim().to_string())
@@ -101,7 +101,9 @@ impl State {
 // --- Granular accessors (compatibilidad con el código existente) ---
 
 pub fn active_engine_str() -> String {
-    State::load().map(|s| s.active).unwrap_or_else(|_| "matugen".to_string())
+    State::load()
+        .map(|s| s.active)
+        .unwrap_or_else(|_| "tinty".to_string())
 }
 
 pub fn set_active_engine_str(value: &str) -> Result<()> {

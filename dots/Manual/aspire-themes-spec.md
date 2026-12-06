@@ -1,5 +1,9 @@
 # Especificación: sistema de temas (`aspire-themes`) y assets de fuentes e iconos
 
+> **Documento histórico, no vigente.** Describe un diseño anterior con varios
+> motores y `aspire-themes`. Verifica el estado del sistema antes de usar esta
+> especificación como guía de implementación.
+
 Documento para implementar en el dotfile Aspire (MangoWM, Arch Linux, Wayland). Está escrito para que una IA o una persona pueda implementarlo sin más contexto. Donde algo está marcado como **[a verificar]** o **[sugerencia]**, no es una decisión cerrada.
 
 ---
@@ -181,20 +185,18 @@ El dibujo es solo orientativo: la caja izquierda es la lista y las columnas `█
 - Razón: si toda la ventana cambiara al navegar, se perdería la referencia del tema actual y habría combinaciones ilegibles.
 - Al aplicar un tema, recargar los colores de la ventana con `notify` o esperar a la próxima apertura.
 
-### 8.4 Atajos (estilo vim, coherentes con `aspire-menu` y `aspire-clip`)
+### 8.4 Navegación con teclado
 
 | Tecla | Efecto |
 |---|---|
-| `Alt+j` / `Alt+k` | Mueve la selección abajo / arriba y actualiza la vista previa |
-| `Alt+l` | Aplica el tema seleccionado y cierra, como `Enter` |
-| `Alt+h` | Cierra sin aplicar, como `Esc` **[sugerencia, ver nota]** |
 | `↑` / `↓` | Mueve la selección |
+| `←` | Cierra sin aplicar, como `Esc` |
+| `→` | Aplica el tema seleccionado y cierra, como `Enter` |
 | `Enter` | Aplica el tema seleccionado y cierra |
 | `Esc` | Cierra sin aplicar |
-| `Ctrl+j` / `Ctrl+k` / `Ctrl+l` | Equivalentes a `Alt+j` / `Alt+k` / `Alt+l`, como en `aspire-menu` y `aspire-clip` **[opcional]** |
 | Clic en una fila | Selecciona; doble clic aplica **[sugerencia]** |
 
-Nota sobre `Alt+h`: en `aspire-menu`, `h` significa "atrás" (subir de nivel). Aquí no hay niveles ni búsqueda que borrar, así que no tiene un destino natural. Se propone que cierre sin aplicar, que es lo más cercano a "volver"; si no se quiere, dejarlo sin asignar. Las teclas `Alt+j/k/l` deben funcionar aunque el puntero no esté sobre la lista.
+La navegación usa las flechas de dirección; no se asignan atajos `Super`, `Alt` o `Ctrl` con `h/j/k/l`.
 
 Si el motor activo es matugen, mostrar en la tarjeta un aviso discreto: `Switches engine to Tinty`.
 

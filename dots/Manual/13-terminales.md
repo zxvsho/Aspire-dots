@@ -12,7 +12,7 @@ terminal secundario. Ninguna aplicación usa un tercer terminal oficial.
 | Config | `~/.config/kitty/kitty.conf` (+ `~/.config/kitty/theme.conf` generado) |
 | Shell | `shell zsh` |
 | Fuente | `JetBrainsMonoNL Nerd Font`, `font_size 11.0` |
-| Tema | Generado por `aspire-core` (tinty/matugen); `include ~/.config/kitty/theme.conf` |
+| Tema | Generado por `aspire-core` desde Tinty; `include ~/.config/kitty/theme.conf` |
 | Opacidad | `background_opacity 0.98`, `background_blur 1` |
 | Borde enfocado | `active_border_color #c9a0ff` (sin borde azul focus-ring) |
 | Layouts internos | `enabled_layouts splits,stack` |

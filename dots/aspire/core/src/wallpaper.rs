@@ -31,7 +31,8 @@ pub fn backend_bin(name: &str) -> Option<String> {
         .map(|dir| dir.join(command))
         .find(|path| {
             use std::os::unix::fs::PermissionsExt;
-            path.metadata().is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
+            path.metadata()
+                .is_ok_and(|m| m.is_file() && m.permissions().mode() & 0o111 != 0)
         })
         .map(|p| p.to_string_lossy().into_owned())
 }
@@ -78,9 +79,18 @@ pub fn random_wallpaper(folder: &Path) -> Result<PathBuf> {
 
 /// Aplica un fondo con swaybg (backend por defecto). Guarda last-wallpaper.
 pub fn set_wallpaper_swaybg(path: &Path, fit: &str) -> Result<()> {
+    set_wallpaper_swaybg_with_color(path, fit, "#000000")
+}
+
+pub fn set_wallpaper_swaybg_with_color(path: &Path, fit: &str, color: &str) -> Result<()> {
     if !path.is_file() {
         anyhow::bail!("el fondo no existe: {}", path.display());
     }
+    let color = color.strip_prefix('#').unwrap_or(color);
+    if color.len() != 6 || !color.bytes().all(|byte| byte.is_ascii_hexdigit()) {
+        anyhow::bail!("color swaybg inválido: usa #RRGGBB");
+    }
+    let color = format!("#{color}");
     let _ = std::process::Command::new("pkill")
         .args(["-x", "swaybg"])
         .stdin(std::process::Stdio::null())
@@ -90,7 +100,7 @@ pub fn set_wallpaper_swaybg(path: &Path, fit: &str) -> Result<()> {
     std::thread::sleep(std::time::Duration::from_millis(100));
     std::process::Command::new("setsid")
         .arg("swaybg")
-        .args(["-i", &path.to_string_lossy(), "-m", fit])
+        .args(["-i", &path.to_string_lossy(), "-m", fit, "-c", &color])
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::null())
         .stderr(std::process::Stdio::null())

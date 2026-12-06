@@ -1,5 +1,8 @@
 # aspire-bg reference (doc-2: verbatim code)
 
+> Archivo histórico de referencia. El código aquí puede estar obsoleto;
+> Aspire BG administra fondos y usa `aspire-core` para los colores Tinty.
+
 ## State and Ui structs
 ```rust
  718 | struct State {

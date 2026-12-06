@@ -24,7 +24,6 @@ use crate::theme;
 pub struct UiState {
     pub app: AppState,
     pub query: String,
-    pub engine: bool,
     pub current: usize,
     pub items: Vec<MenuItem>,
     pub height: f32,
@@ -41,7 +40,6 @@ impl UiState {
         Self {
             app,
             query: String::new(),
-            engine: false,
             current: 0,
             items,
             height,
@@ -68,16 +66,9 @@ impl UiState {
         self.list_height = lh;
     }
 
-    /// Items visibles según query/engine (portado de `menu_logic::visible`).
+    /// Items visibles según la navegación o la búsqueda activa.
     pub fn visible_items(&mut self) -> Vec<MenuItem> {
         let q = self.query.to_lowercase();
-        let level = self.app.current_level.clone();
-        if self.engine {
-            return engine_items(&level)
-                .into_iter()
-                .filter(|i| q.is_empty() || i.label.to_lowercase().contains(&q))
-                .collect();
-        }
         if self.query.is_empty() {
             self.app.search_mode = false;
             self.app.search_query.clear();
@@ -88,26 +79,12 @@ impl UiState {
         self.app.search_query = self.query.clone();
         self.app.update_filtered_items();
         let mut items = self.app.get_display_items().to_vec();
-        // Opciones de Engine solo desde root o style.
-        if level == "root" || level == "style" {
-            for e in engine_items(&level) {
-                if e.label.to_lowercase().contains(&q)
-                    && !items.iter().any(|i| i.label == e.label)
-                {
-                    items.push(e);
-                }
-            }
-        }
         items.truncate(9);
         items
     }
 
     pub fn prompt(&self) -> String {
-        if self.engine {
-            "Engine".to_string()
-        } else {
-            self.app.current_prompt()
-        }
+        self.app.current_prompt()
     }
 
     pub fn move_selection(&mut self, delta: isize) -> bool {
@@ -178,17 +155,10 @@ impl UiState {
         true
     }
 
-    /// Retrocede: borra query, sale de engine o sube de nivel.
+    /// Retrocede: borra la búsqueda o sube de nivel.
     pub fn go_back(&mut self) -> bool {
         if !self.query.is_empty() {
             self.query.clear();
-            self.current = 0;
-            self.hover = None;
-            self.refresh();
-            return true;
-        }
-        if self.engine {
-            self.engine = false;
             self.current = 0;
             self.hover = None;
             self.refresh();
@@ -206,21 +176,6 @@ impl UiState {
     /// Activa el item actual. Devuelve `Some(cmd)` si hay que ejecutar un script.
     pub fn activate(&mut self) -> Option<String> {
         let item = self.items.get(self.current)?.clone();
-
-        if self.engine || item.id == "matugen" || item.id == "tinty" {
-            // El motor de color vive en aspire-bg.
-            let cmd = format!("~/.local/bin/aspire-bg --set-engine {}", item.id);
-            return Some(cmd);
-        }
-
-        if item.label == "Engine" {
-            self.engine = true;
-            self.query.clear();
-            self.current = 0;
-            self.hover = None;
-            self.refresh();
-            return None;
-        }
 
         match item.action_type {
             ActionType::Submenu => {
@@ -249,44 +204,6 @@ impl UiState {
             }
         }
     }
-}
-
-// ---------------------------------------------------------------------------
-// Items virtuales de Engine (portados de menu_logic.rs)
-// ---------------------------------------------------------------------------
-
-fn engine_items(level: &str) -> Vec<MenuItem> {
-    let active = active_engine();
-    let base = if level == "style" {
-        "Engine".to_string()
-    } else {
-        "Style › Engine".to_string()
-    };
-    let mk = |id: &str, label: &str, icon: &str| MenuItem {
-        id: id.into(),
-        label: label.into(),
-        icon: icon.into(),
-        path: format!("{} › {}", base, label),
-        action_type: ActionType::Action,
-        script_path: None,
-        is_submenu: false,
-        is_active: active == id,
-        level: "engine".into(),
-        target: "".into(),
-    };
-    vec![
-        mk("matugen", "Dynamic Color", " "),
-        mk("tinty", "Theme Managers", " "),
-    ]
-}
-
-fn active_engine() -> String {
-    let home = std::env::var("HOME").unwrap_or_else(|_| "/home/miguel".into());
-    std::fs::read_to_string(format!("{home}/.config/color-engine/active"))
-        .ok()
-        .map(|s| s.trim().to_string())
-        .filter(|s| !s.is_empty())
-        .unwrap_or_else(|| "matugen".into())
 }
 
 // ---------------------------------------------------------------------------
@@ -451,7 +368,7 @@ fn draw_list(
     colors: &theme::ThemeColors,
 ) {
     let query_empty = state.query.is_empty();
-    let at_root = !state.engine && query_empty && state.app.current_level == "root";
+    let at_root = query_empty && state.app.current_level == "root";
 
     // Sin resultados: la lista se colapsa a su padding (como en el menú real).
     if state.items.is_empty() {
@@ -463,8 +380,6 @@ fn draw_list(
         let selected = i == state.current;
         let hovered = state.hover == Some(i);
 
-        // La selección no pinta una caja: cambia el tono (y el peso) de la
-        // fuente. El hover sí mantiene un fondo sutil.
         if hovered && !selected {
             renderer::fill_round_rect(
                 pixmap,
@@ -592,15 +507,15 @@ parent = ""
 items = [
   { type = "action", label = "Apps", icon = "󰀻", action = "apps_launcher" },
   { type = "submenu", label = "Settings", icon = "󰒓", target = "settings" },
-  { type = "submenu", label = "Menu Bar", icon = "󰕰", target = "menubar" },
+  { type = "submenu", label = "Bar", icon = "󰕰", target = "bar" },
 ]
 
-[levels.menubar]
-prompt = "Menu Bar"
-data = "menubar"
+[levels.bar]
+prompt = "Bar"
+data = "bar"
 parent = "root"
 items = [
-  { type = "action", label = "Selector", icon = "󰕮", action = "settings_monitors" },
+  { type = "action", label = "Simple Bar", icon = "󰕰", action = "settings_monitors" },
 ]
 
 [levels.settings]
@@ -640,16 +555,14 @@ settings_monitors = { type = "spawn", cmd = "echo monitors" }
     }
 
     #[test]
-    fn submenu_usa_target_del_toml_no_la_etiqueta() {
-        // Regresión: "Menu Bar" con target "menubar" (la etiqueta con
-        // espacios no debe derivarse a "menu_bar").
+    fn submenu_usa_target_del_toml() {
         let tree = test_tree();
         let mut ui = UiState::new(tree);
-        ui.current = 2; // Menu Bar → menubar
+        ui.current = 2; // Bar → bar
         assert!(ui.activate().is_none());
-        assert_eq!(ui.prompt(), "Menu Bar");
+        assert_eq!(ui.prompt(), "Bar");
         assert_eq!(ui.items.len(), 1);
-        assert_eq!(ui.items[0].label, "Selector");
+        assert_eq!(ui.items[0].label, "Simple Bar");
     }
 
     #[test]
@@ -702,52 +615,4 @@ settings_monitors = { type = "spawn", cmd = "echo monitors" }
         assert_eq!(ui.height, h_root);
     }
 
-    #[test]
-    fn engine_cambia_la_altura() {
-        let tree = test_tree();
-        let mut ui = UiState::new(tree);
-        ui.items.push(MenuItem {
-            id: "engine".into(),
-            label: "Engine".into(),
-            icon: " ".into(),
-            path: "Style › Engine".into(),
-            action_type: ActionType::Submenu,
-            script_path: None,
-            is_submenu: true,
-            is_active: false,
-            level: "style".into(),
-            target: String::new(),
-        });
-        ui.current = ui.items.len() - 1;
-        ui.activate();
-        // El modo Engine muestra exactamente 2 items.
-        assert_eq!(ui.items.len(), 2);
-        assert_eq!(
-            ui.height,
-            theme::HEADER_H + theme::ROW_PAD_Y + 2.0 * theme::ROW_H + theme::LIST_BOTTOM_PAD
-        );
-    }
-
-    #[test]
-    fn engine_se_activa_por_nombre() {
-        let tree = test_tree();
-        let mut ui = UiState::new(tree);
-        // Simula el item "Engine" como si fuera un submenu.
-        ui.items.push(MenuItem {
-            id: "engine".into(),
-            label: "Engine".into(),
-            icon: " ".into(),
-            path: "Style › Engine".into(),
-            action_type: ActionType::Submenu,
-            script_path: None,
-            is_submenu: true,
-            is_active: false,
-            level: "style".into(),
-            target: String::new(),
-        });
-        ui.current = ui.items.len() - 1;
-        ui.activate();
-        assert!(ui.engine);
-        assert_eq!(ui.prompt(), "Engine");
-    }
 }

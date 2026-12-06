@@ -95,10 +95,8 @@ importa `~/.config/theme-engine/current/colors.rasi` y
 archivos `shared/colors.rasi` y `shared/fonts.rasi`.
 
 Los archivos compartidos del selector, `launchers/retro-simple/style.rasi` y
-los estilos de powermenu apuntan a
-`~/.config/rofi/colors/matugen-wallpaper.rasi`. Ese archivo **sí está
-presente**: theme-engine lo recrea como enlace simbólico a
-`~/.config/theme-engine/colors.rasi` al aplicar un tema. El menú de perfiles
+los estilos de powermenu importan la paleta actual desde
+`~/.config/theme-engine/current/colors.rasi`. El menú de perfiles
 no depende de esa ruta heredada: importa directamente
 `~/.config/theme-engine/current/colors.rasi`.
 

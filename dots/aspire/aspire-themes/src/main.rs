@@ -2,7 +2,7 @@
 use aspire_core::colors::{self, RgbColor};
 use aspire_core::theme_engine;
 use aspire_core::themes::{self, ThemePackage};
-use gtk::gdk::{Key, ModifierType};
+use gtk::gdk::Key;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
 use gtk::{
@@ -29,7 +29,6 @@ struct Ui {
     themes: Rc<Vec<ThemePackage>>,
     shown: Rc<RefCell<Vec<usize>>>,
     current: Rc<RefCell<usize>>,
-    engine_matugen: bool,
 }
 
 #[derive(Debug)]
@@ -202,9 +201,6 @@ fn scheme_colors(pkg: &ThemePackage) -> Option<(String, String, Vec<String>, Vec
 }
 
 fn active_theme_id() -> Option<String> {
-    if theme_engine::active_engine() != theme_engine::Engine::Tinty {
-        return None;
-    }
     let scheme = theme_engine::tinty_scheme()?;
     let after = scheme.split_once('-')?.1;
     let id = after.strip_prefix("aspire-")?;
@@ -565,29 +561,7 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<ThemesApp>) {
     key.set_propagation_phase(gtk::PropagationPhase::Capture);
     {
         let sender = sender.clone();
-        key.connect_key_pressed(move |_, keyval, _, state| {
-            let alt = state.contains(ModifierType::ALT_MASK);
-            let ctrl = state.contains(ModifierType::CONTROL_MASK);
-            let superk = state.contains(ModifierType::SUPER_MASK);
-            if alt || ctrl || superk {
-                if keyval == Key::j {
-                    sender.input(AppMsg::MoveSelection(1));
-                    return Propagation::Stop;
-                }
-                if keyval == Key::k {
-                    sender.input(AppMsg::MoveSelection(-1));
-                    return Propagation::Stop;
-                }
-                if keyval == Key::l {
-                    sender.input(AppMsg::Apply);
-                    return Propagation::Stop;
-                }
-                if alt && keyval == Key::h {
-                    sender.input(AppMsg::Close);
-                    return Propagation::Stop;
-                }
-                return Propagation::Proceed;
-            }
+        key.connect_key_pressed(move |_, keyval, _, _| {
             if keyval == Key::Escape {
                 sender.input(AppMsg::Close);
                 Propagation::Stop
@@ -599,6 +573,12 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<ThemesApp>) {
                 Propagation::Stop
             } else if keyval == Key::Down {
                 sender.input(AppMsg::MoveSelection(1));
+                Propagation::Stop
+            } else if keyval == Key::Left {
+                sender.input(AppMsg::Close);
+                Propagation::Stop
+            } else if keyval == Key::Right {
+                sender.input(AppMsg::Apply);
                 Propagation::Stop
             } else {
                 Propagation::Proceed
@@ -691,7 +671,6 @@ fn build_ui(
         gtk::STYLE_PROVIDER_PRIORITY_APPLICATION,
     );
 
-    let engine_matugen = theme_engine::active_engine() == theme_engine::Engine::Matugen;
 
     let themes_vec = packages;
     let shown: Vec<usize> = (0..themes_vec.len()).collect();
@@ -704,7 +683,6 @@ fn build_ui(
         themes: Rc::new(themes_vec),
         shown: Rc::new(RefCell::new(shown)),
         current: Rc::new(RefCell::new(0)),
-        engine_matugen,
     };
 
     connect_signals(&ui, sender);

@@ -21,8 +21,8 @@ apertura rápida.
 - Reutiliza `aspire-core` (`colors::load_theme_colors`) para los colores y
   `aspire-graph` para primitivas gráficas. `aspire-menu` usa tiny-skia
   directamente y no depende de estas crates.
-- Paleta del theme-engine **en vivo** (inotify): matugen/tinty recargan
-  fondo/selección/texto sin reiniciar.
+- Paleta Tinty del theme-engine **en vivo** (inotify): Aspire BG aplica los
+  colores y el portapapeles los recarga sin reiniciarse.
 - `aspire-graph` queda disponible para otras apps layer-shell; `aspire-menu`
   no lo consume actualmente.
 
@@ -104,9 +104,7 @@ Bind (interruptor, como el menú):
 |---|---|
 | `Enter` | Copia lo seleccionado (`wl-copy`, imagen con `--type image/png`) y cierra |
 | `Esc` | Cierra sin copiar |
-| `↑` / `↓`, `Ctrl+j` / `Ctrl+k` | Mueve la selección (actualiza la vista previa) |
-| `Ctrl+h` | Limpia la búsqueda |
-| `Ctrl+l` | Copia como `Enter` |
+| `↑` / `↓` | Mueve la selección (actualiza la vista previa) |
 | `Ctrl+Backspace` | Borra la palabra anterior de la búsqueda |
 | Clic sobre una fila | Selecciona la fila (y actualiza la vista previa) |
 | Clic sobre la fila ya seleccionada | Copia como `Enter` |

@@ -90,7 +90,6 @@ impl Reload for TerminalsReload {
                 for path in [
                     dir.join("rio/config.toml"),
                     dir.join("rio/themes/aspire.toml"),
-                    dir.join("rio/themes/matugen.toml"),
                 ] {
                     let _ = std::process::Command::new("touch")
                         .arg(&path)
@@ -129,7 +128,10 @@ impl Reload for GtkReload {
     fn reload(&self, _ctx: &Ctx) -> Result<()> {
         // settings.ini ya lo mantiene icons/fonts; aquí solo disparamos gsettings si existe.
         let icon = crate::state::icons_global().unwrap_or_else(|| "Papirus-Dark".to_string());
-        for schema_key in ["org.gnome.desktop.interface icon-theme", "org.gnome.desktop.interface gtk-theme"] {
+        for schema_key in [
+            "org.gnome.desktop.interface icon-theme",
+            "org.gnome.desktop.interface gtk-theme",
+        ] {
             let _ = schema_key;
         }
         let _ = std::process::Command::new("gsettings")
@@ -139,7 +141,12 @@ impl Reload for GtkReload {
             .stderr(std::process::Stdio::null())
             .status();
         let _ = std::process::Command::new("gsettings")
-            .args(["set", "org.gnome.desktop.interface", "color-scheme", "prefer-dark"])
+            .args([
+                "set",
+                "org.gnome.desktop.interface",
+                "color-scheme",
+                "prefer-dark",
+            ])
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null())
@@ -202,9 +209,7 @@ pub struct TargetCfg {
 
 pub fn mango_target_handled(targets: &HashMap<String, TargetCfg>) -> bool {
     targets.get("mango").is_some_and(|t| {
-        t.command.is_some()
-            || t.restart.is_some()
-            || (t.process.is_some() && t.signal.is_some())
+        t.command.is_some() || t.restart.is_some() || (t.process.is_some() && t.signal.is_some())
     })
 }
 
@@ -222,14 +227,14 @@ impl Reload for TargetsReload {
         "targets"
     }
     fn reload(&self, _ctx: &Ctx) -> Result<()> {
-        let targets_path = config_dir().ok().map(|d| d.join("theme-engine/targets.toml"));
+        let targets_path = config_dir()
+            .ok()
+            .map(|d| d.join("theme-engine/targets.toml"));
         let mut used = false;
         if let Some(path) = targets_path.as_ref() {
             if path.is_file() {
                 if let Ok(text) = std::fs::read_to_string(path) {
-                    if let Ok(targets) =
-                        toml::from_str::<HashMap<String, TargetCfg>>(&text)
-                    {
+                    if let Ok(targets) = toml::from_str::<HashMap<String, TargetCfg>>(&text) {
                         used = true;
                         let mango_handled = mango_target_handled(&targets);
                         let waybar_handled = waybar_target_handled(&targets);
@@ -329,7 +334,10 @@ fn hex_digit(byte: u8) -> Option<u8> {
 }
 
 pub fn restart_waybar() {
-    let base = config_dir().ok().map(|d| d.join("waybar")).unwrap_or_default();
+    let base = config_dir()
+        .ok()
+        .map(|d| d.join("waybar"))
+        .unwrap_or_default();
     let style = base.join("style.css");
     if let Ok(text) = std::fs::read_to_string(&style) {
         for line in text.lines() {

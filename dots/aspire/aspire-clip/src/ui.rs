@@ -120,7 +120,7 @@ impl AppState {
         self.refresh_shown();
     }
 
-    /// Limpia la búsqueda (Ctrl+h).
+    /// Limpia la búsqueda.
     pub fn clear_query(&mut self) {
         if !self.query.is_empty() {
             self.query.clear();

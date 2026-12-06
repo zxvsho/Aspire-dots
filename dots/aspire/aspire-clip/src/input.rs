@@ -1,10 +1,9 @@
 //! Traducción de eventos de teclado a acciones de la interfaz.
 //!
 //! Atajos de aspire-clip (los documentados en el Manual):
-//! - Enter / KP_Enter / Ctrl+l / Ctrl+Alt+l: copiar lo seleccionado y cerrar
+//! - Enter / KP_Enter: copiar lo seleccionado y cerrar
 //! - Escape: cerrar sin copiar
-//! - ↑ / ↓, Ctrl+j / Ctrl+k (y Alt+j/Alt+k): mover la selección
-//! - Ctrl+h / Alt+h: limpiar la búsqueda
+//! - ↑ / ↓: mover la selección
 //! - Ctrl+Backspace: borrar la palabra anterior
 //! - Backspace: borrar el último carácter
 //! - Resto de texto imprimible: escribir en la búsqueda
@@ -26,7 +25,6 @@ pub enum Action {
 
 pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
     let sym = event.keysym;
-    let ctrl_alt = modifiers.ctrl || modifiers.alt || modifiers.logo;
 
     if sym == Keysym::Escape {
         return Action::Exit;
@@ -34,14 +32,8 @@ pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
     if modifiers.ctrl && sym == Keysym::BackSpace {
         return Action::DeleteWord;
     }
-    if ctrl_alt {
-        match sym {
-            Keysym::h | Keysym::H => return Action::Clear,
-            Keysym::j | Keysym::J => return Action::MoveSelection(1),
-            Keysym::k | Keysym::K => return Action::MoveSelection(-1),
-            Keysym::l | Keysym::L => return Action::Activate,
-            _ => return Action::None,
-        }
+    if modifiers.ctrl || modifiers.alt || modifiers.logo {
+        return Action::None;
     }
     match sym {
         Keysym::Up => return Action::MoveSelection(-1),
@@ -49,9 +41,6 @@ pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
         Keysym::BackSpace => return Action::Backspace,
         Keysym::Return | Keysym::KP_Enter => return Action::Activate,
         _ => {}
-    }
-    if modifiers.ctrl || modifiers.alt || modifiers.logo {
-        return Action::None;
     }
 
     if let Some(text) = &event.utf8 {
@@ -100,7 +89,7 @@ mod tests {
     }
 
     #[test]
-    fn flechas_y_ctrl_jk_navegan() {
+    fn flechas_navegan() {
         let plain = Modifiers::default();
         assert_eq!(
             translate(&key(Keysym::Up, None), &plain),
@@ -110,23 +99,20 @@ mod tests {
             translate(&key(Keysym::Down, None), &plain),
             Action::MoveSelection(1)
         );
-
-        let ctrl = Modifiers { ctrl: true, ..Default::default() };
-        assert_eq!(
-            translate(&key(Keysym::j, None), &ctrl),
-            Action::MoveSelection(1)
-        );
-        assert_eq!(
-            translate(&key(Keysym::k, None), &ctrl),
-            Action::MoveSelection(-1)
-        );
     }
 
     #[test]
-    fn ctrl_h_limpia_y_ctrl_l_copia() {
-        let ctrl = Modifiers { ctrl: true, ..Default::default() };
-        assert_eq!(translate(&key(Keysym::h, None), &ctrl), Action::Clear);
-        assert_eq!(translate(&key(Keysym::l, None), &ctrl), Action::Activate);
+    fn hjkl_con_modificadores_no_tienen_atajo() {
+        let modifiers = [
+            Modifiers { ctrl: true, ..Default::default() },
+            Modifiers { alt: true, ..Default::default() },
+            Modifiers { logo: true, ..Default::default() },
+        ];
+        for modifier in modifiers {
+            for sym in [Keysym::h, Keysym::j, Keysym::k, Keysym::l] {
+                assert_eq!(translate(&key(sym, None), &modifier), Action::None);
+            }
+        }
     }
 
     #[test]

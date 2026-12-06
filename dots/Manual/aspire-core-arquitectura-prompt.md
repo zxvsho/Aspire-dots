@@ -1,5 +1,9 @@
 # Prompt: centralizar temas, colores, motores y recargas en `aspire-core`
 
+> **Documento histórico, no vigente.** Este prompt describe una arquitectura
+> anterior con varios motores; verifica el código y la configuración actuales
+> antes de usarlo como guía de implementación.
+
 Documento para una IA (o persona) que implemente el refactor. Complementa `aspire-themes-spec.md` (secciones 4, 7, 9 y 14). Si hay conflicto, **manda este documento**. Lo marcado con **[verificar]** son suposiciones sobre el sistema que hay que comprobar antes de asumirlas.
 
 Nota de estado: `aspire-files` es el gestor legado y su reemplazo previsto

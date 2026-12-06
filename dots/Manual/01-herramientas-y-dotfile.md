@@ -18,8 +18,8 @@ en Wayland. Filosofía:
   son componentes del sistema (compositor, barra, notificaciones). El menú
   (`aspire-menu`) se lanza bajo demanda y muere al usarse. Lo mismo
   `aspire-clip`, `aspire-bg` y las demás aplicaciones `aspire-*`.
-- **Color centralizado**: el wallpaper manda. `matugen` o `tinty`
-  generan la paleta y el resto de apps la leen (ver parte 02).
+- **Color centralizado**: Aspire BG aplica esquemas Tinty y `aspire-core`
+  publica la paleta compartida para las aplicaciones.
 - **Un solo menú global**: `aspire-menu` (parte 03). `rofi` se usa
 para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
    selectores de estilo.
@@ -54,9 +54,8 @@ para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
 
 | Programa | Para qué | Config | Aprender |
 |---|---|---|---|
-| **aspire-bg** | Selector de fondos y motor de color integrado (matugen/tinty) | `~/.config/aspire-bg/` | `aspire-bg --help`, parte 05 |
-| **aspire-core** | Crate compartido: motor de color y lectura de la paleta | `~/.dots/aspire/core/` | `cargo doc` en el crate |
-| **matugen** | Genera la paleta desde el wallpaper | `~/.config/matugen/` (+ plantillas) | `matugen --help` |
+| **aspire-bg** | Selector de fondos y gestión de esquemas Tinty | `~/.config/aspire-bg/` | `aspire-bg --help`, parte 05 |
+| **aspire-core** | Crate compartido: motor Tinty y lectura de la paleta | `~/.dots/aspire/core/` | `cargo doc` en el crate |
 | **tinty** | Gestor y aplicador de temas | `~/.config/tinty/`, temas en `~/.local/share/tinted-theming/` | `tinty --help`, `tinty list` |
 
 ### Gestor de archivos

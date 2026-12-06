@@ -85,7 +85,7 @@ pub fn theme_colors() -> ThemeColors {
 
 /// Relee los colores de `colors.rasi` (vía `current`) y los actualiza si
 /// cambiaron. Devuelve `true` si hubo cambio. Pensada para llamarse una vez
-/// al arranque y luego desde el vigilante inotify (matugen/tinty).
+/// al arranque y luego desde el vigilante inotify de la paleta.
 pub fn reload_theme_colors() -> bool {
     let mut next = ThemeColors::DEFAULT;
     if let Some(home) = std::env::var_os("HOME") {

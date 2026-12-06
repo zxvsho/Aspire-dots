@@ -15,7 +15,7 @@ Todo lo de esta página está verificado contra el sistema real (noviembre 2026)
 │   │   ├── Cargo.toml
 │   │   └── src/ (lib.rs, colors.rs, theme_engine.rs)
 │   ├── graph/            # Crate compartido: capa gráfica (tiny-skia, cosmic-text, inotify del tema)
-│   ├── aspire-bg/        # Selector de fondos + motor de color
+│   ├── aspire-bg/        # Selector de fondos
 │   ├── aspire-clip/      # Portapapeles con preview (Rust+SCTK/tiny-skia)
 │   ├── aspire-menu/      # Menú global (Rust+SCTK/tiny-skia)
 │   │   ├── actions/      # Acciones: Apps/ Settings/ Style/ Utils/ Install/ Remove/ Update/ Extras/ System/
@@ -52,7 +52,8 @@ Cada programa lee su carpeta. Las que manda este dotfile:
 │                   # y el CSS del tema; current guarda el slug seleccionado
 ├── mangobar/       # (desinstalado; binario /usr/bin/mangobar aún presente pero OFF)
 ├── mako/ rio/ foot/ kitty/ alacritty/ ghostty/
-├── aspire-bg/ matugen/ tinty/
+├── aspire-bg/ tinty/
+├── color-engine/         # Estado de la paleta Tinty
 ├── favnyr/                 # gestor de archivos principal (config.toml)
 ├── yazi/                   # gestor de archivos secundario (terminal)
 ├── color-engine/   # active, last-wallpaper, tinty-theme, mango-focuscolor.conf, ...
@@ -67,10 +68,9 @@ Las fuentes de temas de Waybar están en
 El selector Aspire aplica el tema elegido y reinicia Waybar; actualmente
 `current` indica `simple-bar`.
 
-El funcionamiento completo de los temas (anatomía de un paquete, paleta,
-tokens, renderizado, recarga y **cómo añadir apps compatibles**) está en
-**[07 — theme-engine](./07-theme-engine.md)**. El selector gráfico se
-documenta en **[12 — aspire-themes](./12-aspire-themes.md)**.
+La anatomía de los paquetes y el selector de temas se documentan en
+**[12 — aspire-themes](./12-aspire-themes.md)**. La página 07 conserva solo
+la referencia de la API de Wallhaven.
 
 En Mango, `config.conf` es el punto de entrada que carga `config.toml`;
 este último incluye los cinco TOML activos. `env.conf`, `monitor.conf` y
@@ -84,12 +84,12 @@ activo en la raíz.
 
 | Archivo | Ejemplo real | Quién lo escribe |
 |---|---|---|
-| `~/.config/color-engine/active` | `matugen` | `aspire-bg --set-engine` |
-| `~/.config/color-engine/tinty-theme` | `base16-aspire-everforest-dark` | `aspire-bg --set-tinty-theme` |
+| `~/.config/color-engine/active` | `tinty` | `aspire-core` |
+| `~/.config/color-engine/tinty-theme` | `base16-aspire-everforest-dark` | Aspire BG |
 | `~/.config/color-engine/last-wallpaper` | ruta del fondo | `aspire-bg` |
 | `~/.config/rofi/launcher_activo` | `type1/style1` | Style → Launcher → Selector |
 | `~/.config/rofi/powermenu_activo` | `style3` | Style → Powermenu → Selector |
-| `~/.config/theme-engine/colors.{rasi,css}` | paleta generada | `aspire-bg` (`aspire-core::theme_engine`) |
+| `~/.config/theme-engine/colors.{rasi,css}` | paleta generada | `aspire-core::theme_engine` |
 | `~/.config/aspire-bg/config.ini` | backend, carpeta, fondo, fill, sort, color | `aspire-bg` |
 
 Nota: `~/.config/bg-engine/` es un vestigio legacy; el código lee ambos pero
@@ -185,42 +185,31 @@ activo. Los detalles de los modos, scripts, temas y atajos de Rofi están en
 ## Flujo de color
 
 ```
-aspire-bg --restore (autostart)  o  elegir fondo en aspire-bg
+Aspire BG selecciona o aplica un esquema Tinty, y restaura o cambia el fondo.
         │
         ▼
-motor activo en ~/.config/color-engine/active
+esquema activo en ~/.config/color-engine/tinty-theme
         │
-   ┌────┴─────┐
-   ▼          ▼
-matugen     tinty
-(deriva del (tema fijo; el fondo
- wallpaper)  no cambia colores)
-   │          │
-   └────┬─────┘
         ▼
 aspire-core::theme_engine: 7 colores canónicos
         │
         ├── ~/.config/theme-engine/colors.{rasi,css} → rofi, mangobar, aspire-*
         ├── mango (root/border/focus/urgent…), mako
-        ├── matugen (CLI): plantillas → foot, kitty, alacritty, ghostty
-        └── tinty (Rust): al aplicar el motor, genera kitty, alacritty
-            y foot directamente (sin pasar por la CLI de tinty);
-            ghostty: solo matugen por ahora
+        └── plantillas de terminales y apps configuradas
 
-Motor matugen: cada cambio de fondo reextrae y recolorea todo.
-Motor tinty: cambiar fondo solo cambia el fondo. Los temas base16/24
-se crean a propósito desde aspire-menu → Background → Tema base16/24…
-(ahí aspire-bg abre el selector y genera/aplica el esquema al elegir).
+Al cambiar el fondo desde Aspire BG, la paleta Tinty se conserva.
+Los esquemas base16/base24 se pueden crear y aplicar desde Aspire BG; Tinty
+mantiene el catálogo de esquemas.
 
-El borde enfocado de Mango toma el acento de la paleta: `primary` en Matugen;
-en Tinty, `base0D` por defecto. Un paquete puede sobrescribirlo definiendo
+El borde enfocado de Mango toma `focus` de la paleta Tinty; si no está definido,
+usa `base0D`. Un paquete puede sobrescribirlo definiendo
 `focus` en su `colors.toml`; si no lo define, `focus = selected` — es decir, el
 mismo color que usan los bordes de aspire-menu y aspire-clip para su panel.
 `aspire-core` actualiza `focus_color` y `urgent_color` en
 `~/.config/mango/config.toml` conservando comentarios, y luego recarga Mango.
 ```
 
-`theme_engine.rs` vive en `aspire-core` y lo usa `aspire-bg`; ya no hay
+`theme_engine.rs` vive en `aspire-core` y lo usa Aspire BG; ya no hay
 `color-engine.sh`, `cambio_color.sh` ni cadenas de scripts de color.
 
 ## Convenciones

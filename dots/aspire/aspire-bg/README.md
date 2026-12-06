@@ -1,11 +1,9 @@
 # Aspire BG
 
-Aspire BG es el selector de fondos y la interfaz gráfica para la gestión de
-temas del entorno Aspire. Es una aplicación Rust con Relm4 0.11 para el
-componente y GTK4/`gtk4-layer-shell` para los widgets y la ventana Wayland. El
-código de la paleta y su aplicación al escritorio pertenece a
-`aspire-core::theme_engine`; Aspire BG orquesta esa API cuando se cambia un
-fondo, se selecciona un motor o se invoca un comando de color.
+Aspire BG es el selector de fondos del entorno Aspire. Es una aplicación Rust
+con Relm4 0.11 para el componente y GTK4/`gtk4-layer-shell` para los widgets y
+la ventana Wayland. Aspire BG usa `aspire-core::theme_engine` para crear o
+aplicar el esquema Tinty activo cuando se solicita.
 
 Este README describe el comportamiento actual y sirve de referencia para
 desarrollo y cambios asistidos por IA. La guía de uso está en el
@@ -22,7 +20,7 @@ aspire-bg/
     ├── main.rs       # CLI, configuración, UI GTK, motores de fondos y flujo de color
     └── wallhaven.rs  # API, búsqueda, miniaturas, descargas y caché de Wallhaven
 
-../core/src/theme_engine.rs  # Matugen, Tinty, paleta y actualización del escritorio
+../core/src/theme_engine.rs  # Paleta Tinty y actualización del escritorio
 ```
 
 La mayor parte de la aplicación vive en `src/main.rs`: configuración, lectura
@@ -39,8 +37,9 @@ característica opcional `wallhaven`.
 - `aspire-core` en `../core`.
 - Opcionales según función: `aspire-files` para seleccionar carpetas,
   `notify-send` y un daemon de notificaciones para notificaciones,
-  `ffmpeg` para vistas previas animadas de vídeo, Matugen o Tinty según el
-  motor de color elegido, y uno o más backends de fondos.
+  `ffmpeg` para vistas previas animadas de vídeo, Tinty si se quiere delegar
+  en su binario, y uno o más backends de fondos. Sin Tinty se usa el generador
+  nativo de aspire-core.
 - Para vídeo como fondo se requiere `mpvpaper` o `gslapper`; `mpv` sin
   `mpvpaper` no es un backend de Aspire BG.
 
@@ -144,7 +143,6 @@ tener el puntero sobre una miniatura.
 | Control | Comportamiento |
 |---|---|
 | Flechas | Mueven selección; arriba/abajo avanzan por fila |
-| `Alt+H/J/K/L` | Navegan izquierda/abajo/arriba/derecha en todos los modos |
 | `Enter` | Aplica el fondo enfocado en el modo local |
 | `Ctrl+R` | Actualiza el conjunto local |
 | `Ctrl+S` | Alterna cuadrícula/carrusel fuera de Wallhaven |
@@ -243,16 +241,16 @@ fuera éxito.
   en cada tarjeta. El almacenamiento en caché y la escala máxima son parte
   del presupuesto de memoria.
 
-## Motor de color compartido
+## Paleta Tinty compartida
 
-No duplicar generación de paletas en `main.rs`. `aspire-core` es responsable
-de Matugen, Tinty, escritura de colores y aplicación a otros componentes.
+No duplicar generación de paletas en `main.rs`. `aspire-core` lee el esquema
+Tinty activo, escribe la paleta canónica y la aplica a los componentes
+configurados. Aspire BG permite seleccionar o crear esquemas y reaplicar la
+paleta; cambiar el fondo por sí solo conserva el esquema activo.
 
-- `Engine::as_str()` produce los identificadores de máquina minúsculos
-  (`matugen`, `tinty`) que se usan en CLI y persistencia. El indicador gráfico
-  convierte esos valores a `Matugen`/`Tinty` de forma explícita.
-- Matugen se ejecuta en respuesta a cambios de imágenes y escribe la paleta
-  canónica; Tinty mantiene la paleta mientras solo cambia el fondo.
+- Si el binario `tinty` existe, se usa para aplicar esquemas; si no, se usa el
+  generador nativo.
+- Aspire BG gestiona la selección y aplicación de esquemas Tinty.
 - `aspire-core::theme_engine::Palette::apply_system` actualiza los archivos
   presentes para Mango y Mako, recarga sus servicios/clientes y
   reinicia Waybar únicamente si ya se estaba ejecutando.
@@ -286,8 +284,8 @@ el contenedor `MenuButton` no dibuja marco; el botón GTK interno dibuja uno.
 
 - GUI: sin opción; `--zen-mode` inicia local con la barra oculta.
 - Aplicación: `--wallpaper IMG`, `--random`, `--next`, `--restore`.
-- Color: `--apply-colors`, `--set-engine matugen|tinty`,
-  `--set-tinty-theme NAME`, `--create-tinty-theme [base16|base24]`,
+- Color: `--apply-colors`, `--set-tinty-theme NAME`,
+  `--create-tinty-theme [base16|base24]`,
   `--generate-tinty-theme IMG` y `--theme-system base16|base24`.
 - Parámetros: `--folder DIR`, `--backend X`, `--monitor X`, `--fill X`.
 - Inspección: `--list` (JSON), `--status`, `--help`, `--version`.

@@ -1,12 +1,10 @@
 //! Traducción de eventos de teclado a acciones de la interfaz.
 //!
-//! Atajos del menú (los mismos que tenía la versión GTK4):
-//! - Ctrl/Alt + H: retroceder (limpiar query, salir de Engine, o subir nivel)
-//! - Ctrl/Alt + J: mover selección abajo
-//! - Ctrl/Alt + K: mover selección arriba
-//! - Ctrl/Alt/Super + L: mover selección a la derecha
+//! Atajos del menú:
 //! - Escape: cerrar
 //! - Up/Down: mover selección
+//! - Left: retroceder (limpiar query, salir de Engine, o subir nivel)
+//! - Right: activar
 //! - Home/End: primera/última
 //! - Tab / Shift+Tab: siguiente/anterior
 //! - Enter: activar
@@ -40,18 +38,6 @@ pub fn translate(event: &KeyEvent, modifiers: &Modifiers) -> Action {
     if ctrl_alt {
         if sym == Keysym::u || sym == Keysym::U {
             return Action::Clear;
-        }
-        if sym == Keysym::h || sym == Keysym::H {
-            return Action::GoBack;
-        }
-        if sym == Keysym::j || sym == Keysym::J {
-            return Action::MoveSelection(1);
-        }
-        if sym == Keysym::k || sym == Keysym::K {
-            return Action::MoveSelection(-1);
-        }
-        if sym == Keysym::l || sym == Keysym::L {
-            return Action::MoveSelection(1);
         }
         return Action::None;
     }
@@ -152,27 +138,26 @@ mod tests {
     }
 
     #[test]
-    fn ctrl_hjkl() {
-        let ctrl = Modifiers {
-            ctrl: true,
-            ..Modifiers::default()
-        };
-        assert_eq!(
-            translate(&key(Keysym::h, Some("h")), &ctrl),
-            Action::GoBack
-        );
-        assert_eq!(
-            translate(&key(Keysym::j, Some("j")), &ctrl),
-            Action::MoveSelection(1)
-        );
-        assert_eq!(
-            translate(&key(Keysym::k, Some("k")), &ctrl),
-            Action::MoveSelection(-1)
-        );
-        assert_eq!(
-            translate(&key(Keysym::l, Some("l")), &ctrl),
-            Action::MoveSelection(1)
-        );
+    fn hjkl_con_modificadores_no_tienen_atajo() {
+        let modifiers = [
+            Modifiers {
+                ctrl: true,
+                ..Modifiers::default()
+            },
+            Modifiers {
+                alt: true,
+                ..Modifiers::default()
+            },
+            Modifiers {
+                logo: true,
+                ..Modifiers::default()
+            },
+        ];
+        for modifier in modifiers {
+            for sym in [Keysym::h, Keysym::j, Keysym::k, Keysym::l] {
+                assert_eq!(translate(&key(sym, None), &modifier), Action::None);
+            }
+        }
     }
 
     #[test]

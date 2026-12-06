@@ -34,7 +34,7 @@ pub fn config_dir() -> Result<PathBuf> {
     Ok(home.join(".config").join("mango"))
 }
 
-fn active_path() -> Result<PathBuf> {
+pub(crate) fn active_path() -> Result<PathBuf> {
     let dir = config_dir()?;
     if dir.join("config.toml").is_file() {
         return Ok(dir.join("config.toml"));
@@ -82,32 +82,22 @@ fn replace_line(text: &str, key: &str, value: &str) -> String {
     out
 }
 
-fn write_conf(path: &Path, values: &[(&str, u32)]) -> Result<()> {
+fn write_conf(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
     let original = fs::read_to_string(path).unwrap_or_default();
-    let backup = backup_path(path);
-    if path.exists() && !backup.exists() {
-        fs::copy(path, &backup)
-            .with_context(|| format!("no se pudo hacer backup de {}", path.display()))?;
-    }
-
-    let mut out = original;
+    let mut out = original.clone();
     for (key, raw) in values {
         let value = format!("0x{:08x}", raw);
         out = replace_line(&out, key, &value);
     }
-    atomic_write(path, &out)?;
+    if out != original {
+        write_colors(path, &out, backup)?;
+    }
     Ok(())
 }
 
-fn write_toml(path: &Path, values: &[(&str, u32)]) -> Result<()> {
+fn write_toml(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
     let original =
         fs::read_to_string(path).with_context(|| format!("no se pudo leer {}", path.display()))?;
-    let backup = backup_path(path);
-    if !backup.exists() {
-        fs::copy(path, &backup)
-            .with_context(|| format!("no se pudo hacer backup de {}", path.display()))?;
-    }
-
     let mut doc = original
         .parse::<toml_edit::DocumentMut>()
         .with_context(|| format!("no se pudo parsear TOML de {}", path.display()))?;
@@ -123,11 +113,9 @@ fn write_toml(path: &Path, values: &[(&str, u32)]) -> Result<()> {
 
         let explanation = match *key {
             "focus_color" => Some(
-                " # Borde enfocado: `focus` del paquete (colors.toml; si falta, selected/base0D) o Matugen (primary).",
+                " # Borde enfocado: `focus` del tema (colors.toml; si falta, selected/base0D).",
             ),
-            "urgent_color" => {
-                Some(" # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error).")
-            }
+            "urgent_color" => Some(" # Color urgente del tema (base08)."),
             _ => None,
         };
         if let Some(comment) = explanation {
@@ -149,11 +137,29 @@ fn write_toml(path: &Path, values: &[(&str, u32)]) -> Result<()> {
         }
     }
 
-    atomic_write(path, &doc.to_string())?;
+    let updated = doc.to_string();
+    if original != updated {
+        write_colors(path, &updated, backup)?;
+    }
     Ok(())
 }
 
+fn write_colors(path: &Path, content: &str, backup: bool) -> Result<()> {
+    if backup && path.exists() {
+        let backup = backup_path(path);
+        if !backup.exists() {
+            fs::copy(path, &backup)
+                .with_context(|| format!("no se pudo hacer backup de {}", path.display()))?;
+        }
+    }
+    atomic_write(path, content)
+}
+
 pub fn apply_mango_colors(values: &[(&str, u32)]) -> Result<()> {
+    apply_colors(values, true)
+}
+
+pub(crate) fn apply_colors(values: &[(&str, u32)], backup: bool) -> Result<()> {
     let path = active_path()?;
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     if !directory.exists() {
@@ -166,9 +172,9 @@ pub fn apply_mango_colors(values: &[(&str, u32)]) -> Result<()> {
         .map(|s| s.eq_ignore_ascii_case("toml"))
         .unwrap_or(false)
     {
-        write_toml(&path, values)
+        write_toml(&path, values, backup)
     } else {
-        write_conf(&path, values)
+        write_conf(&path, values, backup)
     }
 }
 
@@ -213,22 +219,10 @@ mod tests {
 
         let text = fs::read_to_string(&path).unwrap();
         let parsed: toml::Value = toml::from_str(&text).unwrap();
-        assert_eq!(
-            parsed["root_color"].as_integer().unwrap(),
-            287454207
-        );
-        assert_eq!(
-            parsed["focus_color"].as_integer().unwrap(),
-            2578103295
-        );
-        assert_eq!(
-            parsed["urgent_color"].as_integer().unwrap(),
-            4283782655
-        );
-        assert_eq!(
-            parsed["border_color"].as_integer().unwrap(),
-            573785343
-        );
+        assert_eq!(parsed["root_color"].as_integer().unwrap(), 287454207);
+        assert_eq!(parsed["focus_color"].as_integer().unwrap(), 2578103295);
+        assert_eq!(parsed["urgent_color"].as_integer().unwrap(), 4283782655);
+        assert_eq!(parsed["border_color"].as_integer().unwrap(), 573785343);
         assert_eq!(parsed["global"]["border_px"].as_integer().unwrap(), 2);
         assert!(parsed.get("borderpx").is_none());
         assert_eq!(
@@ -237,11 +231,9 @@ mod tests {
         );
         assert!(text.contains("# comentario global"));
         assert!(text.contains(
-            "focus_color = 0x99aabbff # Borde enfocado: `focus` del paquete (colors.toml; si falta, selected/base0D) o Matugen (primary)."
+            "focus_color = 0x99aabbff # Borde enfocado: `focus` del tema (colors.toml; si falta, selected/base0D)."
         ));
-        assert!(text.contains(
-            "urgent_color = 0xff5555ff # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error)."
-        ));
+        assert!(text.contains("urgent_color = 0xff5555ff # Color urgente del tema (base08)."));
 
         match old_home {
             Some(value) => unsafe {

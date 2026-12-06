@@ -1,0 +1,430 @@
+use super::oklab::from_lch;
+use super::roles::{
+    add_luminance_ladder, best_source_color, coherence_score, ensure_contrast, extraction_slug,
+    mix_rgb, weight_colors, WeightedColor,
+};
+use super::{ExtractOptions, Mode};
+use crate::color::{contrast_ratio, relative_luminance, Rgb};
+use crate::error::Result;
+use crate::scheme::{slugify, Scheme, System, Variant};
+use std::collections::BTreeMap;
+use std::path::Path;
+
+const ACCENT_SLOTS: [&str; 8] = [
+    "base08", "base09", "base0a", "base0b", "base0c", "base0d", "base0e", "base0f",
+];
+const TARGET_HUES: [f32; 8] = [25.0, 48.0, 88.0, 145.0, 190.0, 250.0, 320.0, 12.0];
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Style {
+    Faithful,
+    Balanced,
+    Vivid,
+    Pastel,
+    Muted,
+    Bright,
+    Colorful,
+    Material,
+    Monochromatic,
+    Analogous,
+    Complementary,
+    Triadic,
+    SplitComplementary,
+    Tetradic,
+    Fire,
+    Ocean,
+    Forest,
+    Earth,
+    Neon,
+    Sunset,
+    Vaporwave,
+    Midnight,
+    Aurora,
+}
+
+impl Style {
+    pub const ALL: [Self; 23] = [
+        Self::Faithful,
+        Self::Balanced,
+        Self::Vivid,
+        Self::Pastel,
+        Self::Muted,
+        Self::Bright,
+        Self::Colorful,
+        Self::Material,
+        Self::Monochromatic,
+        Self::Analogous,
+        Self::Complementary,
+        Self::Triadic,
+        Self::SplitComplementary,
+        Self::Tetradic,
+        Self::Fire,
+        Self::Ocean,
+        Self::Forest,
+        Self::Earth,
+        Self::Neon,
+        Self::Sunset,
+        Self::Vaporwave,
+        Self::Midnight,
+        Self::Aurora,
+    ];
+    pub fn parse(value: &str) -> Option<Self> {
+        Self::ALL.into_iter().find(|style| style.as_str() == value)
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Faithful => "faithful",
+            Self::Balanced => "balanced",
+            Self::Vivid => "vivid",
+            Self::Pastel => "pastel",
+            Self::Muted => "muted",
+            Self::Bright => "bright",
+            Self::Colorful => "colorful",
+            Self::Material => "material",
+            Self::Monochromatic => "monochromatic",
+            Self::Analogous => "analogous",
+            Self::Complementary => "complementary",
+            Self::Triadic => "triadic",
+            Self::SplitComplementary => "split-complementary",
+            Self::Tetradic => "tetradic",
+            Self::Fire => "fire",
+            Self::Ocean => "ocean",
+            Self::Forest => "forest",
+            Self::Earth => "earth",
+            Self::Neon => "neon",
+            Self::Sunset => "sunset",
+            Self::Vaporwave => "vaporwave",
+            Self::Midnight => "midnight",
+            Self::Aurora => "aurora",
+        }
+    }
+
+    fn chroma_factor(self) -> f32 {
+        match self {
+            Self::Faithful => 1.0,
+            Self::Balanced => 1.08,
+            Self::Vivid => 1.25,
+            Self::Pastel => 0.72,
+            Self::Muted | Self::Earth | Self::Midnight => 0.55,
+            Self::Colorful | Self::Neon => 1.55,
+            Self::Material => 0.86,
+            _ => 1.0,
+        }
+    }
+
+    fn hues(self, anchor: f32) -> [f32; 8] {
+        let (center, offsets): (f32, &[f32]) = match self {
+            Self::Monochromatic => (anchor, &[0.0]),
+            Self::Analogous => (anchor, &[-30.0, 0.0, 30.0]),
+            Self::Complementary => (anchor, &[0.0, 180.0]),
+            Self::Triadic => (anchor, &[0.0, 120.0, 240.0]),
+            Self::SplitComplementary => (anchor, &[0.0, 150.0, 210.0]),
+            Self::Tetradic => (anchor, &[0.0, 90.0, 180.0, 270.0]),
+            Self::Fire => (32.0, &[-14.0, 0.0, 16.0, 40.0]),
+            Self::Ocean => (210.0, &[-38.0, -18.0, 0.0, 32.0]),
+            Self::Forest => (145.0, &[-50.0, -15.0, 0.0, 22.0]),
+            Self::Earth => (70.0, &[-32.0, -12.0, 0.0, 38.0]),
+            Self::Neon => (310.0, &[15.0, -45.0, -115.0, 180.0]),
+            Self::Sunset => (28.0, &[-65.0, -30.0, 0.0, 40.0]),
+            Self::Vaporwave => (300.0, &[-105.0, -36.0, 0.0, 40.0]),
+            Self::Midnight => (258.0, &[-40.0, -18.0, 0.0, 36.0]),
+            Self::Aurora => (165.0, &[-25.0, 0.0, 40.0, 140.0]),
+            _ => return TARGET_HUES,
+        };
+        std::array::from_fn(|i| (center + offsets[i % offsets.len()]).rem_euclid(360.0))
+    }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Practical {
+    Faithful,
+    HighContrast,
+}
+
+impl Practical {
+    pub fn parse(value: &str) -> Option<Self> {
+        match value {
+            "faithful" => Some(Self::Faithful),
+            "high-contrast" => Some(Self::HighContrast),
+            _ => None,
+        }
+    }
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Faithful => "faithful",
+            Self::HighContrast => "high-contrast",
+        }
+    }
+
+    fn text_contrast(self) -> f32 {
+        match self {
+            Self::Faithful => 7.0,
+            Self::HighContrast => 10.0,
+        }
+    }
+
+    fn accent_contrast(self) -> f32 {
+        match self {
+            Self::Faithful => 4.5,
+            Self::HighContrast => 6.0,
+        }
+    }
+}
+
+#[derive(Debug, Clone)]
+pub struct CandidateScore {
+    pub text_contrast: f32,
+    pub min_accent_contrast: f32,
+    pub hue_coherence: f32,
+}
+
+#[derive(Debug, Clone)]
+pub struct Candidate {
+    pub scheme: Scheme,
+    pub score: CandidateScore,
+}
+
+pub(super) fn generate(
+    pixels: &[Rgb],
+    quantized: &[Rgb],
+    path: &Path,
+    options: &ExtractOptions,
+) -> Result<Vec<Candidate>> {
+    let mode = resolve_mode(pixels, options.mode);
+    let variant = match mode {
+        Mode::Dark => Variant::Dark,
+        Mode::Light => Variant::Light,
+        Mode::Auto => Variant::Dark,
+    };
+    let mut sorted = pixels.to_vec();
+    sorted.sort_by(|left, right| left.to_oklab().l.total_cmp(&right.to_oklab().l));
+    let weighted = weight_colors(pixels, quantized);
+
+    (0..options.candidates)
+        .map(|index| {
+            let background = select_background(&sorted, mode, index, options.candidates);
+            build_candidate(background, &weighted, path, options, variant, index)
+        })
+        .collect()
+}
+
+fn resolve_mode(pixels: &[Rgb], requested: Mode) -> Mode {
+    if requested != Mode::Auto {
+        return requested;
+    }
+    let average = pixels.iter().map(|pixel| pixel.to_oklab().l).sum::<f32>() / pixels.len() as f32;
+    if average < 0.5 {
+        Mode::Dark
+    } else {
+        Mode::Light
+    }
+}
+
+fn select_background(sorted: &[Rgb], mode: Mode, index: usize, count: usize) -> Rgb {
+    let fraction = (index as f32 + 1.0) / (count as f32 + 1.0);
+    let percentile = match mode {
+        Mode::Dark => 0.01 + fraction * 0.14,
+        Mode::Light => 0.85 + fraction * 0.14,
+        Mode::Auto => 0.5,
+    };
+    let position = (percentile * (sorted.len().saturating_sub(1)) as f32).round() as usize;
+    let original = sorted.get(position).copied().unwrap_or(Rgb::new(0, 0, 0));
+    let mut lch = original.to_oklch();
+    lch.l = match mode {
+        Mode::Dark => lch.l.min(0.16),
+        Mode::Light => lch.l.max(0.88),
+        Mode::Auto => lch.l,
+    };
+    lch.c = lch.c.min(0.08);
+    lch.to_rgb()
+}
+
+fn build_candidate(
+    background: Rgb,
+    quantized: &[WeightedColor],
+    path: &Path,
+    options: &ExtractOptions,
+    variant: Variant,
+    index: usize,
+) -> Result<Candidate> {
+    let background_is_dark = relative_luminance(background) < 0.5;
+    let candidate_chroma_factor = 0.82 + index as f32 * 0.12;
+    let text = quantized
+        .iter()
+        .max_by(|left, right| {
+            let left_distance = (left.color.to_oklab().l - background.to_oklab().l).abs();
+            let right_distance = (right.color.to_oklab().l - background.to_oklab().l).abs();
+            left_distance.total_cmp(&right_distance)
+        })
+        .map(|sample| sample.color)
+        .unwrap_or(if background_is_dark {
+            Rgb::new(255, 255, 255)
+        } else {
+            Rgb::new(0, 0, 0)
+        });
+    let mut text_lch = text.to_oklch();
+    text_lch.l = if background_is_dark {
+        text_lch.l.min(0.85)
+    } else {
+        text_lch.l.max(0.15)
+    };
+    let text = ensure_contrast(
+        text_lch.to_rgb(),
+        background,
+        options.practical.text_contrast(),
+    );
+
+    let mut accents = Vec::with_capacity(ACCENT_SLOTS.len());
+    let mut selected_hues = Vec::with_capacity(TARGET_HUES.len());
+    let anchor = quantized
+        .iter()
+        .max_by(|a, b| {
+            (a.fraction * a.color.to_oklch().c).total_cmp(&(b.fraction * b.color.to_oklch().c))
+        })
+        .map_or(0.0, |sample| sample.color.to_oklch().h);
+    let hues = options.style.hues(anchor);
+    for (i, target_hue) in hues.into_iter().enumerate() {
+        let source = best_source_color(quantized, target_hue, &selected_hues);
+        let color = match source {
+            Some(source) => {
+                let source_lch = source.to_oklch();
+                let chroma =
+                    (source_lch.c * options.style.chroma_factor() * candidate_chroma_factor)
+                        .clamp(0.04, 0.32);
+                from_lch(source_lch.l, chroma, target_hue)
+            }
+            None => {
+                let average_chroma = quantized
+                    .iter()
+                    .map(|sample| sample.color.to_oklch().c)
+                    .sum::<f32>()
+                    / quantized.len() as f32;
+                let chroma =
+                    (average_chroma * options.style.chroma_factor() * candidate_chroma_factor)
+                        .clamp(0.08, 0.24);
+                from_lch(0.68, chroma, target_hue)
+            }
+        };
+        let mut tone = color.to_oklch();
+        let lift = match options.style {
+            Style::Bright => 0.16,
+            Style::Material => 0.06,
+            Style::Monochromatic
+            | Style::Analogous
+            | Style::Complementary
+            | Style::Triadic
+            | Style::SplitComplementary
+            | Style::Tetradic => 0.035 * i as f32,
+            _ => 0.0,
+        };
+        tone.l = (tone.l + if background_is_dark { lift } else { -lift }).clamp(0.0, 1.0);
+        accents.push(ensure_contrast(
+            if lift == 0.0 { color } else { tone.to_rgb() },
+            background,
+            options.practical.accent_contrast(),
+        ));
+        selected_hues.push(target_hue);
+    }
+
+    let warm_accent = ensure_contrast(
+        mix_rgb(
+            accents.first().copied().unwrap_or(text),
+            accents.get(6).copied().unwrap_or(text),
+        ),
+        background,
+        options.practical.accent_contrast(),
+    );
+    if let Some(slot) = accents.get_mut(7) {
+        *slot = warm_accent;
+    }
+
+    let mut colors = BTreeMap::new();
+    add_luminance_ladder(&mut colors, background, text, variant);
+    for (slot, color) in ACCENT_SLOTS.iter().zip(accents.iter().copied()) {
+        colors.insert((*slot).to_string(), color);
+    }
+
+    let image_name = path
+        .file_stem()
+        .and_then(|name| name.to_str())
+        .map(slugify)
+        .unwrap_or_else(|| "imagen".to_string());
+    let slug = extraction_slug(&image_name, options.style, options.algorithm);
+    let scheme = Scheme {
+        name: format!(
+            "{} — {} {} {}",
+            image_name,
+            options.style.as_str(),
+            options.algorithm.as_str(),
+            index + 1
+        ),
+        slug,
+        author: "Loom".to_string(),
+        description: format!(
+            "Paleta extraída con {} ({}) y semilla {}",
+            options.algorithm.as_str(),
+            options.style.as_str(),
+            options.seed
+        ),
+        system: System::Base16,
+        variant,
+        colors,
+    };
+    let scheme = into_base24(scheme, options.practical)?;
+    scheme.validate_accessible()?;
+
+    let text_contrast = contrast_ratio(text, background);
+    let min_accent_contrast = accents
+        .iter()
+        .map(|accent| contrast_ratio(*accent, background))
+        .fold(f32::INFINITY, f32::min);
+    let hue_coherence = coherence_score(&accents, &hues);
+    Ok(Candidate {
+        scheme,
+        score: CandidateScore {
+            text_contrast,
+            min_accent_contrast,
+            hue_coherence,
+        },
+    })
+}
+
+/// Completa una copia Base16 con los fondos y acentos intensos de Base24.
+/// Un esquema Base24 conserva sus ocho roles originales.
+pub fn into_base24(mut scheme: Scheme, practical: Practical) -> Result<Scheme> {
+    scheme.validate()?;
+    if scheme.system == System::Base24 {
+        return Ok(scheme);
+    }
+    let background = scheme.colors["base00"];
+    let bg = background.to_oklch();
+    for (slot, factor) in [("base10", 0.75), ("base11", 0.50)] {
+        scheme
+            .colors
+            .insert(slot.into(), from_lch(bg.l * factor, bg.c * factor, bg.h));
+    }
+    let target = if relative_luminance(background) < 0.5 {
+        1.0
+    } else {
+        0.0
+    };
+    for (slot, source) in [
+        ("base12", "base08"),
+        ("base13", "base0a"),
+        ("base14", "base0b"),
+        ("base15", "base0c"),
+        ("base16", "base0d"),
+        ("base17", "base0e"),
+    ] {
+        let accent = scheme.colors[source].to_oklch();
+        let bright = from_lch(accent.l + (target - accent.l) * 0.28, accent.c, accent.h);
+        scheme.colors.insert(
+            slot.into(),
+            ensure_contrast(bright, background, practical.accent_contrast()),
+        );
+    }
+    scheme.system = System::Base24;
+    Ok(scheme)
+}

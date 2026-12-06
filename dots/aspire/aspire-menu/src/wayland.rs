@@ -147,7 +147,7 @@ pub fn run() -> Result<(), String> {
 }
 
 /// Configura un vigilante inotify del directorio del tema para recargar los
-/// colores en vivo cuando matugen/tinty reescriben la paleta.
+/// colores en vivo cuando aspire-core reescribe la paleta.
 ///
 /// Vigila ambos:
 /// - `~/.config/theme-engine/` (por si reescriben `colors.rasi` ahí o
@@ -443,7 +443,7 @@ struct App {
     /// `repeat_info` del compositor (rate/delay). Por defecto, los valores
     /// habituales de wlroots/MangoWC por si el compositor no lo envía.
     repeat_info: RepeatInfo,
-    /// Vigilante inotify del tema (matugen/tinty) para recargar los colores
+    /// Vigilante inotify del tema para recargar los colores
     /// en vivo sin reiniciar. `None` si el tema no se pudo vigilar.
     color_watch: Option<i32>,
 }

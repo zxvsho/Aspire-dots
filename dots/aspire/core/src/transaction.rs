@@ -60,18 +60,23 @@ impl Transaction {
 
     /// Guarda el estado actual de una ruta (archivo regular, symlink o
     /// inexistente). Llamarlo dos veces con la misma ruta no duplica.
-    pub fn snapshot_file(&mut self, path: impl AsRef<Path>) {
+    pub fn snapshot_file(&mut self, path: impl AsRef<Path>) -> Result<()> {
         let path = path.as_ref().to_path_buf();
         if !self.seen.insert(path.clone()) {
-            return;
+            return Ok(());
         }
         match std::fs::symlink_metadata(&path) {
             Ok(meta) if meta.file_type().is_symlink() => {
-                let target = std::fs::read_link(&path).ok();
+                let target =
+                    Some(std::fs::read_link(&path).with_context(|| {
+                        format!("no se pudo leer el enlace {}", path.display())
+                    })?);
                 self.entries.push(Entry::Symlink { path, target });
             }
             Ok(meta) if meta.file_type().is_file() => {
-                let content = std::fs::read(&path).ok();
+                let content = Some(std::fs::read(&path).with_context(|| {
+                    format!("no se pudo guardar el estado de {}", path.display())
+                })?);
                 let mode = file_mode(&meta);
                 self.entries.push(Entry::File {
                     path,
@@ -83,12 +88,19 @@ impl Transaction {
                 // Directorio u otro tipo: no lo tocamos ni lo borramos en
                 // un rollback. Se marca como visto para no repetirlo.
             }
-            Err(_) => self.entries.push(Entry::File {
-                path,
-                content: None,
-                mode: None,
-            }),
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+                self.entries.push(Entry::File {
+                    path,
+                    content: None,
+                    mode: None,
+                })
+            }
+            Err(error) => {
+                return Err(error)
+                    .with_context(|| format!("no se pudo inspeccionar {}", path.display()))
+            }
         }
+        Ok(())
     }
 
     /// Guarda el valor actual de una clave de `gsettings`.
@@ -271,9 +283,9 @@ mod tests {
         let absent = dir.join("new.conf");
 
         let mut tx = Transaction::new();
-        tx.snapshot_file(&file);
-        tx.snapshot_file(&link);
-        tx.snapshot_file(&absent);
+        tx.snapshot_file(&file).unwrap();
+        tx.snapshot_file(&link).unwrap();
+        tx.snapshot_file(&absent).unwrap();
 
         std::fs::write(&file, b"new").unwrap();
         std::fs::remove_file(&link).unwrap();

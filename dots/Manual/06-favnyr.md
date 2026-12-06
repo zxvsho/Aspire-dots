@@ -57,6 +57,10 @@ confirm_permanent_delete = true
 - Workspaces/pestañas se guardan en `~/.local/share/favnyr/`.
 - Temas personalizados: `~/.local/share/favnyr/themes/*.toml` (ver
   README instalado).
+- Al aplicar una paleta, Aspire Core genera y selecciona
+  `~/.local/share/favnyr/themes/aspire-core.toml` usando los colores Tinty
+  activos. Ese archivo es administrado por Aspire Core; los cambios manuales
+  se reemplazan en la siguiente aplicación de colores.
 - Atajos reasignables desde Settings.
 
 ---

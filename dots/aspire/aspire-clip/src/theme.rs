@@ -2,8 +2,8 @@
 //!
 //! Los colores salen de `~/.config/theme-engine/current/colors.rasi` vía
 //! `aspire-core` (el mismo lector que usa todo el ecosistema). El vigilante
-//! inotify (`aspire-graph::theme_watch`) los recarga en vivo al cambiar
-//! matugen/tinty.
+//! inotify (`aspire-graph::theme_watch`) los recarga en vivo al aplicar el
+//! esquema Tinty desde Aspire BG.
 
 use aspire_graph::Rgba;
 

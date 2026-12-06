@@ -41,7 +41,7 @@
     // — Logo de Arch —
     "custom/arch": {
         "format": "",
-        "on-click": "aspire-menu",
+        "on-click": "wlogout --no-span",
         "tooltip": false
     },
 
@@ -148,7 +148,7 @@
         },
         "tooltip": true,
         "tooltip-format": "Bluetooth: {status}",
-        "tooltip-format-connected": "Conectado: {device_name}",
+        "tooltip-format-connected": "Conectado: {device_alias}",
         "on-click": "kitty --class aspire-bluetui --single-instance -e bluetui",
         "interval": 5
     },

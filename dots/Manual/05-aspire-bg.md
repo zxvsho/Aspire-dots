@@ -1,10 +1,10 @@
 # Aspire BG: selector de fondos y temas
 
 Aspire BG es el selector de fondos de pantalla del entorno Aspire. Permite
-aplicar imágenes o vídeos, mantener asignaciones distintas por monitor, navegar
-por una vista de carrusel y, cuando el motor activo es Matugen, actualizar la
-paleta del escritorio a partir del fondo. El componente de interfaz usa
-Relm4 0.11 sobre GTK4 y layer-shell para Wayland.
+aplicar imágenes o vídeos, mantener asignaciones distintas por monitor y navegar
+por una vista de carrusel. También puede crear o aplicar esquemas Tinty y
+reaplicar la paleta activa. El componente de interfaz usa Relm4 0.11 sobre
+GTK4 y layer-shell para Wayland.
 
 ## Abrir la aplicación
 
@@ -31,13 +31,11 @@ guarda en `~/.cache/aspire-bg/`.
 
 Haz clic en una miniatura para aplicar el fondo. También puedes enfocar una
 miniatura con el teclado y pulsar **Enter**. Después de aplicarlo, Aspire BG
-envía una notificación de escritorio y, si está activo Matugen, actualiza la
-paleta.
+envía una notificación de escritorio. La paleta permanece sin cambios.
 
 La barra contiene:
 
-- **Matugen/Tinty**: indica el motor de color activo. El nombre aparece con
-  inicial mayúscula.
+- **Colores**: Aspire BG permite crear y aplicar esquemas Tinty.
 - **Carousel**: cambia a la vista de carrusel.
 - **Refresh**: vuelve a leer la carpeta y genera otra selección cuando el
   orden es aleatorio.
@@ -97,8 +95,7 @@ decodificador del sistema los admite.
 
 **Carousel** muestra una imagen principal centrada y hasta cuatro imágenes
 vecinas. La ventana se expande a la pantalla para centrar esta vista. La
-selección actual puede cambiarse con las flechas, `Super+H/J/K/L` o la rueda del
-ratón.
+selección actual puede cambiarse con las flechas o la rueda del ratón.
 
 - Haz clic en la imagen central para aplicar el fondo seleccionado.
 - Haz clic en una imagen lateral para seleccionarla y aplicarla.
@@ -128,29 +125,20 @@ Haz clic en un resultado para descargar el archivo completo y aplicarlo. Los
 archivos descargados se guardan en
 `~/.config/aspire-bg/wallhaven/`; las miniaturas se guardan en
 `~/.cache/aspire-bg/`. La caché de miniaturas de Wallhaven se limita a 200
-archivos o 50 MB. El acceso a la API pública no requiere una clave; si se
-configura una, se envía como `X-API-Key`.
+archivos o 50 MB.
 
 `Esc` o **Exit** cierra Aspire BG desde Wallhaven; no regresa a la cuadrícula
 local. Para volver al modo local, vuelve a abrir la aplicación.
 
-La configuración de Wallhaven se guarda en la sección `[wallhaven]` del INI:
-
-```ini
-[wallhaven]
-api_key =
-atleast = 1920x1080
-```
-
-La clave API, si se usa, queda guardada como texto en ese archivo; protégelo
-con los permisos apropiados.
+La configuración específica de Wallhaven se guarda en la sección
+`[wallhaven]` del INI. La referencia de integración y parámetros de consulta
+está en [07 — API de Wallhaven para Loom](07-theme-engine.md).
 
 ## Teclado
 
 | Teclas | Acción |
 |---|---|
 | Flechas | Mover el foco por la selección |
-| `Alt+H`, `Alt+J`, `Alt+K`, `Alt+L` | Navegar en cualquier modo: izquierda, abajo, arriba y derecha |
 | `Enter` | Aplicar el fondo enfocado en el modo local |
 | `Ctrl+R` | Actualizar la selección local |
 | `Ctrl+S` | Alternar cuadrícula/carrusel |
@@ -158,36 +146,21 @@ con los permisos apropiados.
 | `Ctrl+Z` | Ocultar o mostrar la barra del modo local |
 | `Esc` | Cerrar Aspire BG |
 
-Las flechas y los atajos `Super+H/J/K/L` funcionan aunque el puntero no esté
-encima de una miniatura. `Ctrl+S`, `Ctrl+D` y `Ctrl+Z` actúan en los modos
-locales indicados; Wallhaven tiene sus propios controles en la barra.
+Las flechas funcionan aunque el puntero no esté encima de una miniatura.
+`Ctrl+S`, `Ctrl+D` y `Ctrl+Z` actúan en los modos locales indicados;
+Wallhaven tiene sus propios controles en la barra.
 
-## Motor de color: Matugen y Tinty
+## Paleta de colores
 
-El motor de color es independiente del backend de fondos y se elige desde
-**Aspire Menu → Style → Engine**. El indicador de la barra muestra el motor
-activo.
+Los comandos de Aspire BG para esquemas Tinty incluyen:
 
-| Motor | Al aplicar un fondo |
-|---|---|
-| **Matugen** | Deriva una paleta del fondo y la aplica a los componentes configurados. |
-| **Tinty** | Conserva la paleta actual; cambiar el fondo no cambia el tema. |
-
-Matugen y Tinty escriben los colores canónicos en
-`~/.config/theme-engine/`. `aspire-core` aplica la paleta a los componentes
-configurados del escritorio y solicita las recargas necesarias. Aspire BG no
-recalcula colores al restaurar el fondo durante el inicio. Tampoco procesa
-una imagen de vídeo con Matugen.
-
-Para crear un tema Tinty a partir de una imagen:
-
-1. Abre Aspire Menu y selecciona **Style → Background → Tema base16/base24**.
-2. Elige un fondo local y pulsa **Enter**.
-3. Aspire BG crea y aplica el tema Tinty; el sistema predeterminado es
-   `base24`.
-
-También se puede crear desde la terminal con
-`aspire-bg --generate-tinty-theme IMAGEN --theme-system base16` o `base24`.
+```sh
+aspire-bg --set-tinty-theme NOMBRE
+aspire-bg --create-tinty-theme base16
+aspire-bg --create-tinty-theme base24
+aspire-bg --generate-tinty-theme IMAGEN --theme-system base16
+aspire-bg --apply-colors
+```
 
 ## Configuración, caché y compatibilidad
 
@@ -198,7 +171,7 @@ También se puede crear desde la terminal con
 - Si no existe el INI de Aspire BG pero sí el de Waypaper, se importa una vez
   la configuración anterior. El antiguo `post_command` que ejecutaba
   `cambio_color.sh` se vacía durante esa migración; la gestión de colores
-  corresponde ahora a Aspire BG y `aspire-core`.
+  corresponde a Aspire BG y `aspire-core`.
 
 Los errores de aplicación se informan con una notificación de escritorio y
 por `stderr`. La notificación de éxito depende de `notify-send`; para verla,
@@ -213,7 +186,6 @@ aspire-bg --random
 aspire-bg --next
 aspire-bg --wallpaper IMAGEN
 aspire-bg --apply-colors
-aspire-bg --set-engine matugen|tinty
 aspire-bg --set-tinty-theme NOMBRE
 aspire-bg --create-tinty-theme [base16|base24]
 aspire-bg --generate-tinty-theme IMAGEN [--theme-system base16|base24]
@@ -253,7 +225,7 @@ aspire-bg --version
 | Folder no abre | Comprueba que `aspire-files` esté instalado y accesible por `PATH`. |
 | No se aplican fondos distintos por monitor | Usa un backend con aplicación por salida; `wallutils`, `linux-wallpaperengine`, `feh` y `xwallpaper` no lo permiten aquí. |
 | No se ve la notificación de éxito | Comprueba `notify-send` y el servicio de notificaciones, por ejemplo Mako. |
-| Matugen no cambia los colores | Comprueba que Matugen esté instalado, que el fondo exista y que Matugen sea el motor activo. |
+| Quiero cambiar los colores | Usa `aspire-bg --set-tinty-theme NOMBRE` o `aspire-bg --apply-colors`. |
 
 Para las opciones exactas de desarrollo, las dependencias y el flujo interno,
 consulta el [README de Aspire BG](../aspire/aspire-bg/README.md).

@@ -1,9 +1,7 @@
 #!/usr/bin/env bash
 # rofi-menu.sh
 # Menú único de rofi (script mode) — sin parpadeo entre niveles, rápido.
-# ALCANCE ACTUAL (prueba de concepto para el video): Menu -> Style -> Engine
-# El resto del árbol (Theme/Launcher/Powermenu/Font) se agrega después
-# siguiendo el mismo patrón de la función mostrar_nivel().
+# Menú único de rofi (script mode), sin parpadeo entre niveles.
 #
 # TÍTULO DE NIVEL: el script sigue mandando \0prompt con el nombre de
 # cada nivel (Search/Style/Engine) por si se quiere recuperar más
@@ -28,18 +26,7 @@
 
 set -u
 
-SCRIPT_DIR="$HOME/.dots/scripts"
-ASPIRE_BG="$HOME/.local/bin/aspire-bg"
-ACTIVE_FILE="$HOME/.config/color-engine/active"
-
 # --- helpers -----------------------------------------------------------
-
-engine_activo() {
-    local engine
-    engine=$(head -n1 "$ACTIVE_FILE" 2>/dev/null | sed 's/^[[:space:]]*//;s/[[:space:]]*$//')
-    [[ -z "$engine" ]] && engine="matugen"
-    echo "$engine"
-}
 
 # emitir_prompt <texto> — todos los niveles se comportan igual: el nombre
 # del nivel (incluido "Search" en root) va en el widget "prompt", sin
@@ -110,38 +97,12 @@ mostrar_style() {
     emitir_hotkeys
     mostrar_filas_submenu \
         "󰋩" "Background" \
-        "󰈊" "Engine" \
         "󰢵" "Theme" \
         "󰑣" "Launcher" \
         "󰐥" "Powermenu" \
         "󰕰" "Menu Bar" \
         "󰛖" "Font" \
         "󰘮" "Custom"
-}
-
-mostrar_engine() {
-    local activo
-    activo=$(engine_activo)
-
-    emitir_prompt "Engine"
-    emitir_data "engine"
-    emitir_hotkeys
-
-    # Matugen/Tinty son acciones finales, no submenús: sin "›". Los
-    # nombres mostrados son "Dynamic Color" (matugen) y "Theme Managers"
-    # (tinty); el motor real lo aplica aspire-bg.
-    # matugen/tinty, solo cambia el texto en pantalla.
-    if [[ "$activo" == "matugen" ]]; then
-        echo "󰃣 Dynamic Color ✓"
-    else
-        echo "󰃣 Dynamic Color"
-    fi
-
-    if [[ "$activo" == "tinty" ]]; then
-        echo "󰓡 Theme Managers ✓"
-    else
-        echo "󰓡 Theme Managers"
-    fi
 }
 
 # --- despacho --------------------------------------------------------------
@@ -157,7 +118,6 @@ seleccion_real="${ROFI_INFO:-${1:-}}"
 if [[ "$retv" == "10" ]]; then
     # kb-custom-1 = Control+h (ver rofi-menu.rasi): retrocede un nivel.
     case "$nivel" in
-        engine) nivel="style" ;;
         style)  nivel="root" ;;
         *)      nivel="root" ;;
     esac
@@ -175,23 +135,8 @@ elif [[ "$retv" == "1" ]]; then
             ;;
         style)
             case "$seleccion" in
-                Engine) nivel="engine" ;;
                 Background|Theme|Launcher|Powermenu|"Menu Bar"|Font|Custom)
                     nivel="style"
-                    ;;
-            esac
-            ;;
-        engine)
-            case "$seleccion" in
-                "󰃣 Dynamic Color"|"󰃣 Dynamic Color ✓")
-                    "$ASPIRE_BG" --set-engine matugen >/dev/null 2>&1 &
-                    disown
-                    exit 0
-                    ;;
-                "󰓡 Theme Managers"|"󰓡 Theme Managers ✓")
-                    "$ASPIRE_BG" --set-engine tinty >/dev/null 2>&1 &
-                    disown
-                    exit 0
                     ;;
             esac
             ;;
@@ -201,6 +146,5 @@ fi
 case "$nivel" in
     root)   mostrar_root ;;
     style)  mostrar_style ;;
-    engine) mostrar_engine ;;
     *)      mostrar_root ;;
 esac

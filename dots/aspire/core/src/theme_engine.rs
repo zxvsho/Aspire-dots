@@ -1,26 +1,23 @@
 //! Motor de color del dotfile.
 //!
-//! Vive en `aspire-core` (sin GUI) y su **dueño/usuario principal es
-//! `aspire-bg`**: un único sitio decide la paleta y la reparte:
+//! Vive en `aspire-core` (sin GUI). Loom edita y aplica la paleta; `aspire-bg`
+//! la vuelve a aplicar al cambiar fondos cuando se solicita:
 //!
-//! - **matugen**: extrae la paleta del wallpaper y aporta sus roles a las
-//!   plantillas Rust.
-//! - **tinty**: lee los slots ANSI del esquema como datos y los aporta a las
-//!   plantillas Rust. Con tinty el wallpaper **no** cambia la paleta.
+//! - **tinty**: aplica esquemas Base16/Base24 y aporta sus slots a las
+//!   plantillas Rust. Loom puede generar un esquema de usuario desde un fondo.
 //!
 //! La paleta semántica y los slots ANSI son los que leen waybar, rofi,
 //! aspire-menu, aspire-bg, mako y las plantillas locales.
 
 use anyhow::{bail, Context, Result};
-use serde_json::Value;
+use serde::{Deserialize, Serialize};
 use std::collections::HashMap;
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use std::process::{Command, Stdio};
 use std::sync::atomic::{AtomicU64, Ordering};
 
-
-pub use crate::reload::{mango_target_handled, TargetCfg, waybar_target_handled};
+pub use crate::reload::{mango_target_handled, waybar_target_handled, TargetCfg};
 
 static RENDER_ID: AtomicU64 = AtomicU64::new(0);
 
@@ -38,34 +35,71 @@ fn config_dir() -> Result<PathBuf> {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Engine {
-    Matugen,
     Tinty,
 }
 
 impl Engine {
     pub fn as_str(self) -> &'static str {
         match self {
-            Engine::Matugen => "matugen",
             Engine::Tinty => "tinty",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value.trim().to_lowercase().as_str() {
-            "matugen" => Some(Engine::Matugen),
             "tinty" => Some(Engine::Tinty),
             _ => None,
         }
     }
 }
 
-/// Motor activo (`~/.config/color-engine/active`). Por defecto matugen.
-pub fn active_engine() -> Engine {
-    Engine::parse(&crate::state::active_engine_str()).unwrap_or(Engine::Matugen)
+fn yaml_escape(value: &str) -> String {
+    value
+        .chars()
+        .map(|character| match character {
+            '"' => "\\\"".to_string(),
+            '\\' => "\\\\".to_string(),
+            '\n' | '\r' => " ".to_string(),
+            character => character.to_string(),
+        })
+        .collect()
 }
 
-pub fn set_active_engine(engine: Engine) -> Result<()> {
-    crate::state::set_active_engine_str(engine.as_str())
+#[derive(Debug, Clone, Serialize, Deserialize)]
+#[serde(default)]
+pub struct TintyOptions {
+    pub system: String,
+    pub variant: String,
+}
+
+impl Default for TintyOptions {
+    fn default() -> Self {
+        Self {
+            system: "base24".to_string(),
+            variant: "dark".to_string(),
+        }
+    }
+}
+
+impl TintyOptions {
+    pub fn validate(&self) -> Result<()> {
+        if !matches!(self.system.as_str(), "base16" | "base24") {
+            bail!("sistema Tinty inválido: {} (base16|base24)", self.system);
+        }
+        if !matches!(self.variant.as_str(), "dark" | "light") {
+            bail!("variante Tinty inválida: {} (dark|light)", self.variant);
+        }
+        Ok(())
+    }
+}
+
+/// Aspire usa Tinty como único motor de temas.
+pub fn active_engine() -> Engine {
+    Engine::Tinty
+}
+
+pub fn set_active_engine(_engine: Engine) -> Result<()> {
+    crate::state::set_active_engine_str(Engine::Tinty.as_str())
 }
 
 pub fn tinty_scheme() -> Option<String> {
@@ -119,6 +153,67 @@ impl Rgb {
             b: ((self.b as u32 * a + other.b as u32 * b) / 100) as u8,
         }
     }
+
+    pub fn to_hsl(self) -> (f32, f32, f32) {
+        let r = self.r as f32 / 255.0;
+        let g = self.g as f32 / 255.0;
+        let b = self.b as f32 / 255.0;
+        let max = r.max(g).max(b);
+        let min = r.min(g).min(b);
+        let delta = max - min;
+        let lightness = (max + min) / 2.0;
+
+        if delta == 0.0 {
+            return (0.0, 0.0, lightness * 100.0);
+        }
+
+        let saturation = delta / (1.0 - (2.0 * lightness - 1.0).abs());
+        let hue = if max == r {
+            ((g - b) / delta).rem_euclid(6.0)
+        } else if max == g {
+            (b - r) / delta + 2.0
+        } else {
+            (r - g) / delta + 4.0
+        };
+
+        (hue * 60.0, saturation * 100.0, lightness * 100.0)
+    }
+
+    pub fn from_hsl(hue: f32, saturation: f32, lightness: f32) -> Self {
+        let hue = if hue.is_finite() {
+            hue.rem_euclid(360.0) / 60.0
+        } else {
+            0.0
+        };
+        let saturation = if saturation.is_finite() {
+            saturation.clamp(0.0, 100.0) / 100.0
+        } else {
+            0.0
+        };
+        let lightness = if lightness.is_finite() {
+            lightness.clamp(0.0, 100.0) / 100.0
+        } else {
+            0.0
+        };
+        let chroma = (1.0 - (2.0 * lightness - 1.0).abs()) * saturation;
+        let second = chroma * (1.0 - (hue.rem_euclid(2.0) - 1.0).abs());
+        let (r, g, b) = match hue as u8 {
+            0 => (chroma, second, 0.0),
+            1 => (second, chroma, 0.0),
+            2 => (0.0, chroma, second),
+            3 => (0.0, second, chroma),
+            4 => (second, 0.0, chroma),
+            _ => (chroma, 0.0, second),
+        };
+        let offset = lightness - chroma / 2.0;
+        let channel = |value: f32| ((value + offset) * 255.0).round().clamp(0.0, 255.0) as u8;
+
+        Self {
+            r: channel(r),
+            g: channel(g),
+            b: channel(b),
+        }
+    }
 }
 
 /// Los 7 colores que consumen los componentes del dotfile.
@@ -138,51 +233,6 @@ pub struct Palette {
 }
 
 impl Palette {
-    /// Roles de matugen tal como los usa la plantilla de rofi del dotfile,
-    /// para que el resultado sea idéntico al de antes.
-    fn from_matugen(json: &Value) -> Result<Self> {
-        let role = |name: &str| -> Option<Rgb> {
-            let entry = json.get("colors")?.get(name)?.get("default")?;
-            let hex = entry.get("hex").or_else(|| entry.get("color"))?.as_str()?;
-            Rgb::from_hex(hex)
-        };
-        let ansi_roles = [
-            ("background", "background"),
-            ("error", "error"),
-            ("secondary", "primary_container"),
-            ("tertiary", "primary"),
-            ("primary", "primary"),
-            ("on_background", "on_background"),
-            ("secondary_container", "surface_container"),
-            ("surface", "background"),
-            ("surface_container", "background"),
-            ("error", "error"),
-            ("secondary_fixed", "primary_container"),
-            ("tertiary_fixed", "primary"),
-            ("primary_container", "primary"),
-            ("on_surface", "on_background"),
-            ("on_surface_variant", "on_background"),
-            ("outline", "surface_container"),
-        ];
-        let selected = role("primary").context("matugen no devolvió primary")?;
-        Ok(Self {
-            background: role("background").context("matugen no devolvió background")?,
-            background_alt: role("surface_container")
-                .context("matugen no devolvió surface_container")?,
-            foreground: role("on_background").context("matugen no devolvió on_background")?,
-            selected,
-            // matugen no tiene un rol de acento distinto para el borde; usa el de selección.
-            focus: selected,
-            selectedtext: Rgb::from_hex("#000000").unwrap(),
-            active: role("primary_container").context("matugen no devolvió primary_container")?,
-            urgent: role("error").context("matugen no devolvió error")?,
-            ansi: std::array::from_fn(|index| {
-                let (preferred, fallback) = ansi_roles[index];
-                role(preferred).or_else(|| role(fallback))
-            }),
-        })
-    }
-
     /// Slots ANSI según la sección 14 de aspire-themes-spec.md.
     pub fn from_tinty_slots(slots: &HashMap<String, String>) -> Option<Self> {
         let get = |key: &str| slots.get(key).and_then(|s| Rgb::from_hex(s));
@@ -282,6 +332,7 @@ impl Palette {
     pub fn write(&self, engine: Engine) -> Result<()> {
         self.write_files(engine)?;
         render_templates(&self.template_tokens())?;
+        crate::editor_targets::apply(self)?;
         Ok(())
     }
 
@@ -341,23 +392,12 @@ impl Palette {
         );
         std::fs::write(wob_dir.join("wob.ini"), wob_cfg).context("no se pudo escribir wob.ini")?;
 
-        // rofi importa colors/matugen-wallpaper.rasi; antes era un enlace
-        // que creaba color-engine.sh. Lo recreamos como enlace a la paleta.
-        let rofi_dir = config_dir()?.join("rofi/colors");
-        if rofi_dir.is_dir() {
-            let link = rofi_dir.join("matugen-wallpaper.rasi");
-            if std::fs::symlink_metadata(&link).is_ok() {
-                let _ = std::fs::remove_file(&link);
-            }
-            #[cfg(unix)]
-            {
-                let _ = std::os::unix::fs::symlink(dir.join("colors.rasi"), &link);
-            }
-        }
+        crate::favnyr_theme::apply(self)?;
+
         Ok(())
     }
 
-    /// Recolorea los componentes que no generan matugen/tinty.
+    /// Aplica la paleta a los componentes compartidos del sistema.
     pub fn apply_system(&self) -> Result<()> {
         self.apply_system_files()?;
         crate::reload::reload_all(&crate::reload::Ctx {
@@ -405,7 +445,6 @@ impl Palette {
             out.push('\n');
         }
         std::fs::write(&path, out).context("no se pudo escribir la configuración de mako")?;
-        run("makoctl", &["reload"]);
         Ok(())
     }
 }
@@ -413,6 +452,75 @@ impl Palette {
 pub fn apply_mango_palette(palette: &Palette) -> Result<()> {
     let values = mango_color_values(palette);
     crate::mango_config::apply_mango_colors(&values)
+}
+
+pub fn apply_mango_borders(palette: &Palette) -> Result<()> {
+    let values = mango_color_values(palette);
+    crate::mango_config::apply_mango_colors(&values[1..])
+}
+
+pub fn read_applied_palette() -> Result<Option<Palette>> {
+    let path = config_dir()?.join("theme-engine/colors.rasi");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(None),
+        Err(error) => {
+            return Err(error).with_context(|| format!("no se pudo leer {}", path.display()))
+        }
+    };
+    let settings = crate::color_settings::ColorSettings::load()?;
+    parse_palette_rasi(&text, settings.overrides.focus.as_deref()).map(Some)
+}
+
+fn parse_palette_rasi(text: &str, focus_override: Option<&str>) -> Result<Palette> {
+    let mut colors = HashMap::new();
+    for line in text.lines() {
+        let Some((name, value)) = line.trim().split_once(':') else {
+            continue;
+        };
+        let value = value.trim().strip_suffix(';').unwrap_or(value.trim());
+        if value.starts_with('#') {
+            colors.insert(name.trim().to_string(), value.to_string());
+        }
+    }
+
+    let color = |name: &str| -> Result<Rgb> {
+        let value = colors
+            .get(name)
+            .with_context(|| format!("falta el color `{name}` en colors.rasi"))?;
+        let hex = value.trim_start_matches('#');
+        let hex = match hex.len() {
+            6 => hex,
+            8 => &hex[..6],
+            _ => bail!("color inválido para `{name}` en colors.rasi: {value}"),
+        };
+        Rgb::from_hex(hex).with_context(|| format!("color inválido para `{name}`: {value}"))
+    };
+    let selected = color("selected")?;
+    let focus = focus_override
+        .map(|value| {
+            Rgb::from_hex(value).with_context(|| format!("color inválido para focus: {value}"))
+        })
+        .transpose()?
+        .unwrap_or(selected);
+    let mut ansi = [None; 16];
+    for (index, slot) in ansi.iter_mut().enumerate() {
+        let key = format!("color{index}");
+        if colors.contains_key(&key) {
+            *slot = Some(color(&key)?);
+        }
+    }
+    Ok(Palette {
+        background: color("background")?,
+        background_alt: color("background-alt")?,
+        foreground: color("foreground")?,
+        selected,
+        selectedtext: color("selectedtext")?,
+        active: color("active")?,
+        urgent: color("urgent")?,
+        focus,
+        ansi,
+    })
 }
 
 fn mango_color_values(palette: &Palette) -> [(&'static str, u32); 10] {
@@ -457,7 +565,18 @@ pub fn render_templates_deferred(
     std::fs::create_dir_all(&root)
         .with_context(|| format!("no se pudo crear {}", root.display()))?;
 
-    let mut sources: Vec<PathBuf> = Vec::new();
+    let sources = template_sources(&root);
+    let include_neovim = crate::color_settings::ColorSettings::load()?
+        .applications
+        .neovim;
+    if sources.is_empty() && !include_neovim {
+        return Ok(None);
+    }
+    render_templates_in_journal(&root, &sources, tokens).map(Some)
+}
+
+fn template_sources(root: &Path) -> Vec<PathBuf> {
+    let mut sources = Vec::new();
     if let Some(id) = active_theme_id() {
         if let Some(pkg) = crate::themes::find_theme(&id) {
             let td = pkg.root.join("templates");
@@ -470,10 +589,27 @@ pub fn render_templates_deferred(
     if global.is_dir() {
         sources.push(global);
     }
-    if sources.is_empty() {
-        return Ok(None);
+    sources
+}
+
+pub fn template_outputs() -> Result<Vec<String>> {
+    let mut outputs = std::collections::BTreeSet::from(["nvim-palette.lua".to_string()]);
+    for dir in template_sources(&config_dir()?.join("theme-engine")) {
+        for entry in std::fs::read_dir(dir)? {
+            let entry = entry?;
+            if entry.file_type()?.is_file() {
+                if let Some(name) = entry
+                    .file_name()
+                    .to_str()
+                    .and_then(|s| s.strip_suffix(".tpl"))
+                    .filter(|name| valid_template_name(name))
+                {
+                    outputs.insert(name.into());
+                }
+            }
+        }
     }
-    render_templates_in_journal(&root, &sources, tokens).map(Some)
+    Ok(outputs.into_iter().collect())
 }
 
 /// Journal de un render: permite deshacer el intercambio de `current` y
@@ -518,9 +654,7 @@ impl RenderJournal {
     pub fn rollback(self) -> Result<()> {
         match self.previous_target {
             Some(target) => {
-                let pending = self
-                    .root
-                    .join(format!(".current-rollback-{}", render_id()));
+                let pending = self.root.join(format!(".current-rollback-{}", render_id()));
                 create_symlink(&target, &pending).with_context(|| {
                     format!(
                         "no se pudo recrear el enlace temporal {}",
@@ -528,10 +662,7 @@ impl RenderJournal {
                     )
                 })?;
                 std::fs::rename(&pending, &self.current).with_context(|| {
-                    format!(
-                        "no se pudo restaurar el enlace {}",
-                        self.current.display()
-                    )
+                    format!("no se pudo restaurar el enlace {}", self.current.display())
                 })?;
             }
             None => {
@@ -544,9 +675,6 @@ impl RenderJournal {
 }
 
 fn active_theme_id() -> Option<String> {
-    if active_engine() != Engine::Tinty {
-        return None;
-    }
     let scheme = tinty_scheme()?;
     let after = scheme.split_once('-')?.1;
     let id = after.strip_prefix("aspire-").unwrap_or(after);
@@ -559,7 +687,7 @@ fn render_templates_in(
     sources: &[PathBuf],
     tokens: &HashMap<String, String>,
 ) -> Result<PathBuf> {
-    let journal = render_templates_in_journal(root, sources, tokens)?;
+    let journal = render_templates_in_journal_with_targets(root, sources, tokens, false, None)?;
     let current = journal.current().to_path_buf();
     journal.finalize();
     Ok(current)
@@ -569,6 +697,25 @@ fn render_templates_in_journal(
     root: &Path,
     sources: &[PathBuf],
     tokens: &HashMap<String, String>,
+) -> Result<RenderJournal> {
+    let neovim_enabled = crate::color_settings::ColorSettings::load()?
+        .applications
+        .neovim;
+    render_templates_in_journal_with_targets(
+        root,
+        sources,
+        tokens,
+        neovim_enabled,
+        active_theme_id(),
+    )
+}
+
+fn render_templates_in_journal_with_targets(
+    root: &Path,
+    sources: &[PathBuf],
+    tokens: &HashMap<String, String>,
+    neovim_enabled: bool,
+    active_theme: Option<String>,
 ) -> Result<RenderJournal> {
     let root = std::fs::canonicalize(root)
         .with_context(|| format!("no se pudo resolver {}", root.display()))?;
@@ -619,13 +766,17 @@ fn render_templates_in_journal(
                 Some(n) if valid_template_name(n) => n.to_string(),
                 _ => continue,
             };
+            if !template_enabled_for_targets(&output_name, neovim_enabled) {
+                continue;
+            }
             if !seen.insert(output_name.clone()) {
                 continue; // ya aportado por una fuente de mayor prioridad
             }
             collected.push((output_name, path));
         }
     }
-    if collected.is_empty() {
+    let include_neovim = neovim_enabled && !seen.contains("nvim-palette.lua");
+    if collected.is_empty() && !include_neovim {
         bail!("no hay plantillas .tpl en las fuentes configuradas");
     }
 
@@ -637,18 +788,48 @@ fn render_templates_in_journal(
         .with_context(|| format!("no se pudo crear staging {}", staging.display()))?;
 
     let render_result = (|| -> Result<()> {
+        let settings = crate::color_settings::ColorSettings::load()?;
+        let render = |name: &str, input: &str| {
+            if let Some(overrides) = settings.template_ansi.get(name) {
+                let mut local = tokens.clone();
+                for (key, value) in overrides {
+                    if key
+                        .strip_prefix("color")
+                        .and_then(|i| i.parse::<u8>().ok())
+                        .is_some_and(|i| i < 16)
+                    {
+                        let color = Rgb::from_hex(value)
+                            .with_context(|| format!("color inválido para {name}/{key}"))?;
+                        local.insert(key.clone(), format!("#{}", color.hex()));
+                    }
+                }
+                render_template(input, &local)
+            } else {
+                render_template(input, tokens)
+            }
+        };
         for (output_name, source) in &collected {
             let template = std::fs::read_to_string(source)
                 .with_context(|| format!("no se pudo leer la plantilla {}", source.display()))?;
-            let output = render_template(&template, tokens)
+            let output = render(output_name, &template)
                 .with_context(|| format!("error al renderizar {}", source.display()))?;
             validate_rendered_output(output_name, &output)?;
             std::fs::write(staging.join(output_name), output)
                 .with_context(|| format!("no se pudo escribir {} en staging", output_name))?;
         }
+        if include_neovim {
+            let output = render(
+                "nvim-palette.lua",
+                include_str!("../templates/nvim-palette.lua.tpl"),
+            )
+            .context("no se pudo renderizar la plantilla integrada de Neovim")?;
+            validate_rendered_output("nvim-palette.lua", &output)?;
+            std::fs::write(staging.join("nvim-palette.lua"), output)
+                .context("no se pudo escribir nvim-palette.lua")?;
+        }
         validate_staging(&staging)?;
         // include/ del tema activo: copia verbatim (sin tokens).
-        if let Some(id) = active_theme_id() {
+        if let Some(id) = active_theme {
             if let Some(pkg) = crate::themes::find_theme(&id) {
                 let inc = pkg.root.join("include");
                 if inc.is_dir() {
@@ -657,6 +838,12 @@ fn render_templates_in_journal(
                             let path = entry.path();
                             if path.is_file() {
                                 if let Some(name) = path.file_name() {
+                                    if !template_enabled_for_targets(
+                                        name.to_string_lossy().as_ref(),
+                                        neovim_enabled,
+                                    ) {
+                                        continue;
+                                    }
                                     let _ = std::fs::copy(&path, staging.join(name));
                                 }
                             }
@@ -730,6 +917,10 @@ fn render_id() -> String {
         .as_nanos();
     let sequence = RENDER_ID.fetch_add(1, Ordering::Relaxed);
     format!("{}-{timestamp}-{sequence}", std::process::id())
+}
+
+fn template_enabled_for_targets(name: &str, neovim_enabled: bool) -> bool {
+    neovim_enabled || !matches!(name, "nvim-palette.lua" | "nvim-colorscheme.lua")
 }
 
 fn valid_template_name(name: &str) -> bool {
@@ -825,8 +1016,165 @@ fn remove_render_path(path: &Path) -> Result<()> {
 mod tests {
     use super::*;
 
+    #[test]
+    fn rgb_hsl_conversion_round_trips_and_clamps_slider_ranges() {
+        let orange = Rgb::from_hex("#d45e2a").unwrap();
+        let (hue, saturation, lightness) = orange.to_hsl();
+        assert_eq!(Rgb::from_hsl(hue, saturation, lightness), orange);
+        assert_eq!(Rgb::from_hsl(0.0, 100.0, 50.0), Rgb { r: 255, g: 0, b: 0 });
+        assert_eq!(
+            Rgb::from_hsl(120.0, 100.0, 50.0),
+            Rgb { r: 0, g: 255, b: 0 }
+        );
+        assert_eq!(
+            Rgb::from_hsl(240.0, 100.0, 50.0),
+            Rgb { r: 0, g: 0, b: 255 }
+        );
+        assert_eq!(Rgb::from_hsl(0.0, 200.0, -10.0), Rgb { r: 0, g: 0, b: 0 });
+    }
+
+    #[test]
+    fn palette_conversion_exposes_only_the_requested_tinty_slots() {
+        let slots = parse_tinty_yaml_slots(include_str!("../tests/fixtures/dracula-base24.yaml"));
+        let palette = Palette::from_tinty_slots(&slots).unwrap();
+        let base16 = tinty_slots_from_palette(&palette, "base16").unwrap();
+        let base24 = tinty_slots_from_palette(&palette, "base24").unwrap();
+
+        assert_eq!(base16.len(), 16);
+        assert!(!base16.contains_key("base10"));
+        assert_eq!(base24.len(), 24);
+        assert!(base24.contains_key("base17"));
+        assert!(!base24.contains_key("foreground"));
+        assert!(tinty_slots_from_palette(&palette, "base32").is_err());
+    }
+
+    #[test]
+    fn extracts_an_image_palette_without_installing_a_tinty_scheme() {
+        let path =
+            std::env::temp_dir().join(format!("aspire-tinty-extract-{}.png", std::process::id()));
+        let image = image::RgbaImage::from_pixel(8, 8, image::Rgba([190, 60, 90, 255]));
+        image.save(&path).unwrap();
+        let options = TintyOptions {
+            system: "base16".to_string(),
+            variant: "dark".to_string(),
+        };
+
+        let palette = extract_tinty_palette_from_image(&path, &options).unwrap();
+
+        assert!(palette.ansi.iter().all(Option::is_some));
+        std::fs::remove_file(path).unwrap();
+    }
+
+    #[test]
+    fn ghostty_theme_renders_background_foreground_and_all_ansi_slots() {
+        let ansi = std::array::from_fn(|index| {
+            Some(Rgb {
+                r: index as u8,
+                g: index as u8,
+                b: index as u8,
+            })
+        });
+        let palette = Palette {
+            background: Rgb::from_hex("#000000").unwrap(),
+            background_alt: Rgb::from_hex("#111111").unwrap(),
+            foreground: Rgb::from_hex("#ffffff").unwrap(),
+            selected: Rgb::from_hex("#444444").unwrap(),
+            selectedtext: Rgb::from_hex("#000000").unwrap(),
+            active: Rgb::from_hex("#444444").unwrap(),
+            urgent: Rgb::from_hex("#ff0000").unwrap(),
+            focus: Rgb::from_hex("#444444").unwrap(),
+            ansi,
+        };
+
+        let rendered = render_ghostty_theme(&palette);
+
+        assert!(rendered
+            .starts_with("background = #000000\nforeground = #070707\ncursor-color = #040404\n\n"));
+        assert_eq!(
+            rendered
+                .lines()
+                .filter(|line| line.starts_with("palette = "))
+                .count(),
+            16
+        );
+        assert!(rendered.contains("palette = 15=#0f0f0f\n"));
+    }
+
+    #[test]
+    fn neovim_template_outputs_follow_the_application_target() {
+        assert!(template_enabled_for_targets("nvim-palette.lua", true));
+        assert!(!template_enabled_for_targets("nvim-palette.lua", false));
+        assert!(!template_enabled_for_targets("nvim-colorscheme.lua", false));
+        assert!(template_enabled_for_targets("colors.rasi", false));
+    }
+
     fn test_directory() -> PathBuf {
         std::env::temp_dir().join(format!("aspire-core-theme-test-{}", render_id()))
+    }
+
+    #[test]
+    fn tinty_edits_only_user_copies_and_never_mutates_source_themes() {
+        let home = test_directory();
+        let source = home
+            .join(".local/share/tinted-theming/tinty/custom-schemes/base16/aspire-example.yaml");
+        std::fs::create_dir_all(source.parent().unwrap()).unwrap();
+        let original = r##"system: "base16"
+name: "Aspire example"
+author: "Aspire"
+variant: "dark"
+palette:
+  base00: "#112233"
+  base01: "#223344"
+"##;
+        std::fs::write(&source, original).unwrap();
+
+        assert!(edit_tinty_color_in(&home, "base16-aspire-example", "base00", "#abcdef").is_err());
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), original);
+
+        let user_scheme = fork_tinty_scheme_in(&home, "base16-aspire-example", "my-theme").unwrap();
+        assert_eq!(user_scheme, "base16-user-my-theme");
+        let user_copy =
+            home.join(".local/share/tinted-theming/tinty/custom-schemes/base16/user-my-theme.yaml");
+        let copied = std::fs::read_to_string(&user_copy).unwrap();
+        assert!(copied.contains("name: \"Loom user my theme\""));
+        assert!(copied.contains("author: \"Loom user\""));
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), original);
+
+        edit_tinty_color_in(&home, &user_scheme, "base00", "#abcdef").unwrap();
+        assert!(std::fs::read_to_string(&user_copy)
+            .unwrap()
+            .contains("base00: \"#abcdef\""));
+        assert_eq!(std::fs::read_to_string(&source).unwrap(), original);
+        assert!(fork_tinty_scheme_in(&home, "base16-aspire-example", "my-theme").is_err());
+
+        std::fs::remove_dir_all(home).unwrap();
+    }
+
+    #[test]
+    fn importing_tinty_scheme_creates_a_unique_validated_user_copy() {
+        let home = test_directory();
+        let yaml = r##"system: "base16"
+name: "Source theme"
+palette:
+  base00: "#000000"
+  base01: "#111111"
+  base05: "#eeeeee"
+  base08: "#ff0000"
+  base0D: "#0000ff"
+"##;
+
+        let imported = import_tinty_scheme_in(&home, "My Imported theme", "base16", yaml).unwrap();
+        assert_eq!(imported, "base16-user-my-imported-theme");
+        let path = home.join(
+            ".local/share/tinted-theming/tinty/custom-schemes/base16/user-my-imported-theme.yaml",
+        );
+        let contents = std::fs::read_to_string(path).unwrap();
+        assert!(contents.contains("name: \"My Imported theme\""));
+        assert!(contents.contains("author: \"Loom\""));
+        assert!(import_tinty_scheme_in(&home, "My Imported theme", "base16", yaml).is_err());
+        assert!(import_tinty_scheme_in(&home, "Invalid", "base32", yaml).is_err());
+
+        std::fs::remove_dir_all(home).unwrap();
     }
 
     #[test]
@@ -839,6 +1187,28 @@ mod tests {
             render_template("background=${bg}\nlast=${color15}\n", &tokens).unwrap(),
             "background=#112233\nlast=#aabbcc\n"
         );
+    }
+
+    #[test]
+    fn reads_applied_rasi_palette_and_focus_override() {
+        let palette = parse_palette_rasi(
+            "* {\n\
+             background: #101112FF;\n\
+             background-alt: #202122FF;\n\
+             foreground: #f0f1f2FF;\n\
+             selected: #aabbccFF;\n\
+             selectedtext: #010203FF;\n\
+             active: #304050FF;\n\
+             urgent: #d04050FF;\n\
+             color4: #123456FF;\n\
+             }\n",
+            Some("#654321"),
+        )
+        .unwrap();
+        assert_eq!(palette.background, Rgb::from_hex("#101112").unwrap());
+        assert_eq!(palette.focus, Rgb::from_hex("#654321").unwrap());
+        assert_eq!(palette.ansi[4], Some(Rgb::from_hex("#123456").unwrap()));
+        assert_eq!(palette.ansi[3], None);
     }
 
     #[test]
@@ -997,7 +1367,7 @@ mod tests {
     }
 
     #[test]
-    fn mango_focused_border_uses_matugen_primary_role() {
+    fn mango_focused_border_uses_tinty_theme_focus() {
         let palette = Palette {
             background: Rgb::from_hex("#282a36").unwrap(),
             background_alt: Rgb::from_hex("#21222c").unwrap(),
@@ -1158,9 +1528,14 @@ mod tests {
         let previous = std::fs::read_link(&current).unwrap();
 
         let next_tokens = HashMap::from([("bg".to_string(), "#445566".to_string())]);
-        let journal =
-            render_templates_in_journal(&root, std::slice::from_ref(&templates), &next_tokens)
-                .unwrap();
+        let journal = render_templates_in_journal_with_targets(
+            &root,
+            std::slice::from_ref(&templates),
+            &next_tokens,
+            false,
+            None,
+        )
+        .unwrap();
         let new_target = std::fs::read_link(&current).unwrap();
         assert_ne!(previous, new_target);
         assert_eq!(
@@ -1221,15 +1596,6 @@ fn hex_digit(byte: u8) -> Option<u8> {
     }
 }
 
-fn run(program: &str, args: &[&str]) {
-    let _ = Command::new(program)
-        .args(args)
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
-}
-
 // ---------------------------------------------------------------------------
 // tinty
 // ---------------------------------------------------------------------------
@@ -1239,14 +1605,38 @@ fn tinty_scripts_dir() -> Result<PathBuf> {
 }
 
 fn tinty_custom_scheme_path(scheme: &str) -> Result<Option<PathBuf>> {
+    Ok(tinty_custom_scheme_path_in(&home()?, scheme))
+}
+
+fn tinty_custom_scheme_path_in(home: &Path, scheme: &str) -> Option<PathBuf> {
     let Some((system @ ("base16" | "base24"), slug)) = scheme.split_once('-') else {
-        return Ok(None);
+        return None;
     };
-    let path = home()?
+    let path = home
         .join(".local/share/tinted-theming/tinty/custom-schemes")
         .join(system)
         .join(format!("{slug}.yaml"));
-    Ok(path.is_file().then_some(path))
+    path.is_file().then_some(path)
+}
+
+fn tinty_yaml_source_path(home: &Path, scheme: &str) -> Result<PathBuf> {
+    let (system, slug) = scheme
+        .split_once('-')
+        .filter(|(system, slug)| matches!(*system, "base16" | "base24") && !slug.is_empty())
+        .with_context(|| format!("esquema tinty no válido: {scheme}"))?;
+    if let Some(path) = tinty_custom_scheme_path_in(home, scheme) {
+        return Ok(path);
+    }
+    let root = home
+        .join(".local/share/tinted-theming/tinty/scheme-repos/schemes")
+        .join(system);
+    for extension in ["yaml", "yml"] {
+        let path = root.join(format!("{slug}.{extension}"));
+        if path.is_file() {
+            return Ok(path);
+        }
+    }
+    bail!("no se encontró el archivo YAML del esquema {scheme}")
 }
 
 fn clean_tinty_value(value: &str) -> String {
@@ -1334,7 +1724,6 @@ pub fn parse_tinty_yaml_slots(text: &str) -> HashMap<String, String> {
     slots
 }
 
-
 fn foot_colors_dark_ini(slot: &dyn Fn(u8) -> String) -> String {
     let mut out = String::from("[colors-dark]\n");
     out.push_str(&format!("foreground={}\nbackground={}\n", slot(7), slot(0)));
@@ -1345,17 +1734,6 @@ fn foot_colors_dark_ini(slot: &dyn Fn(u8) -> String) -> String {
         out.push_str(&format!("bright{i}={}\n", slot(8 + i)));
     }
     out
-}
-
-// ---------------------------------------------------------------------------
-// matugen
-// ---------------------------------------------------------------------------
-
-fn matugen_config() -> Result<PathBuf> {
-    if let Ok(path) = std::env::var("ASPIRE_MATUGEN_CONFIG") {
-        return Ok(PathBuf::from(path));
-    }
-    Ok(config_dir()?.join("matugen/config.toml"))
 }
 
 fn stderr_tail(stderr: &[u8]) -> String {
@@ -1474,41 +1852,35 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     }
     let foot_dir = dir.join("foot");
     if foot_dir.is_dir() {
-        std::fs::write(foot_dir.join("colors-dark.ini"), foot_colors_dark_ini(&slot))
-            .context("no se pudo escribir foot/colors-dark.ini")?;
+        std::fs::write(
+            foot_dir.join("colors-dark.ini"),
+            foot_colors_dark_ini(&slot),
+        )
+        .context("no se pudo escribir foot/colors-dark.ini")?;
+    }
+    let ghostty_dir = dir.join("ghostty");
+    if ghostty_dir.join("config").is_file() {
+        let themes_dir = ghostty_dir.join("themes");
+        std::fs::create_dir_all(&themes_dir)
+            .with_context(|| format!("no se pudo crear {}", themes_dir.display()))?;
+        std::fs::write(themes_dir.join("aspire"), render_ghostty_theme(palette))
+            .context("no se pudo escribir ghostty/themes/aspire")?;
     }
     Ok(())
 }
 
-/// Guarda en la transacción los archivos que una paleta puede reescribir.
-/// Lo usa `themes::apply_package` para poder deshacer una aplicación a medias.
-pub fn snapshot_palette_state(tx: &mut crate::transaction::Transaction) -> Result<()> {
-    let config = config_dir()?;
-    let state = crate::state::state_dir()?;
-    let mut paths = vec![
-        config.join("theme-engine/colors.rasi"),
-        config.join("theme-engine/colors.css"),
-        config.join("wob/wob.ini"),
-        config.join("kitty/theme.conf"),
-        config.join("alacritty/colors.toml"),
-        config.join("foot/colors-dark.ini"),
-        config.join("ghostty/themes/aspire"),
-        config.join("mako/config"),
-        config.join("favnyr/config.toml"),
-        config.join("rofi/colors/matugen-wallpaper.rasi"),
-        config.join("mango/config.toml"),
-        config.join("mango/config.conf"),
-        state.join("active"),
-        state.join("tinty-theme"),
-        state.join("last-wallpaper"),
-    ];
-    if let Some(data) = dirs::data_dir() {
-        paths.push(data.join("favnyr/themes/aspire-core.toml"));
+fn render_ghostty_theme(palette: &Palette) -> String {
+    let slot = |index: usize| palette.ansi[index].unwrap_or(palette.foreground).hex();
+    let mut output = format!(
+        "background = #{}\nforeground = #{}\ncursor-color = #{}\n\n",
+        slot(0),
+        slot(7),
+        slot(4)
+    );
+    for index in 0..16 {
+        output.push_str(&format!("palette = {index}=#{}\n", slot(index)));
     }
-    for path in paths {
-        tx.snapshot_file(path);
-    }
-    Ok(())
+    output
 }
 
 /// Aplica una paleta de forma transaccional: escribe todos los archivos,
@@ -1519,70 +1891,127 @@ fn apply_palette_transaction(
     engine: Engine,
     scheme: Option<&str>,
 ) -> Result<()> {
-    // Guardar el esquema antes de renderizar: las plantillas del tema
-    // se resuelven a partir de `tinty-theme`.
-    if let Some(scheme) = scheme {
-        save_tinty_scheme(scheme)?;
+    let config = config_dir()?;
+    let home_config = home()?.join(".config");
+    let state_dir = crate::state::state_dir()?;
+    let publication_lock = std::fs::OpenOptions::new()
+        .create(true)
+        .truncate(false)
+        .write(true)
+        .open(state_dir.join("palette.lock"))?;
+    publication_lock
+        .lock()
+        .context("no se pudo bloquear la publicación de Aspire")?;
+    let mut transaction = crate::transaction::Transaction::new();
+    for path in [
+        config.join("theme-engine/colors.rasi"),
+        config.join("theme-engine/colors.css"),
+        config.join("wob/wob.ini"),
+        config.join("kitty/theme.conf"),
+        config.join("alacritty/colors.toml"),
+        config.join("foot/colors-dark.ini"),
+        config.join("ghostty/themes/aspire"),
+        config.join("mako/config"),
+        config.join("favnyr/config.toml"),
+        home_config.join("zed/settings.json"),
+        home_config.join("Code/User/settings.json"),
+        crate::mango_config::active_path()?,
+        state_dir.join("active"),
+        state_dir.join("tinty-theme"),
+    ]
+    .into_iter()
+    .chain(dirs::data_dir().map(|dir| dir.join("favnyr/themes/aspire-core.toml")))
+    {
+        if let Ok(target) = std::fs::read_link(&path) {
+            let target = path.parent().unwrap_or_else(|| Path::new(".")).join(target);
+            transaction.snapshot_file(target.canonicalize().unwrap_or(target))?;
+        }
+        transaction.snapshot_file(path)?;
     }
-    palette.write_files(engine)?;
-    write_tinty_terminals_from_palette(palette)?;
-    palette.apply_system_files()?;
-    // Render atómico al final: si algo anterior falló, `current` no cambia.
-    if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
-        journal.finalize();
+    let result = (|| -> Result<()> {
+        set_active_engine(engine)?;
+        // El esquema activo determina qué plantillas se renderizan.
+        if let Some(scheme) = scheme {
+            save_tinty_scheme(scheme)?;
+        }
+        palette.write_files(engine)?;
+        write_tinty_terminals_from_palette(palette)?;
+        crate::mango_config::apply_colors(&mango_color_values(palette), false)?;
+        palette.apply_mako()?;
+        if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
+            transaction.attach_render(journal);
+        }
+        crate::editor_targets::apply(palette)
+    })();
+    if let Err(error) = result {
+        return match transaction.rollback() {
+            Ok(()) => Err(error),
+            Err(rollback) => {
+                Err(error.context(format!("falló la restauración de Aspire: {rollback}")))
+            }
+        };
     }
+    transaction.commit();
     crate::reload::reload_all(&crate::reload::Ctx {
         palette: Some(palette),
     });
     Ok(())
 }
 
-pub fn apply_matugen(wallpaper: &Path) -> Result<Palette> {
-    if !wallpaper.is_file() {
-        bail!("el wallpaper no existe: {}", wallpaper.display());
-    }
-
-    // Matugen escribe sus propias plantillas (kitty, foot, rofi, ghostty…)
-    // antes de que tengamos la paleta. Hacemos el snapshot antes de
-    // ejecutarlo para poder revertir también esas escrituras.
-    let mut cmd = Command::new("matugen");
-    cmd.args([
-        "image",
-        &wallpaper.to_string_lossy(),
-        "--mode",
-        "dark",
-        "--type",
-        "scheme-vibrant",
-        "--source-color-index",
-        "0",
-        "--contrast",
-        "0.6",
-    ]);
-    let matugen_config = matugen_config()?;
-    if matugen_config.is_file() {
-        cmd.args(["-c", &matugen_config.to_string_lossy()]);
-    }
-    cmd.args(["-j", "hex"]);
-    let output = cmd
-        .stdin(Stdio::null())
-        .output()
-        .context("no se pudo ejecutar matugen (¿está instalado?)")?;
-    if !output.status.success() {
-        bail!("matugen falló: {}", stderr_tail(&output.stderr));
-    }
-    let mut stream = serde_json::Deserializer::from_slice(&output.stdout).into_iter::<Value>();
-    let json = stream
-        .next()
-        .context("matugen no devolvió JSON")?
-        .context("matugen devolvió JSON inválido")?;
-    let palette = Palette::from_matugen(&json)?;
-    apply_palette_transaction(&palette, Engine::Matugen, None)?;
-    Ok(palette)
-}
-
 // ---------------------------------------------------------------------------
 // API pública
 // ---------------------------------------------------------------------------
+
+/// Extrae una paleta sin instalar un esquema Tinty.
+/// Si Tinty está disponible, utiliza su salida YAML; si no, usa el extractor local.
+pub fn extract_tinty_palette_from_image(image: &Path, options: &TintyOptions) -> Result<Palette> {
+    options.validate()?;
+    if !image.is_file() {
+        bail!("la imagen no existe: {}", image.display());
+    }
+
+    let (input, temporary) = image_with_extension(image)?;
+    let output = Command::new("tinty")
+        .args(["generate-scheme"])
+        .arg(&input)
+        .arg("--system")
+        .arg(&options.system)
+        .arg("--variant")
+        .arg(&options.variant)
+        .stdin(Stdio::null())
+        .output();
+    let result = match output {
+        Ok(output) if output.status.success() => {
+            let yaml = String::from_utf8_lossy(&output.stdout);
+            let slots = parse_tinty_yaml_slots(&yaml);
+            Palette::from_tinty_slots(&slots)
+                .context("Tinty no devolvió una paleta Base16/Base24 completa")
+        }
+        Ok(output) => Err(anyhow::anyhow!(
+            "tinty generate-scheme falló: {}",
+            stderr_tail(&output.stderr)
+        )),
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            crate::native_colors::from_image(image, options)
+                .context("Tinty no está instalado y falló el generador local")
+        }
+        Err(error) => Err(error).context("no se pudo iniciar Tinty"),
+    };
+    if temporary {
+        std::fs::remove_file(&input).with_context(|| {
+            format!("no se pudo eliminar la imagen temporal {}", input.display())
+        })?;
+    }
+    result
+}
+
+/// Aplica una paleta efímera sin crear ni cambiar el esquema activo de Tinty.
+pub fn apply_tinty_palette(palette: &Palette) -> Result<Palette> {
+    let mut palette = palette.clone();
+    crate::color_settings::ColorSettings::load()?.apply_overrides(&mut palette)?;
+    apply_palette_transaction(&palette, Engine::Tinty, None)?;
+    Ok(palette)
+}
 
 /// Aplica un esquema tinty ya existente (`base16-…` / `base24-…`).
 pub fn apply_tinty_scheme(scheme: &str) -> Result<Palette> {
@@ -1665,8 +2094,9 @@ pub fn apply_tinty_scheme(scheme: &str) -> Result<Palette> {
             slots
         }
     };
-    let palette = Palette::from_tinty_slots(&slots)
+    let mut palette = Palette::from_tinty_slots(&slots)
         .with_context(|| format!("no se pudieron leer los colores de {scheme}"))?;
+    crate::color_settings::ColorSettings::load()?.apply_overrides(&mut palette)?;
     apply_palette_transaction(&palette, Engine::Tinty, Some(scheme))?;
     Ok(palette)
 }
@@ -1678,15 +2108,277 @@ fn valid_tinty_scheme_name(scheme: &str) -> bool {
             .all(|character| character.is_ascii_alphanumeric() || matches!(character, '-' | '_'))
 }
 
+pub fn edit_tinty_color(scheme: &str, slot: &str, value: &str) -> Result<PathBuf> {
+    edit_tinty_color_in(&home()?, scheme, slot, value)
+}
+
+fn edit_tinty_color_in(home: &Path, scheme: &str, slot: &str, value: &str) -> Result<PathBuf> {
+    if !valid_tinty_scheme_name(scheme) {
+        bail!("nombre de esquema tinty no válido: {scheme}");
+    }
+    let (system, slug) = scheme
+        .split_once('-')
+        .filter(|(system, slug)| matches!(*system, "base16" | "base24") && !slug.is_empty())
+        .with_context(|| format!("esquema tinty no válido: {scheme}"))?;
+    if !slug.starts_with("user-") {
+        bail!("el esquema {scheme} pertenece a su fuente; crea primero una copia de usuario");
+    }
+    let slot_number = slot
+        .strip_prefix("base")
+        .filter(|suffix| suffix.len() == 2 && suffix.is_ascii())
+        .and_then(|suffix| u8::from_str_radix(suffix, 16).ok())
+        .filter(|number| *number <= 0x17)
+        .with_context(|| format!("slot Tinty no válido: {slot} (base00..base17)"))?;
+    let _ = slot_number;
+    let color = Rgb::from_hex(value).context("color inválido; usa #RRGGBB")?;
+    let source = tinty_custom_scheme_path_in(home, scheme)
+        .with_context(|| format!("no se encontró el tema de usuario {scheme}"))?;
+    let text = std::fs::read_to_string(&source)
+        .with_context(|| format!("no se pudo leer el esquema {}", source.display()))?;
+    let updated = replace_tinty_yaml_color(&text, slot, color)?;
+    let destination = home
+        .join(".local/share/tinted-theming/tinty/custom-schemes")
+        .join(system)
+        .join(format!("{slug}.yaml"));
+    std::fs::create_dir_all(destination.parent().unwrap()).with_context(|| {
+        format!(
+            "no se pudo crear {}",
+            destination.parent().unwrap().display()
+        )
+    })?;
+    let temp = destination.with_extension(format!(
+        "yaml.tmp-{}-{}",
+        std::process::id(),
+        RENDER_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&temp, updated)
+        .with_context(|| format!("no se pudo escribir {}", temp.display()))?;
+    std::fs::rename(&temp, &destination)
+        .with_context(|| format!("no se pudo guardar {}", destination.display()))?;
+    Ok(destination)
+}
+
+pub fn fork_tinty_scheme(source: &str, user_slug: &str) -> Result<String> {
+    fork_tinty_scheme_in(&home()?, source, user_slug)
+}
+
+pub fn tinty_scheme_yaml(scheme: &str) -> Result<String> {
+    if !valid_tinty_scheme_name(scheme) {
+        bail!("nombre de esquema tinty no válido: {scheme}");
+    }
+    let path = tinty_yaml_source_path(&home()?, scheme)?;
+    std::fs::read_to_string(&path)
+        .with_context(|| format!("no se pudo leer el esquema {}", path.display()))
+}
+
+pub fn import_tinty_scheme(name: &str, system: &str, yaml: &str) -> Result<String> {
+    import_tinty_scheme_in(&home()?, name, system, yaml)
+}
+
+fn import_tinty_scheme_in(home: &Path, name: &str, system: &str, yaml: &str) -> Result<String> {
+    if !matches!(system, "base16" | "base24") {
+        bail!("sistema Tinty inválido: {system} (base16|base24)");
+    }
+    let slots = parse_tinty_yaml_slots(yaml);
+    Palette::from_tinty_slots(&slots)
+        .context("el archivo no contiene un esquema Base16/Base24 válido")?;
+
+    let slug = sanitize_slug(name);
+    let slug = slug.chars().take(40).collect::<String>();
+    if slug.is_empty() {
+        bail!("el tema necesita un nombre con letras o números");
+    }
+    let display_name = name.trim();
+    let imported = set_tinty_yaml_scalar(
+        &set_tinty_yaml_scalar(yaml, "name", display_name),
+        "author",
+        "Loom",
+    );
+    let id = format!("{system}-user-{slug}");
+    let directory = home
+        .join(".local/share/tinted-theming/tinty/custom-schemes")
+        .join(system);
+    std::fs::create_dir_all(&directory)
+        .with_context(|| format!("no se pudo crear {}", directory.display()))?;
+    let destination = directory.join(format!("user-{slug}.yaml"));
+    let temporary = destination.with_extension(format!(
+        "yaml.tmp-{}-{}",
+        std::process::id(),
+        RENDER_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&temporary)
+        .with_context(|| format!("no se pudo preparar {}", temporary.display()))?;
+    let result: Result<()> = (|| {
+        file.write_all(imported.as_bytes())
+            .with_context(|| format!("no se pudo escribir {}", temporary.display()))?;
+        file.sync_all()
+            .with_context(|| format!("no se pudo sincronizar {}", temporary.display()))?;
+        std::fs::hard_link(&temporary, &destination).with_context(|| {
+            if destination.exists() {
+                format!("ya existe el tema de usuario {id}; elige otro nombre")
+            } else {
+                format!("no se pudo crear {}", destination.display())
+            }
+        })?;
+        Ok(())
+    })();
+    drop(file);
+    let cleanup = std::fs::remove_file(&temporary)
+        .with_context(|| format!("no se pudo limpiar {}", temporary.display()));
+    match result {
+        Ok(()) => {
+            cleanup?;
+            Ok(id)
+        }
+        Err(error) => match cleanup {
+            Ok(()) => Err(error),
+            Err(cleanup_error) => Err(error.context(cleanup_error.to_string())),
+        },
+    }
+}
+
+fn fork_tinty_scheme_in(home: &Path, source: &str, user_slug: &str) -> Result<String> {
+    if !valid_tinty_scheme_name(source) {
+        bail!("nombre de esquema tinty no válido: {source}");
+    }
+    if user_slug.trim().is_empty()
+        || !user_slug
+            .chars()
+            .any(|character| character.is_ascii_alphanumeric())
+        || !user_slug.chars().all(|character| {
+            character.is_ascii_alphanumeric() || matches!(character, '-' | '_' | ' ')
+        })
+    {
+        bail!("nombre de tema de usuario inválido: usa letras, números, espacios, guiones o _");
+    }
+    let (system, _) = source
+        .split_once('-')
+        .filter(|(system, slug)| matches!(*system, "base16" | "base24") && !slug.is_empty())
+        .with_context(|| format!("esquema tinty no válido: {source}"))?;
+    let normalized_slug = sanitize_slug(user_slug);
+    let user_slug = normalized_slug.chars().take(40).collect::<String>();
+    let user_id = format!("{system}-user-{user_slug}");
+    let source_path = tinty_yaml_source_path(home, source)?;
+    let source_text = std::fs::read_to_string(&source_path)
+        .with_context(|| format!("no se pudo leer el esquema {}", source_path.display()))?;
+    if parse_tinty_yaml_slots(&source_text).is_empty() {
+        bail!("el esquema {source} no contiene una paleta Base16/Base24 válida");
+    }
+    let display_name = format!(
+        "Loom user {}",
+        user_slug.replace('-', " ").replace('_', " ")
+    );
+    let user_text = set_tinty_yaml_scalar(
+        &set_tinty_yaml_scalar(&source_text, "name", &display_name),
+        "author",
+        "Loom user",
+    );
+    let destination = home
+        .join(".local/share/tinted-theming/tinty/custom-schemes")
+        .join(system)
+        .join(format!("user-{user_slug}.yaml"));
+    let parent = destination
+        .parent()
+        .context("ruta de esquema sin directorio")?;
+    std::fs::create_dir_all(parent)
+        .with_context(|| format!("no se pudo crear {}", parent.display()))?;
+    let temporary = destination.with_extension(format!(
+        "yaml.tmp-{}-{}",
+        std::process::id(),
+        RENDER_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&temporary, user_text)
+        .with_context(|| format!("no se pudo preparar {}", temporary.display()))?;
+    let link_result = std::fs::hard_link(&temporary, &destination);
+    let remove_result = std::fs::remove_file(&temporary);
+    if let Err(error) = link_result {
+        let _ = remove_result;
+        if error.kind() == std::io::ErrorKind::AlreadyExists {
+            bail!("ya existe el tema de usuario {user_id}; elige otro nombre");
+        }
+        return Err(error).with_context(|| format!("no se pudo crear {}", destination.display()));
+    }
+    remove_result.with_context(|| format!("no se pudo limpiar {}", temporary.display()))?;
+    Ok(user_id)
+}
+
+fn set_tinty_yaml_scalar(text: &str, key: &str, value: &str) -> String {
+    let escaped = value.replace('\\', "\\\\").replace('"', "\\\"");
+    let replacement = format!("{key}: \"{escaped}\"");
+    let mut found = false;
+    let mut output = String::with_capacity(text.len() + replacement.len());
+    for line in text.lines() {
+        if line
+            .split_once(':')
+            .is_some_and(|(candidate, _)| candidate == key)
+        {
+            output.push_str(&replacement);
+            found = true;
+        } else {
+            output.push_str(line);
+        }
+        output.push('\n');
+    }
+    if !found {
+        output.insert_str(0, &format!("{replacement}\n"));
+    }
+    output
+}
+
+fn replace_tinty_yaml_color(text: &str, slot: &str, color: Rgb) -> Result<String> {
+    let mut in_palette = false;
+    let mut found = false;
+    let mut output = String::with_capacity(text.len() + 8);
+    for line in text.lines() {
+        let trimmed = line.trim();
+        if trimmed == "palette:" {
+            in_palette = true;
+        } else if in_palette && !line.starts_with([' ', '\t']) && !trimmed.is_empty() {
+            in_palette = false;
+        }
+        if in_palette && trimmed.starts_with(slot) {
+            if trimmed
+                .strip_prefix(slot)
+                .is_some_and(|rest| rest.trim_start().starts_with(':'))
+            {
+                let (prefix, rest) = line
+                    .split_once(':')
+                    .with_context(|| format!("línea YAML inválida para {slot}"))?;
+                let comment = rest.find(" #").map(|index| &rest[index..]).unwrap_or("");
+                output.push_str(&format!("{prefix}: \"#{}\"{comment}", color.hex()));
+                found = true;
+            } else {
+                output.push_str(line);
+            }
+        } else {
+            output.push_str(line);
+        }
+        output.push('\n');
+    }
+    if !found {
+        bail!("el esquema no contiene el slot {slot} dentro de palette");
+    }
+    Ok(output)
+}
+
 /// Convierte un wallpaper en un esquema base16/base24, lo guarda y lo aplica.
 pub fn create_tinty_scheme(image: &Path, system: &str) -> Result<String> {
+    let settings = crate::color_settings::ColorSettings::load()?;
+    let options = TintyOptions {
+        system: system.to_string(),
+        ..settings.tinty
+    };
+    create_tinty_scheme_with_options(image, &options)
+}
+
+pub fn create_tinty_scheme_with_options(image: &Path, options: &TintyOptions) -> Result<String> {
+    options.validate()?;
     if !image.is_file() {
         bail!("el wallpaper no existe: {}", image.display());
     }
-    let system = match system.trim().to_lowercase().as_str() {
-        "base16" => "base16",
-        _ => "base24",
-    };
     let (input, temporary) = image_with_extension(image)?;
 
     let raw_stem = image
@@ -1704,9 +2396,9 @@ pub fn create_tinty_scheme(image: &Path, system: &str) -> Result<String> {
             "generate-scheme",
             &input.to_string_lossy(),
             "--system",
-            system,
+            &options.system,
             "--variant",
-            "dark",
+            &options.variant,
             "--slug",
             &slug,
             "--name",
@@ -1714,63 +2406,181 @@ pub fn create_tinty_scheme(image: &Path, system: &str) -> Result<String> {
             "--save",
         ])
         .stdin(Stdio::null())
-        .output()
-        .context("no se pudo ejecutar tinty (¿está instalado?)")?;
+        .output();
     if temporary {
         let _ = std::fs::remove_file(&input);
     }
-    if !output.status.success() {
-        bail!(
-            "tinty generate-scheme falló: {}",
-            stderr_tail(&output.stderr)
-        );
+    match output {
+        Ok(output) => {
+            if !output.status.success() {
+                bail!(
+                    "tinty generate-scheme falló: {}",
+                    stderr_tail(&output.stderr)
+                );
+            }
+        }
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
+            let palette = crate::native_colors::from_image(image, options)
+                .context("Tinty no está instalado y falló el generador local")?;
+            save_native_tinty_scheme(image, &palette, options, &slug, &name)?;
+        }
+        Err(error) => return Err(error).context("no se pudo iniciar Tinty"),
     }
-    Ok(format!("{system}-{slug}"))
+    Ok(format!("{}-{slug}", options.system))
 }
 
-pub fn set_engine(engine: Engine) -> Result<Option<Palette>> {
-    set_active_engine(engine)?;
-    match engine {
-        Engine::Matugen => {
-            let Some(wallpaper) = last_wallpaper() else {
-                return Ok(None);
-            };
-            Ok(Some(apply_matugen(&wallpaper)?))
-        }
-        Engine::Tinty => {
-            let Some(scheme) = tinty_scheme() else {
-                return Ok(None);
-            };
-            Ok(Some(apply_tinty_scheme(&scheme)?))
+fn palette_slots(palette: &Palette, system: &str) -> HashMap<String, Rgb> {
+    let mut slots: HashMap<String, Rgb> = HashMap::new();
+    let neutral = [
+        palette.background,
+        palette.background.mix(palette.foreground, 88),
+        palette.background.mix(palette.foreground, 76),
+        palette.background.mix(palette.foreground, 64),
+        palette.background.mix(palette.foreground, 48),
+        palette.background.mix(palette.foreground, 32),
+        palette.background.mix(palette.foreground, 16),
+        palette.foreground,
+    ];
+    for (index, color) in neutral.into_iter().enumerate() {
+        slots.insert(format!("base{index:02x}"), color);
+    }
+    let ansi = |index: usize| palette.ansi[index].unwrap_or(palette.selected);
+    for (key, index) in [
+        ("base08", 1),
+        ("base0a", 3),
+        ("base0b", 2),
+        ("base0c", 6),
+        ("base0d", 4),
+        ("base0e", 5),
+        ("base0f", 1),
+    ] {
+        slots.insert(key.to_string(), ansi(index));
+    }
+    slots.insert("base09".to_string(), ansi(3).mix(ansi(1), 50));
+    if system == "base24" {
+        for (key, index) in [
+            ("base10", 0),
+            ("base11", 8),
+            ("base12", 9),
+            ("base13", 11),
+            ("base14", 10),
+            ("base15", 14),
+            ("base16", 12),
+            ("base17", 13),
+        ] {
+            slots.insert(key.to_string(), ansi(index));
         }
     }
+    slots
 }
 
-/// Reaplica el motor activo sin cambiar de fondo. Devuelve `None` si falta
-/// el wallpaper (matugen) o el tema guardado (tinty).
+/// Devuelve los slots Base16/Base24 que corresponden a una paleta, sin guardarlos.
+pub fn tinty_slots_from_palette(palette: &Palette, system: &str) -> Result<HashMap<String, Rgb>> {
+    if !matches!(system, "base16" | "base24") {
+        bail!("sistema Tinty inválido: {system} (base16|base24)");
+    }
+    Ok(palette_slots(palette, system))
+}
+
+/// Guarda una paleta completa como esquema de usuario de Tinty.
+/// Loom la usa para persistir ajustes de color (modo, saturación, etc.).
+pub fn save_tinty_palette(
+    palette: &Palette,
+    system: &str,
+    variant: &str,
+    slug: &str,
+    name: &str,
+) -> Result<String> {
+    if !matches!(system, "base16" | "base24") {
+        bail!("sistema Tinty inválido: {system} (base16|base24)");
+    }
+    if !matches!(variant, "dark" | "light") {
+        bail!("variante Tinty inválida: {variant} (dark|light)");
+    }
+    let slug: String = sanitize_slug(slug).chars().take(40).collect();
+    if slug.is_empty() {
+        bail!("el tema necesita un nombre con letras o números");
+    }
+    let slots = palette_slots(palette, system);
+    let mut yaml = format!(
+        "system: \"{}\"\nname: \"{}\"\nauthor: \"Loom\"\ndescription: \"Paleta ajustada en Loom\"\nvariant: \"{}\"\npalette:\n",
+        yaml_escape(system),
+        yaml_escape(name),
+        yaml_escape(variant)
+    );
+    let mut keys: Vec<_> = slots.keys().collect();
+    keys.sort();
+    for key in keys {
+        yaml.push_str(&format!("  {key}: \"#{}\"\n", slots[key].hex()));
+    }
+
+    let dir = home()?
+        .join(".local/share/tinted-theming/tinty/custom-schemes")
+        .join(system);
+    std::fs::create_dir_all(&dir).with_context(|| format!("no se pudo crear {}", dir.display()))?;
+    let path = dir.join(format!("user-{slug}.yaml"));
+    let temp = dir.join(format!(
+        ".user-{slug}.yaml.tmp-{}-{}",
+        std::process::id(),
+        RENDER_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&temp, yaml)
+        .with_context(|| format!("no se pudo escribir {}", temp.display()))?;
+    std::fs::rename(&temp, &path)
+        .with_context(|| format!("no se pudo publicar el esquema {}", path.display()))?;
+    Ok(format!("{system}-user-{slug}"))
+}
+
+fn save_native_tinty_scheme(
+    image: &Path,
+    palette: &Palette,
+    options: &TintyOptions,
+    slug: &str,
+    name: &str,
+) -> Result<()> {
+    let slots = palette_slots(palette, &options.system);
+
+    let mut yaml = format!(
+        "system: \"{}\"\nname: \"{}\"\nauthor: \"Loom\"\ndescription: \"Generado localmente desde {}\"\nvariant: \"{}\"\npalette:\n",
+        yaml_escape(&options.system),
+        yaml_escape(name),
+        yaml_escape(&image.file_name().unwrap_or_default().to_string_lossy()),
+        yaml_escape(&options.variant)
+    );
+    let mut keys: Vec<_> = slots.keys().collect();
+    keys.sort();
+    for key in keys {
+        yaml.push_str(&format!("  {key}: \"#{}\"\n", slots[key].hex()));
+    }
+
+    let dir = home()?
+        .join(".local/share/tinted-theming/tinty/custom-schemes")
+        .join(&options.system);
+    std::fs::create_dir_all(&dir).with_context(|| format!("no se pudo crear {}", dir.display()))?;
+    let path = dir.join(format!("{slug}.yaml"));
+    let temp = dir.join(format!(
+        ".{slug}.yaml.tmp-{}-{}",
+        std::process::id(),
+        RENDER_ID.fetch_add(1, Ordering::Relaxed)
+    ));
+    std::fs::write(&temp, yaml)
+        .with_context(|| format!("no se pudo escribir {}", temp.display()))?;
+    std::fs::rename(&temp, &path)
+        .with_context(|| format!("no se pudo publicar el esquema {}", path.display()))?;
+    Ok(())
+}
+
+/// Reaplica el esquema Tinty guardado. Devuelve `None` si aún no hay esquema.
 pub fn apply_current_colors() -> Result<Option<Palette>> {
-    match active_engine() {
-        Engine::Matugen => {
-            let Some(wallpaper) = last_wallpaper() else {
-                return Ok(None);
-            };
-            Ok(Some(apply_matugen(&wallpaper)?))
-        }
-        Engine::Tinty => {
-            let Some(scheme) = tinty_scheme() else {
-                return Ok(None);
-            };
-            Ok(Some(apply_tinty_scheme(&scheme)?))
-        }
-    }
+    let Some(scheme) = tinty_scheme() else {
+        return Ok(None);
+    };
+    Ok(Some(apply_tinty_scheme(&scheme)?))
 }
 
-/// Reacción al cambiar de wallpaper: matugen recolorea; tinty no toca nada.
-pub fn on_wallpaper_change(wallpaper: &Path) -> Result<Option<Palette>> {
-    match active_engine() {
-        Engine::Matugen => Ok(Some(apply_matugen(wallpaper)?)),
-        Engine::Tinty => Ok(None),
-    }
+/// Cambiar el fondo no altera el esquema; generar uno nuevo es una acción explícita.
+pub fn on_wallpaper_change(_wallpaper: &Path) -> Result<Option<Palette>> {
+    Ok(None)
 }
 
 // ---------------------------------------------------------------------------

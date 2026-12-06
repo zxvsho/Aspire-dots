@@ -25,7 +25,7 @@ JetBrainsMono Nerd Font que la versión GTK4 retirada — con una huella de recu
   ~160 ms no se piden *frame callbacks* ni hay trabajo por frame.
 - **Recarga del tema en vivo**: un vigilante `inotify` (sin *polling*) observa
   `~/.config/theme-engine/` y el directorio `current` resuelto (los colores
-  suelen vivir en `.rendered-*`). Cuando matugen/tinty reescriben la paleta o
+  suelen vivir en `.rendered-*`). Cuando Tinty reescribe la paleta o
   re-apuntan el symlink `current`, el menú **cambia de color al instante sin
   reiniciarlo**. La CPU en reposo sigue en 0.000 % (un único `poll` sobre el
   socket de Wayland y el fd inotify).
@@ -61,8 +61,8 @@ JetBrainsMono Nerd Font que la versión GTK4 retirada — con una huella de recu
 cargo test
 ```
 
-14 tests: carga del árbol, navegación root→submenú→atrás, búsqueda con ruta
-(`Go › Settings`), activación de acciones, modo Engine, y **alto dinámico**
+12 tests: carga del árbol, navegación root→submenú→atrás, búsqueda con ruta
+(`Go › Settings`), activación de acciones y **alto dinámico**
 (encoge en submenú/búsqueda sin resultados y crece al volver).
 
 ## MangoWC
@@ -84,15 +84,13 @@ sigue aplicándose igual. Cámbialo en `src/layer_shell.rs` si prefieres disting
 | Navegación root → submenú → acción/toggle | ✅ |
 | Verificación de glifos Nerd Font PUA en filas | ✅ |
 | Búsqueda difusa (prefijo > contiene) + ruta padre como *hint* | ✅ |
-| Límite de 9 resultados en búsqueda (solo root/style para Engine) | ✅ |
-| Ctrl/Alt+H retroceder · Ctrl/Alt+J/K mover · Ctrl/Alt+L activar | ✅ |
+| Límite de 9 resultados en búsqueda | ✅ |
+| Flechas ←/→ retroceden/activan · ↑/↓ mueven la selección | ✅ |
 | Flechas, Home/End, Tab/Shift+Tab, Ctrl+U, Ctrl+Backspace(pelado), Enter | ✅ |
-| Escape cierra · Ctrl/Alt+H desde Engine vuelve a `Go` | ✅ |
-| Colores **en vivo** (inotify) de `~/.config/theme-engine/current/colors.rasi`: matugen/tinty cambian el menú sin reiniciarlo | ✅ |
-| Toggles con estado leído de `~/.config/color-engine/active`, etc. (✓) | ✅ |
-| Nivel Engine virtual (`matugen`/`tinty`) vía `aspire-bg --set-engine` | ✅ |
+| Escape cierra · Flecha izquierda vuelve al nivel anterior | ✅ |
+| Colores Tinty **en vivo** (inotify) de `~/.config/theme-engine/current/colors.rasi` | ✅ |
 | Acciones con `bash -c` + `setsid`, igual que el real | ✅ |
-| Estilo: 320 px, radio 0, borde 1 px `selected`, seleccionada con `selected`/`selectedtext` | ✅ |
+| Estilo: 320 px, radio 0, borde 1 px; selección en negrita con color `selected`, hover con fondo `background_alt` | ✅ |
 | Animación de redimensionado (encoger/crecer, 160 ms ease-out) | ✅ | ✅ (via cambio de altura animada) |
 | Escala de ventana > 1 (buffer a escala del monitor) | ❌ (se dibuja a escala 1) |
 | Escribir estados de toggles en disco | ❌ (el real tampoco lo hace) |
@@ -108,7 +106,7 @@ posición, tamaño, colores, iconos y disposición que `~/.local/bin/aspire-menu
 | `main.rs` | CLI (`--bench`, `--help`) y arranque |
 | `wayland.rs` | Conexión, superficie layer-shell, bucle `poll` unificado (Wayland + inotify tema + temporizador de repetición), dispatch de teclado/puntero, redimensionado dinámico animado, `spawn_action` (bash -c + setsid) |
 | `layer_shell.rs` | Creación Overlay sin anclas, teclado EXCLUSIVE, `set_size` inicial |
-| `menu.rs` | Modelo: parseo `menu.toml`, navegación, ranking de búsqueda, items Engine, rutas padre |
+| `menu.rs` | Modelo: parseo `menu.toml`, navegación, ranking de búsqueda, acciones y rutas padre |
 | `ui.rs` | Layout, estado, hit-test, dibujo de cabecera/filas |
 | `renderer.rs` | Primitivas tiny-skia (rect redondeado, swizzle RGBA→BGRA para `wl_shm/ARGB8888`) |
 | `text.rs` | `cosmic-text` + JetBrainsMono Nerd Font (producción de buffer y caché de glifos persistente) |
@@ -165,7 +163,7 @@ Los colores se leen de `colors.rasi` al arrancar y se **recargan en vivo**
 mientras el menú está abierto: un vigilante `inotify` detecta tanto las
 reescrituras atómicas (mv + rename sobre `colors.rasi`) como el re-apuntado
 del symlink `current` a un nuevo `.rendered-*` (el mecanismo exacto que usan
-matugen/tinty en esta instalación). Verificado visualmente con `grim`
+Tinty en esta instalación). Verificado visualmente con `grim`
 (capturas `live-1-red/2-blue/3-rewritten.png` en `/tmp/opencode/`): la paleta
 del menú cambia al instante sin cerrar ni reabrir. `ASPIRE_MENU_DEBUG_TIMING=1`
 imprime además un `eprintln` con los milisegundos hasta el primer frame

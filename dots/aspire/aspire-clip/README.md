@@ -9,8 +9,8 @@ superficie **layer-shell** (`zwlr-layer-shell-v1`) con SCTK + `tiny-skia` +
 - Lee el historial de `cliphist` (texto e imágenes).
 - Lista filtrable a la izquierda, vista previa a la derecha (monoespaciada
   o imagen escalada).
-- Ventana fija 880×520, centrada. Colores del theme-engine **en vivo**
-  (inotify; matugen/tinty recargan sin reiniciar).
+- Ventana fija 880×520, centrada. Colores Tinty del theme-engine **en vivo**
+  (inotify; al aplicar desde Aspire BG, recarga sin reiniciarse).
 - Nada residente, 0 CPU en reposo: bucle `poll` (Wayland + inotify),
   redibujado solo cuando algo cambia. Un binario, sin daemons.
 - Si `cliphist` no está disponible, el panel izquierdo muestra el
