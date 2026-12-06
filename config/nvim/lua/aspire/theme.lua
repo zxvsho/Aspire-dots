@@ -4,7 +4,7 @@
 --   ~/.config/theme-engine/current/nvim-palette.lua
 -- y construye todos los grupos de resaltado (editor, treesitter, LSP y los
 -- plugins que usa LazyVim). También vigila theme-engine para reaplicar los
--- colores en caliente cuando cambias de tema con aspire-bg/aspire-themes.
+-- colores en caliente cuando Loom cambia el tema.
 
 local M = {}
 

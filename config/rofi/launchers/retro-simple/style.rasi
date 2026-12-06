@@ -12,7 +12,7 @@ configuration {
 }
 
 /*****----- Global Properties -----*****/
-@import "/home/miguel/.config/rofi/colors/matugen-wallpaper.rasi"
+@import "~/.config/theme-engine/current/colors.rasi"
 
 * {
     font: "JetBrainsMono Nerd Font 12";

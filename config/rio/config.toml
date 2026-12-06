@@ -3,7 +3,7 @@ theme = "aspire"
 
 # ---- Parámetros globales (deben ir ANTES de cualquier [sección]) ----
 
-# Tema (matugen / tinty): descomenta cuando exista ~/.config/rio/themes/matugen.toml
+# Tema Tinty: usa ~/.config/rio/themes/aspire.toml.
 
 confirm-before-quit = false
 copy-on-select = true
@@ -79,10 +79,4 @@ keys = [
   # Multiplexar con Alt + n/m
   { key = "n", with = "alt", action = "SplitRight" },
   { key = "m", with = "alt", action = "SplitDown" },
-
-  # Moverse entre splits con Alt + hjkl
-  { key = "h", with = "alt", action = "SelectPrevSplit" },
-  { key = "j", with = "alt", action = "SelectNextSplit" },
-  { key = "k", with = "alt", action = "SelectPrevSplit" },
-  { key = "l", with = "alt", action = "SelectNextSplit" },
 ]

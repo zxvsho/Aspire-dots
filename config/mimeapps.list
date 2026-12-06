@@ -1,16 +1,16 @@
 [Added Associations]
 image/png=imv-dir.desktop;feh.desktop;imv.desktop;
 image/jpeg=imv-dir.desktop;
-x-scheme-handler/http=zen.desktop;firefox.desktop;
-x-scheme-handler/https=zen.desktop;firefox.desktop;
-x-scheme-handler/chrome=zen.desktop;firefox.desktop;
-text/html=firefox.desktop;
-application/x-extension-htm=firefox.desktop;
-application/x-extension-html=firefox.desktop;
-application/x-extension-shtml=firefox.desktop;
-application/xhtml+xml=firefox.desktop;
-application/x-extension-xhtml=firefox.desktop;
-application/x-extension-xht=firefox.desktop;
+x-scheme-handler/http=zen.desktop;firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;
+x-scheme-handler/https=zen.desktop;firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;
+x-scheme-handler/chrome=zen.desktop;firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;
+text/html=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/x-extension-htm=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/x-extension-html=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/x-extension-shtml=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/xhtml+xml=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/x-extension-xhtml=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
+application/x-extension-xht=firefox.desktop;userapp-Pale Moon-SOJ5Z3.desktop;zen.desktop;
 inode/symlink=nvim.desktop;
 text/x-shellscript=nvim.desktop;
 application/typescript=nvim.desktop;micro.desktop;
@@ -18,6 +18,7 @@ text/plain=drawio.desktop;
 text/markdown=nvim.desktop;org.zim_wiki.Zim.desktop;dev.zed.Zed.desktop;
 video/mp4=mpv.desktop;
 application/toml=dev.zed.Zed.desktop;
+x-scheme-handler/ftp=userapp-Pale Moon-SOJ5Z3.desktop;
 
 [Default Applications]
 image/jpeg=imv-dir.desktop
@@ -42,3 +43,4 @@ image/png=imv-dir.desktop
 video/mp4=mpv.desktop
 audio/mpeg=kew.desktop
 application/toml=dev.zed.Zed.desktop
+x-scheme-handler/ftp=userapp-Pale Moon-SOJ5Z3.desktop

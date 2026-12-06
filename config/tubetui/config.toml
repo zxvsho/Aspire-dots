@@ -5,3 +5,6 @@ cookies_file = ""
 
 [search]
 topics = []
+
+[ui]
+home_all = true

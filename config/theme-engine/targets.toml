@@ -29,8 +29,8 @@ process = "ghostty"
 
 [rio]
 # Rio no recarga el tema con solo tocar config.toml: hay que tocar también
-# el archivo de tema (aspire/matugen son enlaces a current/rio.toml).
-command = "touch ~/.config/rio/config.toml ~/.config/rio/themes/aspire.toml ~/.config/rio/themes/matugen.toml"
+# el archivo de tema (aspire es un enlace a current/rio.toml).
+command = "touch ~/.config/rio/config.toml ~/.config/rio/themes/aspire.toml"
 
 [aspire-files]
 signal = "SIGUSR1"

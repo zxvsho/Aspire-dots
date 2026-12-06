@@ -1,14 +1,14 @@
 # Colores base de Mango; los scripts del tema actualizan los acentos.
-root_color = 0x282828ff
-border_color = 0x373633ff
-focus_color = 0x83a598ff # Color dinámico del borde enfocado: acento Tinty (base0D) o Matugen (primary).
-drop_color = 0xebdbb2ff
-split_color = 0xebdbb2ff
-maximized_screen_color = 0x83a598ff
-urgent_color = 0xfb4934ff # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error).
-scratchpad_color = 0xebdbb2ff
-global_color = 0xebdbb2ff
-overlay_color = 0xebdbb2ff
+root_color = 0x00172eff
+border_color = 0x132638ff
+focus_color = 0xfaa968ff # Color dinámico del borde enfocado: acento Tinty (base0D).
+drop_color = 0xfaa968ff
+split_color = 0xfaa968ff
+maximized_screen_color = 0xfaa968ff
+urgent_color = 0xf85525ff # Color dinámico para ventanas urgentes: Tinty (base08).
+scratchpad_color = 0xf6dcacff
+global_color = 0xfaa968ff
+overlay_color = 0xfaa968ff
 [global]
 # Fragmentos activos y comandos que se ejecutan al iniciar Mango.
 source = ["./env.toml", "./bind.toml", "./rule.toml", "./monitor.toml", "./tag.toml"]
@@ -154,13 +154,13 @@ scratchpad_height_ratio = 0.9
 border_px = 2
 
 # Colores globales, alineados con los valores base definidos al inicio.
-root_color = 0x282828ff
-border_color = 0x373633ff
-focus_color = 0x83a598ff # Color dinámico del borde enfocado: acento Tinty (base0D) o Matugen (primary).
-drop_color = 0xebdbb2ff
-split_color = 0xebdbb2ff
-maximized_screen_color = 0x83a598ff
-urgent_color = 0xfb4934ff # Color dinámico para ventanas urgentes: Tinty (base08) o Matugen (error).
-scratchpad_color = 0xebdbb2ff
-global_color = 0xebdbb2ff
-overlay_color = 0xebdbb2ff
+root_color = 0x00172eff
+border_color = 0x132638ff
+focus_color = 0xfaa968ff # Color dinámico del borde enfocado: acento Tinty (base0D).
+drop_color = 0xfaa968ff
+split_color = 0xfaa968ff
+maximized_screen_color = 0xfaa968ff
+urgent_color = 0xf85525ff # Color dinámico para ventanas urgentes: Tinty (base08).
+scratchpad_color = 0xf6dcacff
+global_color = 0xfaa968ff
+overlay_color = 0xfaa968ff

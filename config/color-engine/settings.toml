@@ -1,0 +1,10 @@
+[tinty]
+system = "base24"
+variant = "dark"
+
+[overrides.ansi]
+
+[applications]
+vscode = false
+zed = true
+neovim = true

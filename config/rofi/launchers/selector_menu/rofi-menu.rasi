@@ -3,7 +3,7 @@
  * Tema dedicado al menú jerárquico único (Menu > Style > Engine, etc.)
  * Lista vertical simple, una sola columna, sin iconos, con breadcrumb
  * en el prompt. Importa directo el theme-engine central (no shared/colors.rasi
- * legacy) para mantenerse sincronizado con matugen/tinty igual que el
+ * legacy) para mantenerse sincronizado con la paleta Tinty igual que el
  * resto del rice.
  */
 

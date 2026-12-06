@@ -8,23 +8,26 @@ hook = ". %f"
 supported-systems = ["base16"]
 themes-dir = "scripts"
 
-# === FOOT ===
-[[items]]
-name = "foot"
-template = "~/.config/tinty/templates/foot.ini.mustache"
-output = "~/.config/foot/colors-dark.ini"
-supported-systems = ["base16", "base24"]
+# Las plantillas de terminales/rofi las escribe aspire-core desde la misma
+# paleta que consume Waybar; si tinty también las escribe, pueden quedar
+# desincronizadas del tema aplicado. Se desactivan aquí.
+# === FOOT (desactivado: lo escribe aspire-core) ===
+# [[items]]
+# name = "foot"
+# template = "~/.config/tinty/templates/foot.ini.mustache"
+# output = "~/.config/foot/colors-dark.ini"
+# supported-systems = ["base16", "base24"]
 
-# === GHOSTTY ===
-[[items]]
-name = "ghostty"
-template = "~/.config/tinty/templates/ghostty.mustache"
-output = "~/.config/ghostty/themes/tema_matugen"
-supported-systems = ["base16", "base24"]
+# === GHOSTTY (desactivado: lo escribe aspire-core) ===
+# [[items]]
+# name = "ghostty"
+# template = "~/.config/tinty/templates/ghostty.mustache"
+# output = "~/.config/ghostty/themes/aspire"
+# supported-systems = ["base16", "base24"]
 
-# === ROFI BASE ===
-[[items]]
-name = "rofi-base"
-template = "~/.config/tinty/templates/rofi-base.rasi.mustache"
-output = "~/.config/rofi/colors/matugen-wallpaper.rasi"
-supported-systems = ["base16", "base24"]
+# === ROFI BASE (desactivado: lo escribe aspire-core) ===
+# [[items]]
+# name = "rofi-base"
+# template = "~/.config/tinty/templates/rofi-base.rasi.mustache"
+# output = "~/.config/theme-engine/colors.rasi"
+# supported-systems = ["base16", "base24"]

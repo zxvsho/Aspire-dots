@@ -3,8 +3,8 @@ font-family = "JetBrainsMonoNL Nerd Font"
 font-size = 11
 
 
-#Paleta generada por matugen
-theme = tema_matugen
+#Paleta generada por Loom/Tinty
+theme = aspire
 
 # --- Ventana y Estética ---
 background-opacity = 0.9

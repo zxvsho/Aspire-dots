@@ -14,7 +14,7 @@ optional_actions = [
 [view]
 view_mode = "grid"
 icon_size = 128
-show_hidden = false
+show_hidden = true
 sort_by = "modified"
 sort_descending = false
 search_subfolders = false

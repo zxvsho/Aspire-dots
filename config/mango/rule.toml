@@ -279,6 +279,15 @@ app_id = "^com.gabm.satty$"
 
 # Opacidad explícita para reproductores y aplicaciones de escritorio.
 [[rule.window_rule]]
+app_id = "^loom$"
+focused_opacity = 1.0
+unfocused_opacity = 1.0
+no_blur = 1
+no_fade_in = 1
+no_fade_out = 1
+no_animation = 1
+
+[[rule.window_rule]]
 unfocused_opacity = 1.0
 focused_opacity = 1.0
 app_id = "^mpv$"
