@@ -25,7 +25,6 @@ SKIP_BACKUP=0
 SKIP_RESTORE=0
 SKIP_BUILD=0
 SKIP_PATH=0
-KEEP_REPO=0
 FROM_SOURCE=0
 PRUNE_APPS=0
 ASPIRE_BACKUP_DIR=""
@@ -129,6 +128,19 @@ fi
 if [[ "$SKIP_BUILD" == 0 ]]; then
   aspire_install_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" || \
     aspire_info "Se continúa con enlaces y PATH; revisa las apps que fallaron."
+  aspire_step "Login Aspire Retro 82 (greetd)"
+  if [[ "$DRY_RUN" == 1 ]]; then
+    aspire_info "[dry-run] compilaría tuigreet y configuraría greetd"
+  elif command -v greetd >/dev/null 2>&1; then
+    if greeter="$("$REPO_DIR/dots/greetd/build.sh")"; then
+      sudo "$REPO_DIR/dots/greetd/activate.sh" "$greeter" || \
+        aspire_fail "No se pudo instalar el acceso de greetd."
+    else
+      aspire_fail "No se pudo compilar el greeter de Aspire."
+    fi
+  else
+    aspire_fail "No está instalado greetd; se omite el greeter."
+  fi
 else
   aspire_info "Instalación de apps omitida"
 fi
@@ -152,16 +164,11 @@ fi
 # ---------------------------------------------------------------------------
 aspire_lazyvim_note
 # Preinstalar LazyVim (plugins) si nvim está disponible.
-if command -v nvim >/dev/null 2>&1; then
+if [[ "$DRY_RUN" == 0 ]] && command -v nvim >/dev/null 2>&1; then
     aspire_step "Preinstalando LazyVim"
     nvim --headless "+Lazy! sync" +qa >/dev/null 2>&1 || true
 fi
 
 aspire_summary "$ASPIRE_BACKUP_DIR" || true
 
-# Limpieza: eliminar la carpeta del repositorio para no dejar basura.
-if [[ "$KEEP_REPO" == 0 ]]; then
-    ( sleep 2; rm -rf "$REPO_DIR" ) >/dev/null 2>&1 &
-    aspire_info "La carpeta del repositorio se eliminará en unos segundos."
-fi
 exit 0

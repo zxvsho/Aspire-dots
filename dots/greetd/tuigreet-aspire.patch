@@ -1,0 +1,1206 @@
+diff --git a/crates/tuigreet/Cargo.toml b/crates/tuigreet/Cargo.toml
+index 0f6e99e..771f45d 100644
+--- a/crates/tuigreet/Cargo.toml
++++ b/crates/tuigreet/Cargo.toml
+@@ -40,6 +40,7 @@ tracing            = { workspace = true }
+ tracing-appender   = { workspace = true }
+ tracing-subscriber = { workspace = true }
+ tui                = { workspace = true }
++unicode-width      = { workspace = true }
+ utmp-rs            = { workspace = true }
+ uzers              = { workspace = true }
+ zeroize            = { workspace = true }
+@@ -47,4 +48,3 @@ zeroize            = { workspace = true }
+ [dev-dependencies]
+ greetd-stub   = { workspace = true }
+ tempfile      = { workspace = true }
+-unicode-width = { workspace = true }
+diff --git a/crates/tuigreet/src/greeter.rs b/crates/tuigreet/src/greeter.rs
+index d07ae76..68f9b40 100644
+--- a/crates/tuigreet/src/greeter.rs
++++ b/crates/tuigreet/src/greeter.rs
+@@ -6,6 +6,7 @@ use std::{
+   path::PathBuf,
+   process,
+   sync::Arc,
++  time::Instant,
+ };
+ 
+ use chrono::{
+@@ -82,9 +83,11 @@ pub struct Greeter {
+   // Offset the cursor should be at from its base position for the current
+   // mode.
+   pub cursor_offset: i16,
++  caret_since: Instant,
+ 
+   // Buffer to be used as a temporary editing zone for the various modes.
+   pub buffer: String,
++  pub command_edit: Option<String>,
+ 
+   // Define the selected session and how to resolve it.
+   pub session_source:   SessionSource,
+@@ -183,7 +186,9 @@ impl Default for Greeter {
+       mode:                       Mode::default(),
+       previous_mode:              Mode::default(),
+       cursor_offset:              0,
++      caret_since:                Instant::now(),
+       buffer:                     String::new(),
++      command_edit:               None,
+       session_source:             SessionSource::default(),
+       session_paths:              Vec::new(),
+       sessions:                   Menu::default(),
+@@ -411,6 +416,7 @@ impl Greeter {
+ 
+   // Reset the software to its initial state.
+   pub async fn reset(&mut self, soft: bool) {
++    self.command_edit = None;
+     if soft {
+       self.mode = Mode::Password;
+       self.previous_mode = Mode::Password;
+@@ -426,6 +432,15 @@ impl Greeter {
+     self.connect().await;
+   }
+ 
++  pub fn restart_caret(&mut self) {
++    self.caret_since = Instant::now();
++  }
++
++  pub fn caret_visible(&self) -> bool {
++    const INTERVAL_MS: u128 = 800;
++    self.caret_since.elapsed().as_millis() % (2 * INTERVAL_MS) < INTERVAL_MS
++  }
++
+   // Connect to `greetd` and return a stream we can safely write to.
+   pub async fn connect(&mut self) {
+     if self.mock {
+@@ -1181,6 +1196,8 @@ impl Greeter {
+     self
+       .animation_fps
+       .map_or(DEFAULT_FPS as f64, |fps| fps.max(DEFAULT_FPS) as f64)
++      // Aspire patch: smooth logo animation without requiring background fx.
++      .max(20.0)
+   }
+ 
+   /// Push the current frame rate to the event loop.
+diff --git a/crates/tuigreet/src/ipc.rs b/crates/tuigreet/src/ipc.rs
+index 08a683f..0bc0d28 100644
+--- a/crates/tuigreet/src/ipc.rs
++++ b/crates/tuigreet/src/ipc.rs
+@@ -82,18 +82,19 @@ impl Ipc {
+         let response = Response::read_from(&mut *stream_guard).await?;
+         drop(stream_guard);
+ 
+-        greeter.write().await.working = false;
+-
+         response
+       } else {
+         // Mock mode is on, emulate a plausible response
+-        greeter.write().await.working = false;
+         mock_response(&request)
+       };
+ 
+-      self
+-        .parse_response(&mut *greeter.write().await, response)
+-        .await?;
++      let mut greeter = greeter.write().await;
++      greeter.working = false;
++      self.parse_response(&mut greeter, response).await?;
++      greeter.restart_caret();
++      if let Some(events) = &greeter.events {
++        let _ = events.try_send(Event::Refresh);
++      }
+     }
+ 
+     Ok(())
+diff --git a/crates/tuigreet/src/keyboard.rs b/crates/tuigreet/src/keyboard.rs
+index 7b57ef1..f049ab4 100644
+--- a/crates/tuigreet/src/keyboard.rs
++++ b/crates/tuigreet/src/keyboard.rs
+@@ -9,7 +9,7 @@ use crate::{
+   Greeter,
+   info::{get_last_user_session, write_last_session_path},
+   ipc::Ipc,
+-  power::power,
++  power::{PowerOption, power},
+   ui::{
+     common::masked::MaskedString,
+     sessions::{Session, SessionSource},
+@@ -39,8 +39,43 @@ pub async fn handle(
+   if greeter.working {
+     return Ok(());
+   }
++  greeter.restart_caret();
++
++  if let Some(command) = greeter.command_edit.as_mut() {
++    match input.code {
++      KeyCode::Esc | KeyCode::F(5) => greeter.command_edit = None,
++      KeyCode::Enter => {
++        let command = greeter.command_edit.take().unwrap_or_default();
++        if !command.trim().is_empty() {
++          // StartSession sends the command only after PAM succeeds.
++          greeter.session_source =
++            SessionSource::DefaultCommand(command.trim().to_owned(), None);
++        }
++      },
++      KeyCode::Backspace => { command.pop(); },
++      KeyCode::Char('u') if input.modifiers == KeyModifiers::CONTROL => {
++        command.clear();
++      },
++      KeyCode::Char(ch)
++        if !input.modifiers.intersects(KeyModifiers::CONTROL | KeyModifiers::ALT)
++          && !ch.is_control() && command.len() + ch.len_utf8() <= 4096 =>
++      {
++        command.push(ch);
++      },
++      _ => {},
++    }
++    return Ok(());
++  }
+ 
+   match input {
++    KeyEvent { code: KeyCode::F(5), .. }
++      if matches!(greeter.mode, Mode::Username | Mode::Password) =>
++    {
++      greeter.command_edit = Some(
++        greeter.session_source.command(&greeter).unwrap_or_default().to_owned()
++      );
++    },
++
+     // ^U should erase the current buffer.
+     KeyEvent {
+       code: KeyCode::Char('u'),
+@@ -96,6 +131,20 @@ pub async fn handle(
+       ..
+     } => greeter.cursor_offset += 1,
+ 
++    // F2 displays discreet user selection.
++    KeyEvent {
++      code: KeyCode::F(2), ..
++    } => {
++      greeter.previous_mode = match greeter.mode {
++        Mode::Users | Mode::Sessions | Mode::Power | Mode::Background => {
++          greeter.previous_mode
++        },
++        _ => greeter.mode,
++      };
++
++      greeter.mode = Mode::Users;
++    },
++
+     // F3 will display the session selection menu. If we are already in one of
+     // the popup screens, we set the previous screen as being the current
+     // previous screen.
+@@ -113,6 +162,19 @@ pub async fn handle(
+       greeter.mode = Mode::Sessions;
+     },
+ 
++    // F9 shutdown / F10 reboot, discreet function-key actions.
++    KeyEvent {
++      code: KeyCode::F(9), ..
++    } => {
++      power(&mut *greeter, PowerOption::Shutdown).await;
++    },
++
++    KeyEvent {
++      code: KeyCode::F(10), ..
++    } => {
++      power(&mut *greeter, PowerOption::Reboot).await;
++    },
++
+     // F12 will display the user selection menu. If we are already in one of the
+     // popup screens, we set the previous screen as being the current previous
+     // screen.
+@@ -267,6 +329,14 @@ pub async fn handle(
+         Mode::Users => {
+           let username =
+             greeter.users.options.get(greeter.users.selected).cloned();
++          let reset_password_session = greeter.previous_mode == Mode::Password;
++
++          // If a PAM session is already waiting for a password, cancel it
++          // before creating one for a different user.
++          if reset_password_session {
++            Ipc::cancel(&mut greeter).await;
++            greeter.reset(false).await;
++          }
+ 
+           if let Some(User { username, name }) = username {
+             greeter.username = MaskedString::from(username, name);
+diff --git a/crates/tuigreet/src/main.rs b/crates/tuigreet/src/main.rs
+index d7cca21..4b8350c 100644
+--- a/crates/tuigreet/src/main.rs
++++ b/crates/tuigreet/src/main.rs
+@@ -71,7 +71,7 @@ where
+   #[cfg(not(test))]
+   {
+     enable_raw_mode()?;
+-    execute!(io::stdout(), EnterAlternateScreen)?;
++    execute!(io::stdout(), EnterAlternateScreen, Hide)?;
+   }
+ 
+   let mut terminal = Terminal::new(backend)?;
+@@ -99,6 +99,7 @@ where
+   if greeter.user_menu
+     && greeter.users.options.len() == 1
+     && let Some(user) = greeter.users.options.first().cloned()
++    && !greeter.working
+   {
+     tracing::info!("auto-selecting sole eligible user: {}", user.username);
+ 
+@@ -113,6 +114,31 @@ where
+       .await;
+   }
+ 
++  // Aspire patch: password-only login. Reuse remembered username or choose
++  // the first eligible NSS user, then ask greetd for a session immediately.
++  if !greeter.working {
++    let username = if greeter.username.value.is_empty() {
++      greeter
++        .users
++        .options
++        .first()
++        .map(|user| user.username.clone())
++        .unwrap_or_default()
++    } else {
++      greeter.username.value.clone()
++    };
++
++    if !username.is_empty() {
++      tracing::info!("hidden login: creating session for {}", username);
++      greeter.username.value = username.clone();
++      greeter.working = true;
++
++      ipc
++        .send(Request::CreateSession { username })
++        .await;
++    }
++  }
++
+   let greeter = Arc::new(RwLock::new(greeter));
+ 
+   // Initialize config watcher for hot reloading
+@@ -232,7 +258,6 @@ fn register_panic_handler() {
+ 
+     let _ = execute!(io::stdout(), LeaveAlternateScreen, Hide);
+     let _ = disable_raw_mode();
+-
+     hook(info);
+   }));
+ }
+diff --git a/crates/tuigreet/src/ui/mod.rs b/crates/tuigreet/src/ui/mod.rs
+index a8195da..03581b7 100644
+--- a/crates/tuigreet/src/ui/mod.rs
++++ b/crates/tuigreet/src/ui/mod.rs
+@@ -20,38 +20,51 @@ use std::{
+ };
+ 
+ use chrono::prelude::*;
+-use sessions::SessionSource;
+ use tokio::sync::RwLock;
+ use tui::{
+   Frame as CrosstermFrame,
+   Terminal,
+-  layout::{Alignment, Constraint, Direction, Layout},
++  layout::{Alignment, Constraint, Layout, Rect},
+   style::Modifier,
+   text::{Line, Span},
+-  widgets::Paragraph,
++  widgets::{Paragraph, Wrap},
+ };
+ use tuigreet_config::{BatteryPosition, WidgetPosition};
+ use tuigreet_types::Mode;
+-use util::buttonize;
+ 
+ use self::common::style::{Theme, Themed};
+ pub use self::i18n::MESSAGES;
+ use crate::{
+   Greeter,
+-  info::{capslock_status, get_battery_info},
++  info::get_battery_info,
+   ui::util::should_hide_cursor,
+ };
+ 
+-const STATUSBAR_LEFT_INDEX: usize = 1;
+-const STATUSBAR_RIGHT_INDEX: usize = 2;
+-
+ pub type Frame<'a> = CrosstermFrame<'a>;
+ 
+-enum Button {
+-  Session,
+-  Power,
+-  Background,
+-  Other,
++pub(crate) fn is_linux_console() -> bool {
++  std::env::var("TERM").as_deref() == Ok("linux")
++}
++
++fn console_area(area: Rect) -> Rect {
++  let Ok(size) = std::env::var("ASPIRE_CONSOLE_SIZE") else {
++    return area;
++  };
++  let Some((cols, rows)) = size.split_once('x') else {
++    return area;
++  };
++  match (cols.parse::<u16>(), rows.parse::<u16>()) {
++    (Ok(cols), Ok(rows)) if cols > 0 && rows > 0 => {
++      let width = area.width.min(cols);
++      let height = area.height.min(rows);
++      // Mirror the right/bottom crop on the left/top so the full
++      // framebuffer's center stays put. Limit the inset on very small outputs.
++      let left = (area.width - width).min(width / 4);
++      let top = (area.height - height).min(height / 4);
++      Rect::new(area.x + left, area.y + top, width - left, height - top)
++    },
++    _ => area,
++  }
+ }
+ 
+ /// Get widget position from config
+@@ -75,7 +88,7 @@ where
+   B: tui::backend::Backend,
+ {
+   let mut greeter = greeter.write().await;
+-  let hide_cursor = should_hide_cursor(&greeter);
++  let show_caret = !should_hide_cursor(&greeter) && greeter.caret_visible();
+ 
+   terminal.draw(|f| {
+     let area = f.area();
+@@ -86,7 +99,7 @@ where
+     }
+ 
+     let theme = &greeter.theme;
+-    let size = area;
++    let size = console_area(area);
+     let time_position = get_widget_position(&greeter, "time");
+     let status_position = get_widget_position(&greeter, "status");
+ 
+@@ -98,6 +111,25 @@ where
+     let time_at_bottom =
+       greeter.time && matches!(time_position, WidgetPosition::Bottom);
+ 
++    let mut status_spans = Vec::new();
++    for (key, label) in [
++      ("F2", "usuario"),
++      ("F3", "sesión"),
++      ("F5", "comando"),
++      ("F9", "apagar"),
++      ("F10", "reiniciar"),
++    ] {
++      if !status_spans.is_empty() {
++        status_spans.push(Span::raw("  "));
++      }
++      status_spans.push(Span::styled(key, theme.of(&[Themed::ActionButton])));
++      status_spans.push(Span::styled(format!(" {label}"), theme.of(&[Themed::Action])));
++    }
++    let status_bar = Paragraph::new(Line::from(status_spans))
++      .alignment(Alignment::Center)
++      .wrap(Wrap { trim: true });
++    let status_height = status_bar.line_count(size.width) as u16;
++
+     // Dynamic layout
+     let mut constraints = vec![];
+     let mut info_top_slot = None;
+@@ -116,7 +148,7 @@ where
+     // Status at top (if configured)
+     if matches!(status_position, WidgetPosition::Top) {
+       status_slot = Some(constraints.len());
+-      constraints.push(Constraint::Length(1));
++      constraints.push(Constraint::Length(status_height));
+     }
+ 
+     // Main content area
+@@ -129,7 +161,7 @@ where
+       WidgetPosition::Default | WidgetPosition::Bottom
+     ) {
+       status_slot = Some(constraints.len());
+-      constraints.push(Constraint::Length(1));
++      constraints.push(Constraint::Length(status_height));
+     }
+ 
+     // Time at bottom (if configured)
+@@ -191,106 +223,15 @@ where
+ 
+     // Render status bar if not hidden
+     if let Some(slot) = status_slot {
+-      let status_block_size_right = 1
+-        + greeter.window_padding()
+-        + fl!("status_caps").chars().count() as u16;
+-      let status_block_size_left =
+-        (size.width - greeter.window_padding()) - status_block_size_right;
+-
+-      let status_chunks = Layout::default()
+-        .direction(Direction::Horizontal)
+-        .constraints(
+-          [
+-            Constraint::Length(greeter.window_padding()),
+-            Constraint::Length(status_block_size_left),
+-            Constraint::Length(status_block_size_right),
+-            Constraint::Length(greeter.window_padding()),
+-          ]
+-          .as_ref(),
+-        )
+-        .split(chunks[slot]);
+-
+-      let session_source_label = match greeter.session_source {
+-        SessionSource::Session(_) => fl!("status_session"),
+-        _ => fl!("status_command"),
+-      };
+-
+-      let session_source =
+-        greeter.session_source.label(&greeter).unwrap_or("-");
+-
+-      let mut status_spans: Vec<Span> = vec![];
+-
+-      if greeter.status_show_reset {
+-        status_spans.push(status_label(theme, "ESC"));
+-        status_spans.push(status_value(
+-          &greeter,
+-          theme,
+-          Button::Other,
+-          fl!("action_reset"),
+-        ));
+-        status_spans.push(Span::from(" "));
+-      }
+-      if greeter.status_show_session {
+-        status_spans
+-          .push(status_label(theme, format!("F{}", greeter.kb_sessions)));
+-        status_spans.push(status_value(
+-          &greeter,
+-          theme,
+-          Button::Session,
+-          fl!("action_session"),
+-        ));
+-        status_spans.push(Span::from(" "));
+-      }
+-      if greeter.status_show_power {
+-        status_spans
+-          .push(status_label(theme, format!("F{}", greeter.kb_power)));
+-        status_spans.push(status_value(
+-          &greeter,
+-          theme,
+-          Button::Power,
+-          fl!("action_power"),
+-        ));
+-        status_spans.push(Span::from(" "));
+-      }
+-      if greeter.status_show_background {
+-        status_spans
+-          .push(status_label(theme, format!("F{}", greeter.kb_background)));
+-        status_spans.push(status_value(
+-          &greeter,
+-          theme,
+-          Button::Background,
+-          fl!("action_background"),
+-        ));
+-        status_spans.push(Span::from(" "));
+-      }
+-      if greeter.status_show_session_status {
+-        status_spans.push(status_label(theme, session_source_label));
+-        status_spans.push(status_value(
+-          &greeter,
+-          theme,
+-          Button::Other,
+-          session_source,
+-        ));
+-      }
+-
+-      let status_left_text = Line::from(status_spans);
+-      let status_left = Paragraph::new(status_left_text);
+-
+-      f.render_widget(status_left, status_chunks[STATUSBAR_LEFT_INDEX]);
+-
+-      if greeter.status_show_caps_lock && capslock_status() {
+-        let status_right_text = status_label(theme, fl!("status_caps"));
+-        let status_right =
+-          Paragraph::new(status_right_text).alignment(Alignment::Right);
+-
+-        f.render_widget(status_right, status_chunks[STATUSBAR_RIGHT_INDEX]);
+-      }
++      f.render_widget(status_bar, chunks[slot]);
+     }
+ 
+     // Get the main content area and create a sub-frame for content drawing
+     let main_area = chunks[main_slot];
+ 
+-    let cursor = match greeter.mode {
++    let _ = if let Some(command) = &greeter.command_edit {
++      Some(self::prompt::draw_command(theme, command, show_caret, f, main_area))
++    } else { match greeter.mode {
+       Mode::Sessions => {
+         greeter.sessions.draw_with_area(&greeter, f, main_area).ok()
+       },
+@@ -305,12 +246,8 @@ where
+       Mode::Processing => {
+         self::processing::draw_with_area(&mut greeter, f, main_area).ok()
+       },
+-      _ => self::prompt::draw_with_area(&mut greeter, f, main_area).ok(),
+-    };
+-
+-    if !hide_cursor && let Some(cursor) = cursor {
+-      f.set_cursor_position((cursor.0 - 1, cursor.1 - 1));
+-    }
++      _ => self::prompt::draw_with_area(&mut greeter, show_caret, f, main_area).ok(),
++    }};
+   })?;
+ 
+   io::stdout().flush()?;
+@@ -329,49 +266,6 @@ fn get_time(greeter: &Greeter) -> String {
+     .to_string()
+ }
+ 
+-fn status_label<'s, S>(theme: &Theme, text: S) -> Span<'s>
+-where
+-  S: Into<String>,
+-{
+-  Span::styled(
+-    text.into(),
+-    theme
+-      .of(&[Themed::ActionButton])
+-      .add_modifier(Modifier::REVERSED),
+-  )
+-}
+-
+-fn status_value<'s, S>(
+-  greeter: &Greeter,
+-  theme: &Theme,
+-  button: Button,
+-  text: S,
+-) -> Span<'s>
+-where
+-  S: Into<String>,
+-{
+-  let relevant_mode = match button {
+-    Button::Session => Mode::Sessions,
+-    Button::Power => Mode::Power,
+-    Button::Background => Mode::Background,
+-
+-    _ => {
+-      return Span::from(buttonize(&text.into()))
+-        .style(theme.of(&[Themed::Action]));
+-    },
+-  };
+-
+-  let style = if greeter.mode == relevant_mode {
+-    theme
+-      .of(&[Themed::ActionButton])
+-      .add_modifier(Modifier::REVERSED)
+-  } else {
+-    theme.of(&[Themed::Action])
+-  };
+-
+-  Span::from(buttonize(&text.into())).style(style)
+-}
+-
+ fn prompt_value<'s, S>(theme: &Theme, text: Option<S>) -> Span<'s>
+ where
+   S: Into<String>,
+diff --git a/crates/tuigreet/src/ui/processing.rs b/crates/tuigreet/src/ui/processing.rs
+index 9a0535f..05209ba 100644
+--- a/crates/tuigreet/src/ui/processing.rs
++++ b/crates/tuigreet/src/ui/processing.rs
+@@ -8,7 +8,7 @@ use tui::{
+ 
+ use crate::{
+   Greeter,
+-  ui::{Frame, util::get_height},
++  ui::{Frame, util::get_rect_bounds},
+ };
+ 
+ pub fn draw_with_area(
+@@ -16,12 +16,7 @@ pub fn draw_with_area(
+   f: &mut Frame,
+   area: Rect,
+ ) -> Result<(u16, u16), Box<dyn Error>> {
+-  let size = area;
+-
+-  let width = greeter.width();
+-  let height: u16 = get_height(greeter) + 1;
+-  let x = (size.width - width) / 2;
+-  let y = (size.height - height) / 2;
++  let (x, y, width, height) = get_rect_bounds(greeter, area, 1);
+ 
+   let container = Rect::new(x, y, width, height);
+ 
+diff --git a/crates/tuigreet/src/ui/prompt.rs b/crates/tuigreet/src/ui/prompt.rs
+index a70762f..5925439 100644
+--- a/crates/tuigreet/src/ui/prompt.rs
++++ b/crates/tuigreet/src/ui/prompt.rs
+@@ -3,35 +3,84 @@ use std::error::Error;
+ use rand::{RngExt, SeedableRng, prelude::StdRng};
+ use tui::{
+   layout::{Alignment, Constraint, Direction, Layout, Rect},
+-  text::Span,
++  text::{Line, Span},
+   widgets::{Block, BorderType, Borders, Clear, Paragraph},
+ };
+-use tuigreet_types::{GreetAlign, Mode, SecretDisplay};
++use tuigreet_types::{GreetAlign, SecretDisplay};
++use unicode_width::{UnicodeWidthChar, UnicodeWidthStr};
+ 
+-use super::common::style::Themed;
++use super::common::style::{Theme, Themed};
+ use crate::{
+   Greeter,
+   info::get_hostname,
+   ui::{
+     Frame,
++    is_linux_console,
+     prompt_value,
+     util::{
+       get_cursor_offset,
+       get_greeting_height,
+-      get_input_width,
+       get_message_height,
+       get_rect_bounds,
++      show_password_field,
+       titleize,
+     },
+   },
+ };
+ 
+ const GREETING_INDEX: usize = 0;
+-const USERNAME_INDEX: usize = 1;
+ const ANSWER_INDEX: usize = 3;
+ 
++pub fn draw_command(
++  theme: &Theme,
++  command: &str,
++  show_caret: bool,
++  f: &mut Frame,
++  area: Rect,
++) -> (u16, u16) {
++  let width = area.width.min(64);
++  let height = area.height.min(5);
++  let x = area.x + (area.width - width) / 2;
++  let y = area.y + (area.height - height) / 2;
++  let field = Rect::new(x, y, width, height);
++  f.render_widget(Clear, field);
++  f.render_widget(
++    Block::bordered().title(" Comando de sesión ")
++      .style(theme.of(&[Themed::Container]))
++      .border_style(theme.of(&[Themed::Border])),
++    field,
++  );
++  let capacity = width.saturating_sub(4) as usize;
++  let mut available = capacity.saturating_sub(1);
++  let start = command.char_indices().rev().take_while(|(_, ch)| {
++    let width = ch.width().unwrap_or(0);
++    if let Some(remaining) = available.checked_sub(width) {
++      available = remaining;
++      true
++    } else {
++      false
++    }
++  }).last().map_or(command.len(), |(index, _)| index);
++  let visible = &command[start..];
++  if width > 4 && height > 3 {
++    let caret = if show_caret { "_" } else { " " };
++    f.render_widget(
++      Paragraph::new(Line::from(vec![Span::raw(visible), Span::raw(caret)]))
++        .style(theme.of(&[Themed::Input])),
++      Rect::new(x + 2, y + 1, capacity as u16, 1),
++    );
++    f.render_widget(
++      Paragraph::new("Se inicia tras autenticar · Enter: elegir · Esc: volver")
++        .style(theme.of(&[Themed::Text])),
++      Rect::new(x + 2, y + 3, capacity as u16, 1),
++    );
++  }
++  (x + 3 + visible.width() as u16, y + 2)
++}
++
+ pub fn draw_with_area(
+   greeter: &mut Greeter,
++  show_caret: bool,
+   f: &mut Frame,
+   area: Rect,
+ ) -> Result<(u16, u16), Box<dyn Error>> {
+@@ -66,7 +115,7 @@ pub fn draw_with_area(
+   let mut block = Block::default()
+     .title_style(theme.of(&[Themed::Title]))
+     .style(theme.of(&[Themed::Container]))
+-    .borders(Borders::ALL)
++    .borders(Borders::NONE)
+     .border_type(BorderType::Plain)
+     .border_style(theme.of(&[Themed::Border]));
+ 
+@@ -87,24 +136,23 @@ pub fn draw_with_area(
+   let (greeting, greeting_height) =
+     get_greeting_height(greeter, container_padding, 0);
+ 
+-  let should_display_answer = greeter.mode == Mode::Password;
++  let should_display_answer = show_password_field(greeter);
+ 
+   let constraints = [
+-    Constraint::Length(greeting_height), // Greeting
+-    Constraint::Length(1),               // Username
++    Constraint::Length(greeting_height), // Greeting (logo on top)
++    Constraint::Length(0),               // Username hidden; still in memory
+     Constraint::Length(if should_display_answer {
+       prompt_padding
+     } else {
+       0
+     }), // Prompt padding
+-    Constraint::Length(u16::from(should_display_answer)), // Answer
++    Constraint::Length(3 * u16::from(should_display_answer)), // Password box
+   ];
+ 
+   let chunks = Layout::default()
+     .direction(Direction::Vertical)
+     .constraints(constraints.as_ref())
+     .split(frame);
+-  let cursor = chunks[USERNAME_INDEX];
+ 
+   if let Some(greeting) = greeting {
+     let greeting_label = greeting
+@@ -114,135 +162,79 @@ pub fn draw_with_area(
+     f.render_widget(greeting_label, chunks[GREETING_INDEX]);
+   }
+ 
+-  let username_label = if greeter.user_menu && greeter.username.value.is_empty()
+-  {
+-    let prompt_text = Span::from(fl!("select_user"));
++  if let Some(message) = message {
++    f.render_widget(
++      message.alignment(Alignment::Center),
++      Rect::new(x, y + height, width, message_height),
++    );
++  }
+ 
+-    Paragraph::new(prompt_text).alignment(Alignment::Center)
++  if !should_display_answer {
++    return Ok((1, 1));
++  }
++  let row = chunks[ANSWER_INDEX];
++  let field_width = row.width.min(48);
++  let field = Rect::new(row.x + (row.width - field_width) / 2, row.y, field_width, row.height);
++  let mut border = Block::bordered().style(theme.of(&[Themed::Container]))
++    .border_style(theme.of(&[Themed::Border]));
++  let prompt = greeter.prompt.as_deref().unwrap_or_default()
++    .trim().trim_end_matches(':').to_lowercase();
++  let password_only = greeter.asking_for_secret && (
++    matches!(prompt.as_str(), "password" | "contraseña")
++    || prompt.starts_with("password for ")
++    || prompt.starts_with("contraseña para ")
++  );
++  if !password_only {
++    border = border.title(prompt_value(theme, greeter.prompt.as_ref()));
++  }
++  f.render_widget(border, field);
++  if field.width <= 4 || field.height < 3 {
++    return Ok((1, 1));
++  }
++  let icon = if is_linux_console() {
++    "\u{e000} " // Aspire's PSF console font
+   } else {
+-    let username_text = prompt_value(theme, Some(fl!("username")));
+-
+-    Paragraph::new(username_text)
++    "\u{f023} " // Font Awesome lock in Nerd Fonts
+   };
+-
+-  let username = greeter.username.get();
+-  let username_value_text = Span::from(username);
+-  let username_value =
+-    Paragraph::new(username_value_text).style(theme.of(&[Themed::Input]));
+-
+-  match greeter.mode {
+-    Mode::Username | Mode::Password | Mode::Action => {
+-      f.render_widget(username_label, chunks[USERNAME_INDEX]);
+-
+-      if !greeter.user_menu || !greeter.username.value.is_empty() {
+-        f.render_widget(
+-          username_value,
+-          Rect::new(
+-            1 + chunks[USERNAME_INDEX].x
+-              + fl!("username").chars().count() as u16,
+-            chunks[USERNAME_INDEX].y,
+-            get_input_width(greeter, width, &Some(fl!("username"))),
+-            1,
+-          ),
+-        );
+-      }
+-
+-      let answer_text = if greeter.working {
+-        Span::from(fl!("wait"))
+-      } else {
+-        prompt_value(theme, greeter.prompt.as_ref())
+-      };
+-
+-      let answer_label =
+-        Paragraph::new(answer_text).style(theme.of(&[Themed::Prompt]));
+-
+-      if greeter.mode == Mode::Password
+-        || greeter.previous_mode == Mode::Password
+-      {
+-        f.render_widget(answer_label, chunks[ANSWER_INDEX]);
+-
+-        if !greeter.asking_for_secret || greeter.secret_display.show() {
+-          let value = match (greeter.asking_for_secret, &greeter.secret_display)
+-          {
+-            (true, SecretDisplay::Character(pool)) => {
+-              if pool.chars().count() == 1 {
+-                pool.repeat(greeter.buffer.chars().count())
+-              } else {
+-                let mut rng = StdRng::seed_from_u64(0);
+-
+-                greeter
+-                  .buffer
+-                  .chars()
+-                  .map(|_| {
+-                    pool
+-                      .chars()
+-                      .nth(rng.random_range(0..pool.chars().count()))
+-                      .unwrap()
+-                  })
+-                  .collect()
+-              }
+-            },
+-
+-            _ => greeter.buffer.clone(),
+-          };
+-
+-          let answer_value_text = Span::from(value);
+-          let answer_value =
+-            Paragraph::new(answer_value_text).style(theme.of(&[Themed::Input]));
+-
+-          f.render_widget(
+-            answer_value,
+-            Rect::new(
+-              chunks[ANSWER_INDEX].x + greeter.prompt_width() as u16,
+-              chunks[ANSWER_INDEX].y,
+-              get_input_width(greeter, width, &greeter.prompt),
+-              1,
+-            ),
+-          );
+-        }
+-      }
+-
+-      if let Some(message) = message {
+-        let message = message.alignment(Alignment::Center);
+-
+-        f.render_widget(
+-          message,
+-          Rect::new(x, y + height, width, message_height),
+-        );
+-      }
+-    },
+-
+-    _ => {},
+-  }
+-
+-  match greeter.mode {
+-    Mode::Username => {
+-      let username_length = greeter.username.get().chars().count();
+-      let offset = get_cursor_offset(greeter, username_length);
+-
+-      Ok((
+-        2 + cursor.x + fl!("username").chars().count() as u16 + offset as u16,
+-        USERNAME_INDEX as u16 + cursor.y,
+-      ))
+-    },
+-
+-    Mode::Password => {
+-      let answer_length = greeter.buffer.chars().count();
+-      let offset = get_cursor_offset(greeter, answer_length);
+-
+-      if greeter.asking_for_secret && !greeter.secret_display.show() {
+-        Ok((
+-          1 + cursor.x + greeter.prompt_width() as u16,
+-          ANSWER_INDEX as u16 + prompt_padding + cursor.y - 1,
+-        ))
++  let prefix = if greeter.asking_for_secret || greeter.prompt.is_none() {
++    icon
++  } else {
++    ""
++  };
++  let capacity = (field.width - 4) as usize;
++  let available = capacity.saturating_sub(prefix.width());
++  let value = if greeter.working { String::new() } else { match (
++    greeter.asking_for_secret, &greeter.secret_display
++  ) {
++    (true, SecretDisplay::Character(pool)) => {
++      let pool: Vec<_> = pool.chars().collect();
++      let mut rng = StdRng::seed_from_u64(0);
++      if pool.is_empty() {
++        String::new()
+       } else {
+-        Ok((
+-          1 + cursor.x + greeter.prompt_width() as u16 + offset as u16,
+-          ANSWER_INDEX as u16 + prompt_padding + cursor.y - 1,
+-        ))
++        greeter.buffer.chars().map(|_| pool[rng.random_range(0..pool.len())]).collect()
+       }
+     },
+-
+-    _ => Ok((1, 1)),
+-  }
++    (true, _) => String::new(),
++    (false, _) => greeter.buffer.clone(),
++  }};
++  let style = theme.of(&[Themed::Input]);
++  let icon_style = theme.of(&[Themed::Prompt]);
++  let offset = get_cursor_offset(greeter, value.chars().count()) as usize;
++  let start = offset.saturating_sub(available.saturating_sub(1));
++  let visible: String = value.chars().skip(start).collect();
++  let cursor_byte = visible.char_indices().nth(offset - start)
++    .map_or(visible.len(), |(index, _)| index);
++  let (before, after) = visible.split_at(cursor_byte);
++  let caret = if show_caret { "_" } else { " " };
++  f.render_widget(
++    Paragraph::new(Line::from(vec![
++      Span::styled(prefix, icon_style),
++      Span::styled(before, style),
++      Span::styled(caret, style),
++      Span::styled(after, style),
++    ])),
++    Rect::new(field.x + 2, field.y + 1, capacity as u16, 1),
++  );
++  Ok((field.x + 3 + (prefix.width() + before.width()).min(capacity - 1) as u16, field.y + 2))
+ }
+diff --git a/crates/tuigreet/src/ui/util.rs b/crates/tuigreet/src/ui/util.rs
+index b74dbdd..e3acdf9 100644
+--- a/crates/tuigreet/src/ui/util.rs
++++ b/crates/tuigreet/src/ui/util.rs
+@@ -1,4 +1,3 @@
+-use ansi_to_tui::IntoText;
+ use tui::{
+   prelude::Rect,
+   text::Text,
+@@ -20,8 +19,12 @@ pub fn buttonize(message: &str) -> String {
+ // mode and configuration. Usually, we will show the cursor only when expecting
+ // text entries from the user.
+ pub fn should_hide_cursor(greeter: &Greeter) -> bool {
++  if greeter.command_edit.is_some() {
++    return false;
++  }
+   greeter.working
+     || greeter.done
++    || greeter.mode == Mode::Username
+     || (greeter.user_menu
+       && greeter.mode == Mode::Username
+       && greeter.username.value.is_empty())
+@@ -33,6 +36,11 @@ pub fn should_hide_cursor(greeter: &Greeter) -> bool {
+     || greeter.mode == Mode::Action
+ }
+ 
++pub fn show_password_field(greeter: &Greeter) -> bool {
++  greeter.mode == Mode::Password
++    || (greeter.mode == Mode::Username && greeter.working)
++}
++
+ // Computes the height of the main window where we display content, depending on
+ // the mode and spacing configuration.
+ //
+@@ -50,13 +58,10 @@ pub fn get_height(greeter: &Greeter) -> u16 {
+   let prompt_padding = greeter.prompt_padding();
+ 
+   let initial = match greeter.mode {
+-    Mode::Username | Mode::Action => (2 * container_padding) + 1,
+-    Mode::Password => {
+-      match greeter.prompt {
+-        Some(_) => (2 * container_padding) + prompt_padding + 2,
+-        None => (2 * container_padding) + 1,
+-      }
++    Mode::Username | Mode::Password if show_password_field(greeter) => {
++      (2 * container_padding) + prompt_padding + 4
+     },
++    Mode::Username | Mode::Password | Mode::Action => (2 * container_padding) + 1,
+     Mode::Users
+     | Mode::Sessions
+     | Mode::Power
+@@ -79,7 +84,7 @@ pub fn get_rect_bounds(
+   area: Rect,
+   items: usize,
+ ) -> (u16, u16, u16, u16) {
+-  let width = greeter.width();
++  let width = greeter.width().min(area.width);
+   let box_height: u16 = get_height(greeter) + items as u16;
+ 
+   // Account for the message area rendered below the container so that the
+@@ -88,28 +93,8 @@ pub fn get_rect_bounds(
+     get_message_height(greeter, greeter.container_padding(), 0);
+   let total_height = box_height.saturating_add(message_height);
+ 
+-  let x = if width < area.width {
+-    (area.width - width) / 2
+-  } else {
+-    0
+-  };
+-  let y = if total_height < area.height {
+-    (area.height - total_height) / 2
+-  } else {
+-    0
+-  };
+-
+-  let (x, width) = if (x + width) >= area.width {
+-    (0, area.width)
+-  } else {
+-    (x, width)
+-  };
+-  let (y, box_height) = if (y + total_height) >= area.height {
+-    (0, box_height)
+-  } else {
+-    (y, box_height)
+-  };
+-
++  let x = area.x + (area.width - width) / 2;
++  let y = area.y + area.height.saturating_sub(total_height) / 2;
+   (x, y, width, box_height)
+ }
+ 
+@@ -154,10 +139,10 @@ pub fn get_greeting_height(
+   if let Some(greeting) = &greeter.greeting {
+     let width = greeter.width();
+ 
+-    let text = match greeting.clone().into_text() {
+-      Ok(text) => text,
+-      Err(_) => Text::raw(greeting),
+-    };
++    // Aspire patch: render the greeting as an animated, per-cell accent
++    // gradient. `greeting` contains the logo itself; all printable logo cells
++    // move through a reserved 8-step palette ramp.
++    let text = render_animated_logo(greeting);
+ 
+     let paragraph = Paragraph::new(text.clone()).wrap(Wrap { trim: false });
+     let height = paragraph.line_count(width - (2 * padding)) + 1;
+@@ -168,6 +153,93 @@ pub fn get_greeting_height(
+   }
+ }
+ 
++/// Build a multi-line logo with an animated diagonal gradient.
++///
++/// Stock Linux consoles expose sixteen palette slots. Palette slots 8..=15
++/// are reserved by the Aspire launcher for an accent ramp; each non-space
++/// cell picks a slot from that ramp. Columns are padded so Center alignment
++/// centers the logo as one block instead of centering every line separately.
++fn render_animated_logo(source: &str) -> Text<'static> {
++  use std::{sync::OnceLock, time::Instant};
++
++  use tui::{
++    style::{Color, Style},
++    text::{Line, Span},
++  };
++
++  static LOGO_START: OnceLock<Instant> = OnceLock::new();
++
++  // XTerm 256-color slots 0..=15 are permuted into Linux console palette
++  // slots by the kernel. Invert that permutation before emitting SGR 38;5;n.
++  const XTERM_TO_CONSOLE: [usize; 16] = [
++    0, 4, 2, 6, 1, 5, 3, 7, 8, 12, 10, 14, 9, 13, 11, 15,
++  ];
++  let mut console_to_xterm = [0_u8; 16];
++  let mut requested = 0;
++  while requested < 16 {
++    console_to_xterm[XTERM_TO_CONSOLE[requested]] = requested as u8;
++    requested += 1;
++  }
++
++  let mut raw_lines: Vec<String> = source
++    .lines()
++    .map(|line| line.trim_end_matches('\r').to_string())
++    .collect();
++  while raw_lines.last().is_some_and(|line| line.is_empty()) {
++    raw_lines.pop();
++  }
++  if raw_lines.is_empty() {
++    raw_lines.push(String::new());
++  }
++
++  let max_width = raw_lines
++    .iter()
++    .map(|line| line.chars().count())
++    .max()
++    .unwrap_or(0);
++  let line_count = raw_lines.len() as f32;
++  let logo_width = max_width.max(1) as f32;
++  let span = logo_width + line_count * 2.0;
++  let phase = LOGO_START.get_or_init(Instant::now).elapsed().as_secs_f32()
++    * 6.0;
++
++  let mut lines = Vec::with_capacity(raw_lines.len());
++  for (y, raw) in raw_lines.into_iter().enumerate() {
++    let rendered_width = raw.chars().count();
++    let mut spans = Vec::new();
++    let mut x = 0;
++
++    for ch in raw.chars() {
++      if ch == ' ' {
++        spans.push(Span::raw(" "));
++      } else {
++        let px = x as f32;
++        let py = y as f32;
++        let mut t = (px + py * 2.0 + phase) / span;
++        t -= t.floor();
++        let smooth = 0.5 - 0.5 * (t * std::f32::consts::TAU).cos();
++        let ramp = ((smooth * 8.0) as usize).min(7);
++        let console_slot = 8 + ramp;
++        let requested_slot = console_to_xterm[console_slot] as usize;
++
++        spans.push(Span::styled(
++          ch.to_string(),
++          Style::default().fg(Color::Indexed(requested_slot as u8)),
++        ));
++      }
++      x += 1;
++    }
++
++    let padding = max_width.saturating_sub(rendered_width);
++    if padding > 0 {
++      spans.push(Span::raw(" ".repeat(padding)));
++    }
++    lines.push(Line::from(spans));
++  }
++
++  Text::from(lines)
++}
++
+ pub fn get_message_height(
+   greeter: &Greeter,
+   padding: u16,
+@@ -187,6 +259,28 @@ pub fn get_message_height(
+ 
+ #[cfg(test)]
+ mod test {
++  #[test]
++  fn aspire_animated_logo_preserves_cells_and_reserved_ramp() {
++    let text = super::render_animated_logo("█ X\n█");
++    assert_eq!(text.lines.len(), 2);
++    let first = &text.lines[0];
++    assert!(first.spans.iter().any(|span| span.content == "█"));
++    let slots = first
++      .spans
++      .iter()
++      .filter_map(|span| match span.style.fg {
++        Some(tui::style::Color::Indexed(slot)) => Some(slot),
++        _ => None,
++      })
++      .collect::<Vec<_>>();
++    assert!(!slots.is_empty());
++    // Requested XTerm slots are inverse-permuted; verify through output
++    // content here, and check kernel slots in the launcher test.
++    let reconstructed =
++      first.spans.iter().map(|span| span.content.as_ref()).collect::<String>();
++    assert!(reconstructed.starts_with('█'));
++  }
++
+   use tui::{
+     prelude::Rect,
+     style::{Color, Style},
+@@ -265,7 +359,7 @@ mod test {
+     greeter.mode = Mode::Password;
+     greeter.prompt = Some("Password:".into());
+ 
+-    assert_eq!(get_height(&greeter), 9);
++    assert_eq!(get_height(&greeter), 11);
+   }
+ 
+   // +-----------+
+@@ -286,7 +380,7 @@ mod test {
+     greeter.mode = Mode::Password;
+     greeter.prompt = Some("Password:".into());
+ 
+-    assert_eq!(get_height(&greeter), 8);
++    assert_eq!(get_height(&greeter), 10);
+   }
+ 
+   #[test]

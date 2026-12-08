@@ -27,6 +27,7 @@ Todo lo de esta página está verificado contra el sistema real (noviembre 2026)
 ├── assets/               # Wallpapers, fuentes, waybar-themes/ y rofi/applets/power/
 ├── bin/                  # Staging generado por build.sh (todas las apps)
 ├── build.sh              # Compila las apps aspire y las enlaza en ~/.local/bin
+├── greetd/               # Login Retro 82: parche, configuración, fuente e instalación
 └── scripts/              # Scripts legacy, utilidades y lib.sh (helpers; ver parte 11)
 ```
 

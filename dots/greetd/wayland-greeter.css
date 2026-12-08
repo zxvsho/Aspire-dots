@@ -1,0 +1,42 @@
+window {
+  background: #00172e;
+  color: #f6dcac;
+}
+
+.prompt {
+  border: 1px solid #faa968;
+  border-radius: 3px;
+  padding: 6px 12px;
+}
+
+.prompt entry, .prompt entry text {
+  background: transparent;
+  border: none;
+  box-shadow: none;
+  outline: none;
+  caret-color: transparent;
+}
+
+.prompt entry {
+  font-family: monospace;
+  font-size: 17px;
+  color: #f6dcac;
+  padding: 1px 4px;
+}
+
+.status {
+  color: #f6dcac;
+}
+
+.status button, .choices button {
+  background: transparent;
+  box-shadow: none;
+  border: 1px solid transparent;
+  color: #f6dcac;
+  font-family: monospace;
+}
+
+.status button:hover, .status button:focus,
+.choices button:hover, .choices button:focus {
+  border-color: #faa968;
+}

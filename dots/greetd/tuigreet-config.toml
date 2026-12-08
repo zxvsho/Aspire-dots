@@ -1,0 +1,57 @@
+# Aspire Retro 82 — greetd + tuigreet parcheado.
+# Azul marino, texto crema, acentos ámbar y turquesa.
+
+[display]
+show_time = false
+issue = false
+align_greeting = "center"
+show_title = false
+
+[layout]
+width = 80
+window_padding = 1
+container_padding = 1
+prompt_padding = 1
+
+[layout.widgets]
+time_position = "hidden"
+status_position = "bottom"       # barra de atajos del greeter
+
+[layout.widgets.status_bar]
+show_reset = false
+show_session = false
+show_power = false
+show_background = false
+show_session_status = false
+show_caps_lock = false
+
+[remember]
+username = true
+session = false
+user_session = true
+
+[user_menu]
+enabled = true
+
+[secret]
+mode = "characters"
+characters = "•"
+
+[session]
+sessions_dirs = ["/usr/share/wayland-sessions"]
+xsessions_dirs = ["/usr/share/xsessions"]
+
+[theme]
+border = "red"      # En la VT, slot 4 = ámbar #faa968
+text = "gray"       # En la VT, slot 7 = crema #f6dcac
+time = "gray"
+container = "black" # En la VT, slot 0 = azul marino #00172e
+title = "gray"
+greet = "gray"
+prompt = "gray"
+input = "gray"
+action = "gray"
+button = "red"
+
+#   F2 usuario   F3 sesión   F5 comando   F9 apagar   F10 reiniciar
+# F12 conserva el menú de energía original.
