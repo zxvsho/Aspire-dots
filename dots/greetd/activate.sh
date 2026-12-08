@@ -23,8 +23,12 @@ if [[ ${1:-} == --wayland ]] &&
 fi
 
 install -Dm755 "$DOTS/wayland-launch.sh" /usr/local/bin/aspire-greeter
+install -Dm755 "$DOTS/console-palette.sh" /usr/local/bin/aspire-console-palette
 install -Dm644 "$DOTS/wayland-greeter.py" "$DOTS/wayland-greeter.css" \
   "$DOTS/wayland-mango.conf" "$DOTS/../assets/aspire-logo.txt" -t "$ASSETS"
+install -Dm644 "$DOTS/console.conf" /etc/systemd/system/greetd.service.d/aspire-console.conf
+install -Dm644 "$DOTS/getty-console.conf" /etc/systemd/system/getty@tty2.service.d/aspire-console.conf
+install -Dm644 "$DOTS/getty-console.conf" /etc/systemd/system/getty@tty3.service.d/aspire-console.conf
 
 install -d -o greeter -g greeter -m 0755 "$CACHE"
 if [[ -d /var/cache/tuigreet && ! -e $CACHE/lastuser ]]; then
@@ -67,14 +71,14 @@ if [[ ${1:-} != --wayland ]]; then
   done
   systemctl enable greetd.service
 fi
-systemctl enable --now getty@tty2.service
+systemctl daemon-reload
+systemctl enable --now getty@tty2.service getty@tty3.service
 
 # Retire only files installed by the old Aspire console greeter.
 legacy_files=(
   /usr/local/bin/tuigreet-aspire
   /usr/local/bin/tuigreet-aspire-bin
   /etc/greetd/aspire-logo-large.txt
-  /etc/systemd/system/greetd.service.d/aspire-console.conf
   "$ASSETS/aspire-logo-large.txt"
   "$ASSETS/retro82.psfu"
 )
