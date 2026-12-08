@@ -1,5 +1,5 @@
 -- Aspire ASCII logo (43 columnas x 6 filas).
--- Original del logo de consola; greetd usa la versión ampliada en greetd/.
+-- Dibujo original; el login Wayland usa los mismos caracteres desde aspire-logo.txt.
 return [[
  █████╗ ███████╗██████╗ ██╗██████╗ ███████╗
 ██╔══██╗██╔════╝██╔══██╗██║██╔══██╗██╔════╝

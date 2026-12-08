@@ -1,9 +1,8 @@
 # Temas del login Aspire
 
 El login habitual de Aspire usa **GTK 4 sobre Wayland**: MangoWM le da una
-superficie a cada monitor y `greetd` autentica mediante PAM. **Tuigreet**
-es el respaldo de consola si el login Wayland no puede arrancar. Cada vista
-tiene su propio tema.
+superficie a cada monitor y `greetd` autentica mediante PAM. Si el login
+Wayland no arranca, la consola estándar queda disponible con **Ctrl+Alt+F2**.
 
 ## Cambiar Retro 82 o crear una variante
 
@@ -38,20 +37,5 @@ Verás los colores al volver al login. Si la sesión ya usa el greeter Wayland,
 puedes cerrar sesión y volver a entrar sin reiniciar. Conserva tus cambios
 en `~/.dots/greetd`, que es de donde el instalador copia el tema.
 
-## Cambiar también el respaldo de consola
-
-- [`tuigreet-config.toml`](tuigreet-config.toml): la sección `[theme]`
-  asigna los colores de terminal a cada elemento.
-- [`tuigreet-aspire-launch.sh`](tuigreet-aspire-launch.sh): los `printf`
-  que empiezan con `\033]P` asignan valores RGB a la paleta de la consola.
-  Retro 82 usa la posición `0` para el fondo, `4` para el acento,
-  `7` para el texto y `8`–`f` para el degradado.
-
-Si solo editaste estos colores, puedes aplicar el tema sin recompilar:
-
-```sh
-sudo ~/.dots/greetd/activate.sh --theme-only
-```
-
-Consulta el [capítulo del login en el Manual](../Manual/15-greetd-tuigreet.md)
+Consulta el [capítulo del login en el Manual](../Manual/15-greetd.md)
 para ver los atajos y las opciones de recuperación.

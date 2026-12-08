@@ -130,14 +130,10 @@ if [[ "$SKIP_BUILD" == 0 ]]; then
     aspire_info "Se continúa con enlaces y PATH; revisa las apps que fallaron."
   aspire_step "Login Aspire Retro 82 (greetd)"
   if [[ "$DRY_RUN" == 1 ]]; then
-    aspire_info "[dry-run] compilaría tuigreet y configuraría greetd"
+    aspire_info "[dry-run] configuraría greetd, el tema Wayland y la consola tty2"
   elif command -v greetd >/dev/null 2>&1; then
-    if greeter="$("$REPO_DIR/dots/greetd/build.sh")"; then
-      sudo "$REPO_DIR/dots/greetd/activate.sh" "$greeter" || \
-        aspire_fail "No se pudo instalar el acceso de greetd."
-    else
-      aspire_fail "No se pudo compilar el greeter de Aspire."
-    fi
+    sudo "$REPO_DIR/dots/greetd/activate.sh" || \
+      aspire_fail "No se pudo instalar el acceso de greetd."
   else
     aspire_fail "No está instalado greetd; se omite el greeter."
   fi

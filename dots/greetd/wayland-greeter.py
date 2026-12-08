@@ -22,7 +22,7 @@ from gi.repository import Gdk, GLib, Gtk, Gtk4LayerShell as Layer, Pango
 
 
 ASSETS = Path(__file__).resolve().parent
-CACHE = Path("/var/cache/tuigreet/lastuser")
+CACHE = Path("/var/cache/aspire-greeter/lastuser")
 CARET_INTERVAL_MS = 800
 LOGO_COLORS = tuple(
     tuple(int(rgb[index:index + 2], 16) * 257 for index in (0, 2, 4))

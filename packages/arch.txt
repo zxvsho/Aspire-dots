@@ -7,7 +7,6 @@ git
 base-devel
 rust
 greetd
-kbd
 python
 python-gobject
 python-cairo

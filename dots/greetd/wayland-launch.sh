@@ -2,7 +2,6 @@
 set -eu
 
 assets=/usr/local/share/aspire/greetd
-fallback=/usr/local/bin/tuigreet-aspire
 
 if [ "${1:-}" = --client ]; then
   export GDK_BACKEND=wayland GTK_A11Y=none
@@ -33,4 +32,6 @@ if [ -n "${XDG_RUNTIME_DIR:-}" ] && [ -S "${GREETD_SOCK:-}" ] && [ -x /usr/bin/m
   trap - EXIT
 fi
 
-exec "$fallback"
+printf '\nNo se pudo abrir el login Wayland de Aspire. Pulsa Ctrl+Alt+F2 para iniciar sesión en consola.\n' >&2
+# Stay idle so greetd does not continually reopen the failed graphical login.
+exec /usr/bin/sleep infinity

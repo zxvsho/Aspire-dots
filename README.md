@@ -56,8 +56,8 @@ El instalador:
    shell (`.zshrc`, `.bashrc`, `.bash_profile`, `.gitconfig`) a `~`.
 5. Descarga los binarios de las apps Aspire desde el release y los deja en
    `~/.dots/bin/` (si falla, compila desde fuente).
-6. Configura [el login Retro 82](dots/Manual/15-greetd-tuigreet.md) con
-   `greetd`, la vista por monitor en Wayland y `tuigreet` como respaldo.
+6. Configura [el login Retro 82](dots/Manual/15-greetd.md) con
+   `greetd`, una vista por monitor en Wayland y acceso manual por consola en tty2.
 7. Crea los symlinks en `~/.local/bin/` y asegura el `PATH`.
 
 El código fuente de las apps se copia de `dots/aspire/` a `~/.dots/aspire/`.
