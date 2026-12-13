@@ -17,6 +17,7 @@ const TARGET_HUES: [f32; 8] = [25.0, 48.0, 88.0, 145.0, 190.0, 250.0, 320.0, 12.
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Style {
+    Soft,
     Faithful,
     Balanced,
     Vivid,
@@ -43,7 +44,8 @@ pub enum Style {
 }
 
 impl Style {
-    pub const ALL: [Self; 23] = [
+    pub const ALL: [Self; 24] = [
+        Self::Soft,
         Self::Faithful,
         Self::Balanced,
         Self::Vivid,
@@ -74,6 +76,7 @@ impl Style {
 
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::Soft => "soft",
             Self::Faithful => "faithful",
             Self::Balanced => "balanced",
             Self::Vivid => "vivid",
@@ -102,6 +105,7 @@ impl Style {
 
     fn chroma_factor(self) -> f32 {
         match self {
+            Self::Soft => 0.76,
             Self::Faithful => 1.0,
             Self::Balanced => 1.08,
             Self::Vivid => 1.25,
@@ -186,34 +190,68 @@ pub struct Candidate {
     pub score: CandidateScore,
 }
 
-pub(super) fn generate(
-    pixels: &[Rgb],
-    quantized: &[Rgb],
-    path: &Path,
-    options: &ExtractOptions,
-) -> Result<Vec<Candidate>> {
-    let mode = resolve_mode(pixels, options.mode);
-    let variant = match mode {
-        Mode::Dark => Variant::Dark,
-        Mode::Light => Variant::Light,
-        Mode::Auto => Variant::Dark,
-    };
-    let mut sorted = pixels.to_vec();
-    sorted.sort_by(|left, right| left.to_oklab().l.total_cmp(&right.to_oklab().l));
-    let weighted = weight_colors(pixels, quantized);
-
-    (0..options.candidates)
-        .map(|index| {
-            let background = select_background(&sorted, mode, index, options.candidates);
-            build_candidate(background, &weighted, path, options, variant, index)
-        })
-        .collect()
+pub(super) struct Analysis {
+    sorted: Vec<Rgb>,
+    weighted: Vec<WeightedColor>,
+    auto_mode: Mode,
 }
 
-fn resolve_mode(pixels: &[Rgb], requested: Mode) -> Mode {
-    if requested != Mode::Auto {
-        return requested;
+impl Analysis {
+    pub(super) fn new(mut pixels: Vec<Rgb>, quantized: &[Rgb]) -> Self {
+        let auto_mode = resolve_mode(&pixels);
+        let weighted = weight_colors(&pixels, quantized);
+        // La luminosidad OKLab de RGB es finita y no negativa.
+        pixels.sort_by_cached_key(|pixel| pixel.to_oklab().l.to_bits());
+        Self {
+            sorted: pixels,
+            weighted,
+            auto_mode,
+        }
     }
+
+    pub(super) fn candidate(
+        &self,
+        path: &Path,
+        options: &ExtractOptions,
+        index: usize,
+    ) -> Result<Candidate> {
+        let mode = if options.mode == Mode::Auto {
+            self.auto_mode
+        } else {
+            options.mode
+        };
+        let variant = if mode == Mode::Light {
+            Variant::Light
+        } else {
+            Variant::Dark
+        };
+        let anchor = self
+            .weighted
+            .iter()
+            .filter(|sample| sample.color.to_oklch().c >= 0.025)
+            .max_by(|a, b| {
+                let score =
+                    |sample: &WeightedColor| sample.fraction.sqrt() * sample.color.to_oklch().c;
+                score(a).total_cmp(&score(b))
+            })
+            .map(|sample| sample.color);
+        let reference = (options.style == Style::Faithful)
+            .then_some(anchor)
+            .flatten();
+        let background = select_background(&self.sorted, mode, index, options, reference);
+        build_candidate(
+            background,
+            &self.weighted,
+            path,
+            options,
+            variant,
+            index,
+            anchor,
+        )
+    }
+}
+
+fn resolve_mode(pixels: &[Rgb]) -> Mode {
     let average = pixels.iter().map(|pixel| pixel.to_oklab().l).sum::<f32>() / pixels.len() as f32;
     if average < 0.5 {
         Mode::Dark
@@ -222,9 +260,17 @@ fn resolve_mode(pixels: &[Rgb], requested: Mode) -> Mode {
     }
 }
 
-fn select_background(sorted: &[Rgb], mode: Mode, index: usize, count: usize) -> Rgb {
-    let fraction = (index as f32 + 1.0) / (count as f32 + 1.0);
+fn select_background(
+    sorted: &[Rgb],
+    mode: Mode,
+    index: usize,
+    options: &ExtractOptions,
+    reference: Option<Rgb>,
+) -> Rgb {
+    let fraction = (index as f32 + 1.0) / (options.candidates as f32 + 1.0);
     let percentile = match mode {
+        Mode::Dark if options.style == Style::Faithful => 0.15 + fraction * 0.25,
+        Mode::Light if options.style == Style::Faithful => 0.62 + fraction * 0.25,
         Mode::Dark => 0.01 + fraction * 0.14,
         Mode::Light => 0.85 + fraction * 0.14,
         Mode::Auto => 0.5,
@@ -233,11 +279,19 @@ fn select_background(sorted: &[Rgb], mode: Mode, index: usize, count: usize) -> 
     let original = sorted.get(position).copied().unwrap_or(Rgb::new(0, 0, 0));
     let mut lch = original.to_oklch();
     lch.l = match mode {
+        Mode::Dark if options.style == Style::Faithful => lch.l.clamp(0.20, 0.29),
         Mode::Dark => lch.l.min(0.16),
         Mode::Light => lch.l.max(0.88),
         Mode::Auto => lch.l,
     };
     lch.c = lch.c.min(0.08);
+    if let Some(reference) = reference {
+        let accent = reference.to_oklch();
+        if lch.c < 0.018 {
+            lch.h = accent.h;
+            lch.c = (accent.c * 0.30).min(0.046);
+        }
+    }
     lch.to_rgb()
 }
 
@@ -248,6 +302,7 @@ fn build_candidate(
     options: &ExtractOptions,
     variant: Variant,
     index: usize,
+    dominant: Option<Rgb>,
 ) -> Result<Candidate> {
     let background_is_dark = relative_luminance(background) < 0.5;
     let candidate_chroma_factor = 0.82 + index as f32 * 0.12;
@@ -265,6 +320,9 @@ fn build_candidate(
             Rgb::new(0, 0, 0)
         });
     let mut text_lch = text.to_oklch();
+    if options.style == Style::Faithful {
+        text_lch.c = text_lch.c.min(0.06);
+    }
     text_lch.l = if background_is_dark {
         text_lch.l.min(0.85)
     } else {
@@ -286,16 +344,48 @@ fn build_candidate(
         .map_or(0.0, |sample| sample.color.to_oklch().h);
     let hues = options.style.hues(anchor);
     for (i, target_hue) in hues.into_iter().enumerate() {
-        let source = best_source_color(quantized, target_hue, &selected_hues);
-        let color = match source {
-            Some(source) => {
+        let faithful = options.style == Style::Faithful;
+        let source = best_source_color(
+            quantized,
+            target_hue,
+            &selected_hues,
+            faithful || options.style == Style::Soft,
+        );
+        let color = match (options.style, source) {
+            (Style::Faithful, source) => {
+                // Aspire publishes base0D as the main desktop accent.
+                let source = if ACCENT_SLOTS[i] == "base0d" {
+                    dominant.or(source)
+                } else {
+                    source
+                };
+                let mut tone = source.unwrap_or(text).to_oklch();
+                // A small lift for muted samples, without rotating or over-saturating the hue.
+                tone.c *= 1.0 + 0.12 * (1.0 - tone.c / 0.20).clamp(0.0, 1.0);
+                tone.to_rgb_preserving_hue()
+            }
+            (Style::Soft, source) => {
+                let (lightness, chroma, hue) = source.map_or((0.68, 0.0, anchor), |color| {
+                    let tone = color.to_oklch();
+                    let delta = (target_hue - tone.h + 180.0).rem_euclid(360.0) - 180.0;
+                    (
+                        tone.l,
+                        tone.c,
+                        (tone.h + delta.clamp(-12.0, 12.0)).rem_euclid(360.0),
+                    )
+                });
+                let chroma =
+                    (chroma * options.style.chroma_factor() * candidate_chroma_factor).min(0.11);
+                from_lch(lightness, chroma, hue)
+            }
+            (_, Some(source)) => {
                 let source_lch = source.to_oklch();
                 let chroma =
                     (source_lch.c * options.style.chroma_factor() * candidate_chroma_factor)
                         .clamp(0.04, 0.32);
                 from_lch(source_lch.l, chroma, target_hue)
             }
-            None => {
+            (_, None) => {
                 let average_chroma = quantized
                     .iter()
                     .map(|sample| sample.color.to_oklch().c)
@@ -325,19 +415,19 @@ fn build_candidate(
             background,
             options.practical.accent_contrast(),
         ));
-        selected_hues.push(target_hue);
+        selected_hues.push(if faithful {
+            color.to_oklch().h
+        } else {
+            target_hue
+        });
     }
 
-    let warm_accent = ensure_contrast(
-        mix_rgb(
-            accents.first().copied().unwrap_or(text),
-            accents.get(6).copied().unwrap_or(text),
-        ),
-        background,
-        options.practical.accent_contrast(),
-    );
-    if let Some(slot) = accents.get_mut(7) {
-        *slot = warm_accent;
+    if options.style != Style::Faithful {
+        accents[7] = ensure_contrast(
+            mix_rgb(accents[0], accents[6]),
+            background,
+            options.practical.accent_contrast(),
+        );
     }
 
     let mut colors = BTreeMap::new();

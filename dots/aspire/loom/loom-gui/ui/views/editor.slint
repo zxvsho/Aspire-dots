@@ -1,4 +1,23 @@
-import { SchemeCardData, ThemeCard, LoomSwatch, SectionHeader, SliderControl, StateChip, FlatButton, PrimaryButton, LoomTokens } from "../components.slint";
+import { SchemeCardData, LoomSwatch, SectionHeader, SliderControl, StateChip, FlatButton, PrimaryButton, LoomTokens } from "../components.slint";
+
+component SidebarOption inherits Rectangle {
+    in property <string> label;
+    in property <bool> selected;
+    callback clicked();
+    background: root.selected || touch.has-hover ? LoomTokens.toolbar : transparent;
+    Rectangle { x: 0; y: 0; width: 2px; height: 100%; background: root.selected ? LoomTokens.accent : transparent; }
+    Text {
+        x: 8px;
+        width: parent.width - 16px;
+        text: root.label;
+        color: LoomTokens.foreground;
+        font-family: LoomTokens.font-family;
+        font-size: 11px;
+        overflow: elide;
+        vertical-alignment: center;
+    }
+    touch := TouchArea { clicked => { root.clicked(); } }
+}
 
 export component EditorSidebar inherits Rectangle {
     in property <[int]> slider-values;
@@ -7,9 +26,18 @@ export component EditorSidebar inherits Rectangle {
     in property <int> style-index;
     in property <int> algorithm;
     in property <bool> high-contrast;
-    private property <int> expanded-group: -1;
-    out property <length> content-height: 836px + style-options.height + (root.show-all-sliders ? 228px : 0px);
-    private property <[string]> styles: ["Fiel", "Equilibrado", "Vívido", "Pastel", "Apagado", "Brillante", "Colorido", "Material",
+    in property <[SchemeCardData]> presets;
+    in property <bool> preset-enabled;
+    private property <bool> show-algorithms: false;
+    private property <bool> show-extraction: true;
+    private property <bool> show-style: true;
+    private property <bool> show-theory: false;
+    private property <bool> show-mood: false;
+    private property <bool> show-practical: false;
+    private property <bool> show-presets: false;
+    out property <length> content-height: 585px + algorithms.height + extraction.height
+        + preset-grid.height + (root.show-all-sliders ? 228px : 0px);
+    private property <[string]> styles: ["Suave", "Fiel", "Equilibrado", "Vívido", "Pastel", "Apagado", "Brillante", "Colorido", "Material",
         "Monocromática", "Análoga", "Complementaria", "Tríada", "Complementaria dividida", "Tetrádica",
         "Fuego", "Océano", "Bosque", "Tierra", "Neón", "Atardecer", "Vaporwave", "Medianoche", "Aurora"];
     callback action(int);
@@ -22,29 +50,82 @@ export component EditorSidebar inherits Rectangle {
             height: 28px;
             for label[i] in ["Oscuro", "Claro", "Auto"]: StateChip { horizontal-stretch: 1; height: 28px; label: label; selected: root.mode == i; clicked => { root.action(600 + i); } }
         }
-        SectionHeader { height: 18px; label: "CUANTIZACIÓN"; count: "03"; }
-        for label[i] in ["K-means++", "Median cut", "Histograma de matiz"]: StateChip { height: 24px; label: label; selected: root.algorithm == i; clicked => { root.action(610 + i); } }
-        SectionHeader { height: 18px; label: "EXTRACCIÓN"; count: root.styles[root.style-index]; }
-        for group in 3: FlatButton {
-            height: 26px;
-            label: (root.expanded-group == group ? "▾ " : "› ") + ["Estilo","Teoría del color","Ambiente"][group];
-            active: root.expanded-group == group;
-            clicked => { root.expanded-group = root.expanded-group == group ? -1 : group; }
+        SectionHeader { height: 24px; label: "GENERAR"; }
+        SectionHeader {
+            height: 26px; label: "Cuantización"; count: ["K-means++", "Median cut", "Histograma"][root.algorithm];
+            clickable: true; expanded: root.show-algorithms; toggled => { root.show-algorithms = !root.show-algorithms; }
         }
-        style-options := Rectangle {
-            height: root.expanded-group < 0 ? 0px : [8,6,9][root.expanded-group] * 26px;
-            for i in 23: StateChip {
-                visible: root.expanded-group == (i < 8 ? 0 : i < 14 ? 1 : 2);
-                x: 0; y: (i - (i < 8 ? 0 : i < 14 ? 8 : 14)) * 26px;
-                width: parent.width; height: 24px;
-                label: root.styles[i]; selected: i == root.style-index;
-                clicked => { root.action(13000 + i); }
+        algorithms := Rectangle {
+            height: root.show-algorithms ? 78px : 0px;
+            clip: true;
+            for label[i] in ["K-means++", "Median cut", "Histograma de matiz"]: SidebarOption {
+                y: i * 26px; width: parent.width; height: 26px; label: label; selected: root.algorithm == i;
+                clicked => { root.action(610 + i); }
             }
         }
-        SectionHeader { height: 18px; label: "PRÁCTICO"; count: "02"; }
-        StateChip { height: 26px; label: "Fiel"; selected: !root.high-contrast; clicked => { root.action(640); } }
-        StateChip { height: 26px; label: "Alto contraste"; selected: root.high-contrast; clicked => { root.action(641); } }
-        FlatButton { height: 26px; label: "Explorar presets →"; clicked => { root.action(13); } }
+        SectionHeader {
+            height: 26px; label: "Extracción"; count: root.width < 220px ? "" : root.styles[root.style-index];
+            clickable: true; expanded: root.show-extraction; toggled => { root.show-extraction = !root.show-extraction; }
+        }
+        extraction := Rectangle {
+            height: root.show-extraction ? 4 * 24px + (root.show-style ? 9 * 26px : 0px)
+                + (root.show-theory ? 6 * 26px : 0px) + (root.show-mood ? 9 * 26px : 0px)
+                + (root.show-practical ? 2 * 26px : 0px) : 0px;
+            clip: true;
+            VerticalLayout {
+                for group in 4: group-layout := VerticalLayout {
+                    property <int> count: [9, 6, 9, 2][group];
+                    property <bool> open: [root.show-style, root.show-theory, root.show-mood, root.show-practical][group];
+                    SectionHeader {
+                        height: 24px; label: ["ESTILO", "TEORÍA DEL COLOR", "AMBIENTE", "PRÁCTICO"][group];
+                        count: parent.count + ""; clickable: true; expanded: parent.open;
+                        toggled => {
+                            if group == 0 { root.show-style = !root.show-style; }
+                            if group == 1 { root.show-theory = !root.show-theory; }
+                            if group == 2 { root.show-mood = !root.show-mood; }
+                            if group == 3 { root.show-practical = !root.show-practical; }
+                        }
+                    }
+                    if group-layout.open: Rectangle {
+                        height: parent.count * 26px;
+                        for i in parent.count: SidebarOption {
+                            property <int> index: [0, 9, 15, 24][group] + i;
+                            y: i * 26px; width: parent.width; height: 26px;
+                            label: group == 3 ? ["Fiel", "Alto contraste"][i] : root.styles[index];
+                            selected: group == 3 ? root.high-contrast == (i == 1) : root.style-index == index;
+                            clicked => { root.action(group == 3 ? 640 + i : 13000 + index); }
+                        }
+                    }
+                }
+            }
+        }
+        SectionHeader {
+            height: 30px; label: "Presets"; count: root.presets.length + "";
+            clickable: true; expanded: root.show-presets; toggled => { root.show-presets = !root.show-presets; }
+        }
+        preset-grid := Rectangle {
+            height: root.show-presets ? ceil(root.presets.length / 2.0) * 50px : 0px;
+            clip: true;
+            property <length> card-width: (self.width - 6px) / 2;
+            for preset[i] in root.presets: Rectangle {
+                x: Math.mod(i, 2) * (preset-grid.card-width + 6px); y: floor(i / 2.0) * 50px;
+                width: preset-grid.card-width; height: 46px;
+                background: LoomTokens.window-bg;
+                border-width: 1px; border-color: preset-touch.has-hover ? LoomTokens.accent : LoomTokens.border;
+                Text {
+                    x: 6px; y: 5px; width: parent.width - 12px; height: 16px;
+                    text: preset.title; color: LoomTokens.foreground; overflow: elide;
+                    font-family: LoomTokens.font-family; font-size: 10px;
+                }
+                HorizontalLayout {
+                    x: 6px; y: 27px; width: parent.width - 12px; height: 10px;
+                    for slot in [0, 8, 9, 10, 11, 12, 13, 14, 5]: Rectangle {
+                        horizontal-stretch: 1; background: preset.colors[slot];
+                    }
+                }
+                preset-touch := TouchArea { enabled: root.preset-enabled; clicked => { root.action(14000 + i); } }
+            }
+        }
         SectionHeader { height: 18px; label: "AJUSTAR"; }
         Rectangle {
             height: 56px;
@@ -81,8 +162,6 @@ export component EditorSidebar inherits Rectangle {
 
 export component EditorView inherits Rectangle {
     in property <[string]> slot-names;
-    in property <[SchemeCardData]> candidates;
-    in property <int> selected-candidate;
     in property <bool> extracting;
     in property <length> image-height: 300px;
     in property <[color]> palette-colors;
@@ -93,15 +172,23 @@ export component EditorView inherits Rectangle {
     in property <image> preview-image;
     in property <string> image-name: "";
     in property <string> image-meta: "";
-    in property <string> status-text: "";
     in property <bool> loading;
     in property <bool> favorite;
     in property <bool> favorite-pending;
+    in property <bool> sidebar-open;
+    in property <bool> can-set-wallpaper;
+    private property <bool> fill-preview: false;
     private property <int> columns: root.width < 560px ? 6 : 8;
+    private property <[string]> color-roles: [
+        "BG", "BG ALT", "SELECCIÓN", "MUTED", "FG MUTED", "FG", "FG ALT", "BLANCO",
+        "RED", "ORANGE", "YELLOW", "GREEN", "CYAN", "BLUE", "MAGENTA", "BROWN",
+        "BG DARK", "BG DEEP", "RED+", "YELLOW+", "GREEN+", "CYAN+", "BLUE+", "MAGENTA+"
+    ];
     out property <length> content-height: 321px + preview.height
-        + (root.columns == 6 ? 4 : 3) * 72px + (root.candidates.length > 0 ? 54px : 0px);
+        + (root.columns == 6 ? 4 : 3) * 87px;
     callback action(int);
     callback toggle-favorite();
+    callback toggle-sidebar();
     background: LoomTokens.window-bg;
     VerticalLayout {
         padding: 12px;
@@ -116,10 +203,15 @@ export component EditorView inherits Rectangle {
                 font-weight: 600;
             }
             Rectangle { horizontal-stretch: 1; }
-            Text { width: max(0px, parent.width - 70px); overflow: elide; horizontal-alignment: right; text: root.status-text; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 10px; }
+            FlatButton { width: 130px; label: "Usar de fondo"; enabled: root.can-set-wallpaper; clicked => { root.action(705); } }
+            FlatButton { width: 78px; label: root.fill-preview ? "Ajustar" : "Llenar"; enabled: root.image-name != ""; clicked => { root.fill-preview = !root.fill-preview; } }
+            FlatButton { width: 84px; label: "Ajustes"; active: root.sidebar-open; clicked => { root.toggle-sidebar(); } }
         }
         preview := Rectangle {
-            height: root.image-name == "" ? 140px : min(root.image-height, self.width * 9 / 16 + 26px);
+            height: root.image-name == "" ? 160px : root.fill-preview ? root.image-height : clamp(
+                (self.width - 2px) * root.preview-image.height / max(1, root.preview-image.width) + 31px,
+                220px, root.image-height
+            );
             background: LoomTokens.panel;
             border-width: 1px;
             border-color: LoomTokens.border;
@@ -130,7 +222,7 @@ export component EditorView inherits Rectangle {
                 y: 1px;
                 width: parent.width - 2px;
                 height: parent.height - 31px;
-                image-fit: contain;
+                image-fit: root.fill-preview ? ImageFit.cover : ImageFit.contain;
             }
             Text {
                 visible: root.image-name == "";
@@ -157,8 +249,8 @@ export component EditorView inherits Rectangle {
                     x: 8px;
                     vertical-alignment: center;
                 }
-                FlatButton { x: parent.width - 216px; y: 2px; width: 28px; height: 24px; label: root.favorite ? "★" : "☆"; enabled: root.image-name != "" && !root.favorite-pending; clicked => { root.toggle-favorite(); } }
-                FlatButton { x: parent.width - 184px; y: 2px; width: 86px; height: 24px; label: "Abrir…"; enabled: !root.loading; clicked => { root.action(401); } }
+                FlatButton { x: parent.width - 216px; y: 2px; width: 28px; height: 24px; label: root.favorite ? "★" : "☆"; enabled: root.image-name != "" && !root.loading && !root.favorite-pending; clicked => { root.toggle-favorite(); } }
+                FlatButton { x: parent.width - 184px; y: 2px; width: 86px; height: 24px; label: "Elegir…"; enabled: !root.loading; clicked => { root.action(12); } }
                 PrimaryButton {
                     x: parent.width - 94px;
                     width: 88px;
@@ -173,24 +265,32 @@ export component EditorView inherits Rectangle {
         }
         HorizontalLayout {
             height: 18px;
-            SectionHeader { horizontal-stretch: 1; label: "PALETA CANDIDATA"; count: root.slot-names.length + " colores"; }
+            SectionHeader { horizontal-stretch: 1; label: "PALETA BASE24"; count: root.slot-names.length + " colores"; }
         }
         swatches := Rectangle {
-            height: ceil(root.slot-names.length / (root.columns * 1.0)) * 72px;
+            height: ceil(root.slot-names.length / (root.columns * 1.0)) * 87px;
             property <length> tile-width: (self.width - (root.columns - 1) * 4px) / root.columns;
-            for index in 24: LoomSwatch {
+            for index in 24: Rectangle {
                 visible: index < root.slot-names.length;
                 x: Math.mod(index, root.columns) * (swatches.tile-width + 4px);
-                y: floor(index / (root.columns * 1.0)) * 72px;
+                y: floor(index / (root.columns * 1.0)) * 87px;
                 width: swatches.tile-width;
-                height: 68px;
-                name: root.slot-names[index];
-                hex: root.palette-hex[index];
-                badge: root.palette-badges[index];
-                swatch-color: root.palette-colors[index];
-                text-color: root.palette-text-colors[index];
-                selected: root.selected-slot == index;
-                clicked => { root.action(200 + index); }
+                height: 83px;
+                Text {
+                    y: 0; width: parent.width; height: 15px; text: root.color-roles[index];
+                    color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 9px;
+                    vertical-alignment: center; horizontal-alignment: center; overflow: elide;
+                }
+                LoomSwatch {
+                    y: 15px; width: parent.width; height: 68px;
+                    name: root.slot-names[index];
+                    hex: root.palette-hex[index];
+                    badge: root.palette-badges[index];
+                    swatch-color: root.palette-colors[index];
+                    text-color: root.palette-text-colors[index];
+                    selected: root.selected-slot == index;
+                    clicked => { root.action(200 + index); }
+                }
             }
         }
         Text {
@@ -198,20 +298,6 @@ export component EditorView inherits Rectangle {
             color: LoomTokens.muted;
             font-family: LoomTokens.font-family;
             font-size: 10px;
-        }
-        SectionHeader { height: 18px; label: "CANDIDATAS"; count: root.candidates.length + ""; }
-        HorizontalLayout {
-            visible: root.candidates.length > 0;
-            height: root.candidates.length > 0 ? 54px : 0px;
-            spacing: 4px;
-            for index in 4: ThemeCard {
-                visible: index < root.candidates.length;
-                title: root.candidates[index].title;
-                subtitle: root.candidates[index].subtitle;
-                colors: root.candidates[index].colors;
-                selected: root.selected-candidate == index;
-                clicked => { root.action(670 + index); }
-            }
         }
         SectionHeader { height: 18px; label: "COLORES SEMÁNTICOS"; count: "calculados"; }
         for row in 2: HorizontalLayout {

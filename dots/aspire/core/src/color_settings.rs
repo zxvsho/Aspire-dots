@@ -16,6 +16,7 @@ pub struct ColorSettings {
     pub overrides: ColorOverrides,
     pub applications: ApplicationTargets,
     pub template_ansi: HashMap<String, HashMap<String, String>>,
+    pub disabled_custom_templates: std::collections::BTreeSet<String>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -24,23 +25,47 @@ pub struct ApplicationTargets {
     pub vscode: bool,
     pub zed: bool,
     pub neovim: bool,
+    pub kitty: bool,
+    pub foot: bool,
+    pub alacritty: bool,
+    pub ghostty: bool,
 }
 
 impl Default for ApplicationTargets {
     fn default() -> Self {
         Self {
-            vscode: false,
+            vscode: true,
             zed: true,
-            neovim: false,
+            neovim: true,
+            kitty: true,
+            foot: true,
+            alacritty: true,
+            ghostty: true,
         }
     }
 }
 
 impl ApplicationTargets {
-    pub const NAMES: [&'static str; 3] = ["neovim", "zed", "vscode"];
+    pub const NAMES: [&'static str; 7] = [
+        "neovim",
+        "zed",
+        "vscode",
+        "kitty",
+        "foot",
+        "alacritty",
+        "ghostty",
+    ];
 
-    pub fn values(&self) -> [bool; 3] {
-        [self.neovim, self.zed, self.vscode]
+    pub fn values(&self) -> [bool; 7] {
+        [
+            self.neovim,
+            self.zed,
+            self.vscode,
+            self.kitty,
+            self.foot,
+            self.alacritty,
+            self.ghostty,
+        ]
     }
 
     pub fn set(&mut self, target: &str, enabled: bool) -> Result<()> {
@@ -48,7 +73,11 @@ impl ApplicationTargets {
             "neovim" => self.neovim = enabled,
             "zed" => self.zed = enabled,
             "vscode" => self.vscode = enabled,
-            _ => bail!("destino desconocido: {target}; usa neovim, zed o vscode"),
+            "kitty" => self.kitty = enabled,
+            "foot" => self.foot = enabled,
+            "alacritty" => self.alacritty = enabled,
+            "ghostty" => self.ghostty = enabled,
+            _ => bail!("destino desconocido: {target}"),
         }
         Ok(())
     }
@@ -65,10 +94,23 @@ pub struct ColorOverrides {
     pub active: Option<String>,
     pub urgent: Option<String>,
     pub focus: Option<String>,
+    pub border: Option<String>,
     pub ansi: HashMap<String, String>,
 }
 
 impl ColorSettings {
+    pub fn lock() -> Result<fs::File> {
+        let path = settings_path()?.with_extension("lock");
+        let file = OpenOptions::new()
+            .write(true)
+            .create(true)
+            .truncate(false)
+            .open(&path)?;
+        file.lock()
+            .with_context(|| format!("no se pudo bloquear {}", path.display()))?;
+        Ok(file)
+    }
+
     pub fn load() -> Result<Self> {
         let path = settings_path()?;
         let text = match fs::read_to_string(&path) {
@@ -172,6 +214,7 @@ pub fn validate_role(role: &str) -> Result<()> {
             | "active"
             | "urgent"
             | "focus"
+            | "border"
     ) {
         return Ok(());
     }
@@ -239,10 +282,7 @@ mod tests {
     }
 
     #[test]
-    fn defaults_to_the_agreed_editor_targets() {
-        let targets = ApplicationTargets::default();
-        assert!(targets.zed);
-        assert!(!targets.vscode);
-        assert!(!targets.neovim);
+    fn application_targets_are_enabled_by_default() {
+        assert_eq!(ApplicationTargets::default().values(), [true; 7]);
     }
 }

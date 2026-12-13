@@ -1,6 +1,7 @@
 export global LoomTokens {
     in property <color> window-bg: #18181c;
     in property <color> panel: #18181c;
+    in property <color> toolbar: #18181c;
     in property <color> foreground: transparent;
     in property <color> muted: transparent;
     in property <color> accent: transparent;
@@ -52,6 +53,21 @@ export component FlatButton inherits Rectangle {
 
 export component PrimaryButton inherits FlatButton {
     primary: true;
+}
+
+export component GalleryPager inherits HorizontalLayout {
+    in property <int> page;
+    in property <int> pages;
+    in property <bool> busy;
+    callback previous();
+    callback next();
+    height: 32px;
+    spacing: 6px;
+    Rectangle { horizontal-stretch: 1; }
+    FlatButton { width: 92px; height: 28px; label: "‹ Anterior"; enabled: root.page > 1 && !root.busy; clicked => { root.previous(); } }
+    Text { width: 115px; text: root.page + " / " + root.pages; color: LoomTokens.muted; horizontal-alignment: center; vertical-alignment: center; font-family: LoomTokens.font-family; font-size: 11px; }
+    FlatButton { width: 94px; height: 28px; label: "Siguiente ›"; enabled: root.page < root.pages && !root.busy; clicked => { root.next(); } }
+    Rectangle { horizontal-stretch: 1; }
 }
 
 export component IconButton inherits FlatButton {

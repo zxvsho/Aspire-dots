@@ -15,6 +15,7 @@ pub(super) fn best_source_color(
     colors: &[WeightedColor],
     target_hue: f32,
     selected_hues: &[f32],
+    include_saturated: bool,
 ) -> Option<Rgb> {
     colors
         .iter()
@@ -22,13 +23,9 @@ pub(super) fn best_source_color(
             let rgb = color.color;
             let lch = rgb.to_oklch();
             (lch.c >= 0.025
-                && rgb.r > 2
-                && rgb.g > 2
-                && rgb.b > 2
-                && rgb.r < 253
-                && rgb.g < 253
-                && rgb.b < 253)
-                .then_some((*color, lch))
+                && (include_saturated
+                    || [rgb.r, rgb.g, rgb.b].iter().all(|c| (3..253).contains(c))))
+            .then_some((*color, lch))
         })
         .min_by(|(left_sample, left), (right_sample, right)| {
             let left_similarity = selected_hues
@@ -98,7 +95,7 @@ pub(super) fn ensure_contrast(color: Rgb, background: Rgb, minimum: f32) -> Rgb 
             c: original.c,
             h: original.h,
         }
-        .to_rgb();
+        .to_rgb_preserving_hue();
         let meets = contrast_ratio(candidate, background) >= minimum;
         if lighter {
             if meets {
@@ -117,7 +114,7 @@ pub(super) fn ensure_contrast(color: Rgb, background: Rgb, minimum: f32) -> Rgb 
         c: original.c,
         h: original.h,
     }
-    .to_rgb();
+    .to_rgb_preserving_hue();
     if contrast_ratio(adjusted, background) >= minimum {
         adjusted
     } else if lighter {

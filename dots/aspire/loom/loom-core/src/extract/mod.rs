@@ -50,8 +50,8 @@ impl Default for ExtractOptions {
     fn default() -> Self {
         Self {
             algorithm: Algorithm::KMeans,
-            mode: Mode::Auto,
-            style: Style::Faithful,
+            mode: Mode::Dark,
+            style: Style::Soft,
             practical: Practical::Faithful,
             candidates: 4,
             seed: 0xC0FFEE,
@@ -66,36 +66,68 @@ pub struct ExtractionResult {
     pub seed: u64,
 }
 
-/// Decodifica y reduce la imagen en un hilo de trabajo propio.
+/// Datos reutilizables al probar estilos sobre la misma imagen.
+pub struct PreparedExtraction {
+    path: PathBuf,
+    source_stamp: Option<(u64, std::time::SystemTime)>,
+    algorithm: Algorithm,
+    seed: u64,
+    analysis: palette::Analysis,
+}
+
+impl PreparedExtraction {
+    pub fn prepare(path: &Path, options: &ExtractOptions) -> Result<Self> {
+        let source_stamp = image_stamp(path);
+        let pixels = image::decode_and_downscale(path)?;
+        if pixels.is_empty() {
+            return Err(LoomError::InvalidScheme(
+                "la imagen no contiene píxeles".into(),
+            ));
+        }
+        let quantized = quantize::quantize(&pixels, options.algorithm, options.seed);
+        if quantized.is_empty() {
+            return Err(LoomError::InvalidPalette(
+                "no se pudieron cuantizar los píxeles de la imagen".into(),
+            ));
+        }
+        Ok(Self {
+            path: path.to_path_buf(),
+            source_stamp,
+            algorithm: options.algorithm,
+            seed: options.seed,
+            analysis: palette::Analysis::new(pixels, &quantized),
+        })
+    }
+
+    pub fn matches(&self, path: &Path, options: &ExtractOptions) -> bool {
+        self.path == path
+            && self.algorithm == options.algorithm
+            && self.seed == options.seed
+            && self.source_stamp.is_some()
+            && self.source_stamp == image_stamp(path)
+    }
+
+    pub fn first_candidate(&self, options: &ExtractOptions) -> Result<Candidate> {
+        self.analysis.candidate(&self.path, options, 0)
+    }
+}
+
+fn image_stamp(path: &Path) -> Option<(u64, std::time::SystemTime)> {
+    let info = std::fs::metadata(path).ok()?;
+    Some((info.len(), info.modified().ok()?))
+}
+
+/// Genera las candidatas solicitadas por la CLI.
 pub fn extract_from_path(path: &Path, options: ExtractOptions) -> Result<ExtractionResult> {
     if !(3..=4).contains(&options.candidates) {
         return Err(LoomError::Usage(
             "el número de candidatas debe estar entre 3 y 4".to_string(),
         ));
     }
-
-    let path = path.to_path_buf();
-    let worker_path = path.clone();
-    let worker = std::thread::Builder::new()
-        .name("loom-image-extract".to_string())
-        .spawn(move || image::decode_and_downscale(&worker_path))
-        .map_err(LoomError::IoPlain)?;
-    let pixels = worker
-        .join()
-        .map_err(|_| LoomError::Other("falló el hilo de lectura de imagen".to_string()))??;
-    if pixels.is_empty() {
-        return Err(LoomError::InvalidScheme(
-            "la imagen no contiene píxeles".to_string(),
-        ));
-    }
-
-    let quantized = quantize::quantize(&pixels, options.algorithm, options.seed);
-    if quantized.is_empty() {
-        return Err(LoomError::InvalidPalette(
-            "no se pudieron cuantizar los píxeles de la imagen".to_string(),
-        ));
-    }
-    let candidates = palette::generate(&pixels, &quantized, &path, &options)?;
+    let prepared = PreparedExtraction::prepare(path, &options)?;
+    let candidates = (0..options.candidates)
+        .map(|index| prepared.analysis.candidate(path, &options, index))
+        .collect::<Result<_>>()?;
 
     Ok(ExtractionResult {
         candidates,
@@ -169,6 +201,50 @@ mod tests {
     }
 
     #[test]
+    fn soft_default_preserves_the_hue_of_a_saturated_source() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = image_fixture(&directory, "blue", |_, _| [0, 0, 255]);
+        let result = extract_from_path(&path, ExtractOptions::default()).unwrap();
+        let source_hue = crate::color::Rgb::new(0, 0, 255).to_oklch().h;
+        let accent = result.candidates[0]
+            .scheme
+            .get("base09")
+            .unwrap()
+            .to_oklch();
+        assert!((0.03..=0.12).contains(&accent.c));
+        assert!(oklab::hue_distance(accent.h, source_hue) <= 14.0);
+    }
+
+    #[test]
+    fn faithful_uses_the_image_hue_for_the_published_accent() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = image_fixture(&directory, "warm", |x, _| {
+            if x < 16 {
+                [31, 20, 17]
+            } else {
+                [213, 104, 43]
+            }
+        });
+        let options = ExtractOptions {
+            mode: Mode::Auto,
+            style: Style::Faithful,
+            ..ExtractOptions::default()
+        };
+        let candidate = PreparedExtraction::prepare(&path, &options)
+            .unwrap()
+            .first_candidate(&options)
+            .unwrap();
+        let orange = crate::color::Rgb::new(213, 104, 43).to_oklch();
+        let accent = candidate.scheme.get("base0d").unwrap().to_oklch();
+        assert!(
+            oklab::hue_distance(accent.h, orange.h) < 5.0,
+            "matiz extraído: {accent:?}; matiz de origen: {orange:?}"
+        );
+        assert!(accent.c > 0.08);
+        assert_palette_constraints(&candidate);
+    }
+
+    #[test]
     fn extracts_accessible_palettes_from_four_synthetic_images() {
         let directory = tempfile::tempdir().expect("directorio temporal");
         let fixtures = [
@@ -218,7 +294,7 @@ mod tests {
             ..ExtractOptions::default()
         };
         let first = extract_from_path(&path, options.clone()).expect("primera extracción");
-        let second = extract_from_path(&path, options).expect("segunda extracción");
+        let second = extract_from_path(&path, options.clone()).expect("segunda extracción");
         let first_yaml: Vec<String> = first
             .candidates
             .iter()
@@ -231,6 +307,24 @@ mod tests {
             .collect();
         assert_eq!(first_yaml, second_yaml);
         assert_eq!(first.seed, second.seed);
+        let prepared = PreparedExtraction::prepare(&path, &options).unwrap();
+        assert_eq!(
+            prepared
+                .first_candidate(&options)
+                .unwrap()
+                .scheme
+                .to_tinty_yaml(),
+            first_yaml[0]
+        );
+        let with_style = ExtractOptions {
+            style: Style::Vivid,
+            ..options
+        };
+        assert!(prepared.matches(&path, &with_style));
+        assert_ne!(
+            prepared.first_candidate(&with_style).unwrap().scheme.colors,
+            first.candidates[0].scheme.colors
+        );
     }
 
     #[test]

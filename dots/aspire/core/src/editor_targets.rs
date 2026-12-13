@@ -10,11 +10,13 @@ static TEMP_ID: AtomicU64 = AtomicU64::new(0);
 pub fn apply(palette: &Palette) -> Result<()> {
     let targets = ColorSettings::load()?.applications;
     let home = dirs::home_dir().context("no se pudo obtener HOME")?;
-    if targets.zed {
-        apply_zed(&home.join(".config/zed/settings.json"), palette)?;
+    let zed = home.join(".config/zed");
+    let vscode = home.join(".config/Code/User");
+    if targets.zed && zed.is_dir() {
+        apply_zed(&zed.join("settings.json"), palette)?;
     }
-    if targets.vscode {
-        apply_vscode(&home.join(".config/Code/User/settings.json"), palette)?;
+    if targets.vscode && vscode.is_dir() {
+        apply_vscode(&vscode.join("settings.json"), palette)?;
     }
     Ok(())
 }

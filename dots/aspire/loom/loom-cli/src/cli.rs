@@ -187,11 +187,11 @@ pub(crate) struct ExtractArgs {
     pub(crate) algo: ExtractAlgorithm,
 
     /// Variante de salida.
-    #[arg(long, value_enum, default_value_t = ExtractMode::Auto)]
+    #[arg(long, value_enum, default_value_t = ExtractMode::Dark)]
     pub(crate) mode: ExtractMode,
 
     /// Estilo de color.
-    #[arg(long, default_value = "faithful", value_parser = clap::builder::PossibleValuesParser::new(loom_core::extract::Style::ALL.map(|s| s.as_str())))]
+    #[arg(long, default_value = loom_core::extract::Style::Soft.as_str(), value_parser = clap::builder::PossibleValuesParser::new(loom_core::extract::Style::ALL.map(|s| s.as_str())))]
     pub(crate) style: String,
 
     /// Exige contraste de texto ≥10:1 y de acentos ≥6:1.
@@ -321,6 +321,8 @@ pub(crate) enum ColorCommand {
     /// Fija un rol: background, foreground, active, urgent, selected,
     /// selectedtext, focus o color0…color15.
     Set { role: String, color: String },
+    /// Quita el override para la próxima publicación.
+    Reset { role: String },
     /// Lista los overrides ANSI de las plantillas reconocidas.
     Templates,
     /// Cambia un slot ANSI de una plantilla; omite el color para restaurarlo.
@@ -334,7 +336,14 @@ pub(crate) enum ColorCommand {
 #[derive(Debug, Subcommand)]
 pub(crate) enum TargetsCommand {
     List,
-    Set { target: String, state: TargetState },
+    Set {
+        target: String,
+        state: TargetState,
+    },
+    /// Importa una plantilla y registra su salida como destino propio.
+    Add {
+        template: PathBuf,
+    },
 }
 
 #[derive(Debug, Clone, Copy, ValueEnum)]

@@ -1,6 +1,7 @@
 use crate::color::Rgb;
 use crate::error::{LoomError, Result};
-use image::{DynamicImage, ImageDecoder, ImageReader};
+use image::{metadata::Cicp, DynamicImage, GenericImageView, ImageDecoder, ImageReader};
+use moxcms::{ColorProfile, Layout};
 use std::path::Path;
 
 pub const MAX_IMAGE_SIDE: u32 = 256;
@@ -26,9 +27,37 @@ pub fn decode_image(path: &Path) -> Result<DynamicImage> {
         ));
     }
     let orientation = decoder.orientation().map_err(error)?;
+    let profile = decoder.icc_profile().ok().flatten();
     let mut image = DynamicImage::from_decoder(decoder).map_err(error)?;
+    if let Some(converted) = profile
+        .as_deref()
+        .and_then(|profile| convert_icc(&image, profile))
+    {
+        image = converted;
+    } else {
+        let _ = image.apply_color_space(Cicp::SRGB, Default::default());
+    }
     image.apply_orientation(orientation);
     Ok(image)
+}
+
+fn convert_icc(image: &DynamicImage, profile: &[u8]) -> Option<DynamicImage> {
+    let profile = ColorProfile::new_from_slice(profile).ok()?;
+    let transform = profile
+        .create_transform_8bit(
+            Layout::Rgba,
+            &ColorProfile::new_srgb(),
+            Layout::Rgba,
+            Default::default(),
+        )
+        .ok()?;
+    let mut pixels = image.to_rgba8();
+    let mut row = vec![0; pixels.width() as usize * 4];
+    for source in pixels.chunks_exact_mut(row.len()) {
+        transform.transform(source, &mut row).ok()?;
+        source.copy_from_slice(&row);
+    }
+    Some(DynamicImage::ImageRgba8(pixels))
 }
 
 pub(super) fn decode_and_downscale(path: &Path) -> Result<Vec<Rgb>> {
@@ -40,15 +69,21 @@ pub(super) fn decode_and_downscale(path: &Path) -> Result<Vec<Rgb>> {
         ));
     }
 
-    let reduced = if width.max(height) > MAX_IMAGE_SIDE {
-        image.thumbnail(MAX_IMAGE_SIDE, MAX_IMAGE_SIDE)
-    } else {
-        image
-    };
-    let rgb = reduced.into_rgb8();
-    let mut pixels = Vec::with_capacity((rgb.width() * rgb.height()) as usize);
-    for pixel in rgb.pixels() {
-        pixels.push(Rgb::new(pixel[0], pixel[1], pixel[2]));
+    let scale = width.max(height).div_ceil(MAX_IMAGE_SIDE);
+    let mut pixels = Vec::with_capacity((width.div_ceil(scale) * height.div_ceil(scale)) as usize);
+    // Sample real pixels; averaging neighboring hues creates colors absent from the image.
+    for (row, y) in (0..height).step_by(scale as usize).enumerate() {
+        for (column, x) in (0..width).step_by(scale as usize).enumerate() {
+            let offset_x = (row as u32 * 13 + column as u32 * 7) % scale;
+            let offset_y = (row as u32 * 3 + column as u32 * 17) % scale;
+            let pixel = image.get_pixel(
+                (x + offset_x).min(width - 1),
+                (y + offset_y).min(height - 1),
+            );
+            if pixel[3] >= 128 {
+                pixels.push(Rgb::new(pixel[0], pixel[1], pixel[2]));
+            }
+        }
     }
     Ok(pixels)
 }
@@ -65,5 +100,21 @@ mod tests {
             decode_and_downscale(&missing),
             Err(LoomError::Io { .. })
         ));
+    }
+
+    #[test]
+    fn samples_real_colors_and_ignores_transparent_pixels() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("alpha.png");
+        let image = image::RgbaImage::from_fn(514, 24, |x, _| match x {
+            0..=255 => image::Rgba([255, 0, 0, 0]),
+            256..=383 => image::Rgba([0, 255, 0, 255]),
+            _ => image::Rgba([0, 0, 255, 255]),
+        });
+        image.save(&path).unwrap();
+        let samples = decode_and_downscale(&path).unwrap();
+        assert!(samples.contains(&Rgb::new(0, 255, 0)));
+        assert!(samples.contains(&Rgb::new(0, 0, 255)));
+        assert!(samples.iter().all(|sample| sample.r == 0));
     }
 }

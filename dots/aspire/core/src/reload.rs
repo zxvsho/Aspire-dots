@@ -66,7 +66,9 @@ impl Reload for WaybarReload {
         "waybar"
     }
     fn reload(&self, _ctx: &Ctx) -> Result<()> {
-        restart_waybar();
+        if !waybar_target_handled(&configured_targets().unwrap_or_default()) {
+            reload_waybar();
+        }
         Ok(())
     }
 }
@@ -207,6 +209,19 @@ pub struct TargetCfg {
     restart: Option<RestartCfg>,
 }
 
+/// Lee las integraciones de recarga sin ejecutar sus acciones.
+pub fn configured_targets() -> Result<HashMap<String, TargetCfg>> {
+    let path = config_dir()?.join("theme-engine/targets.toml");
+    let text = match std::fs::read_to_string(&path) {
+        Ok(text) => text,
+        Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(HashMap::new()),
+        Err(error) => {
+            return Err(error).with_context(|| format!("no se pudo leer {}", path.display()))
+        }
+    };
+    toml::from_str(&text).with_context(|| format!("configuración inválida: {}", path.display()))
+}
+
 pub fn mango_target_handled(targets: &HashMap<String, TargetCfg>) -> bool {
     targets.get("mango").is_some_and(|t| {
         t.command.is_some() || t.restart.is_some() || (t.process.is_some() && t.signal.is_some())
@@ -294,7 +309,7 @@ impl Reload for TargetsReload {
     }
 }
 
-// --- restart_waybar (moved from theme_engine) ---
+// --- Waybar ---
 
 fn resolve_import_path(base: &std::path::Path, url: &str) -> Option<PathBuf> {
     if let Some(path) = url.strip_prefix("file://") {
@@ -333,7 +348,7 @@ fn hex_digit(byte: u8) -> Option<u8> {
     }
 }
 
-pub fn restart_waybar() {
+fn reload_waybar() {
     let base = config_dir()
         .ok()
         .map(|d| d.join("waybar"))
@@ -366,22 +381,7 @@ pub fn restart_waybar() {
             }
         }
     }
-    let running = std::process::Command::new("pgrep")
-        .args(["-x", "waybar"])
-        .output()
-        .map(|o| o.status.success())
-        .unwrap_or(false);
-    if !running {
-        return;
-    }
-    run("pkill", &["-x", "waybar"]);
-    std::thread::sleep(std::time::Duration::from_millis(150));
-    let _ = std::process::Command::new("setsid")
-        .arg("waybar")
-        .stdin(std::process::Stdio::null())
-        .stdout(std::process::Stdio::null())
-        .stderr(std::process::Stdio::null())
-        .spawn();
+    run("pkill", &["-SIGUSR2", "-x", "waybar"]);
 }
 
 /// Punto de entrada de la capa de recarga.

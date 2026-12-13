@@ -1,4 +1,5 @@
 use aspire_core::colors::{load_theme_colors, RgbColor, ThemeColors};
+use aspire_graph::theme_watch::ThemeWatch;
 use loom_core::color::{contrast_ratio, Rgb};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc::Sender;
@@ -10,6 +11,7 @@ use std::time::Duration;
 pub struct Chrome {
     pub background: (u8, u8, u8),
     pub panel: (u8, u8, u8),
+    pub toolbar: (u8, u8, u8),
     pub foreground: (u8, u8, u8),
     pub muted: (u8, u8, u8),
     pub accent: (u8, u8, u8),
@@ -25,7 +27,7 @@ fn rgb(color: Option<RgbColor>, fallback: (u8, u8, u8)) -> (u8, u8, u8) {
 }
 
 pub fn from_colors(colors: &ThemeColors) -> Chrome {
-    let accent = rgb(colors.active, (126, 181, 143));
+    let accent = rgb(colors.selected.or(colors.active), (126, 181, 143));
     let black = Rgb::new(0, 0, 0);
     let white = Rgb::new(255, 255, 255);
     let accent_rgb = Rgb::new(accent.0, accent.1, accent.2);
@@ -42,6 +44,7 @@ pub fn from_colors(colors: &ThemeColors) -> Chrome {
     Chrome {
         background: rgb(colors.background_alt, (24, 24, 28)),
         panel: rgb(colors.background.or(colors.background_alt), (24, 24, 28)),
+        toolbar: rgb(colors.background.or(colors.background_alt), (24, 24, 28)),
         foreground: rgb(colors.foreground, (226, 226, 230)),
         muted: rgb(colors.ansi[8], (128, 128, 136)),
         accent,
@@ -55,23 +58,36 @@ pub fn start_watch(tx: Sender<crate::app::Action>) -> (Arc<AtomicBool>, JoinHand
     let stop = Arc::new(AtomicBool::new(false));
     let thread_stop = Arc::clone(&stop);
     let handle = thread::spawn(move || {
-        let initial_colors = load_theme_colors();
-        let mut previous = from_colors(&initial_colors);
-        report_roles(&initial_colors, previous);
+        let mut watch = ThemeWatch::setup();
+        let mut previous = from_colors(&load_theme_colors());
         if tx.send(crate::app::Action::ThemeChanged(previous)).is_err() {
             eprintln!("[loom-gui] coordinator channel closed before initial chrome snapshot");
             return;
         }
         while !thread_stop.load(Ordering::Acquire) {
-            thread::sleep(Duration::from_secs(1));
-            if thread_stop.load(Ordering::Acquire) {
-                break;
+            if let Some(listener) = &mut watch {
+                let mut fd = libc::pollfd {
+                    fd: listener.fd(),
+                    events: libc::POLLIN,
+                    revents: 0,
+                };
+                // Timeout only to check shutdown; theme events wake this immediately.
+                let ready = unsafe { libc::poll(&mut fd, 1, 250) };
+                if ready <= 0 || fd.revents & libc::POLLIN == 0 {
+                    continue;
+                }
+                listener.drain_and_rearm();
+            } else {
+                thread::sleep(Duration::from_millis(250));
+                watch = ThemeWatch::setup();
             }
             let colors = load_theme_colors();
+            if colors.background.is_none() || colors.foreground.is_none() {
+                continue;
+            }
             let current = from_colors(&colors);
             if current != previous {
                 previous = current;
-                report_roles(&colors, current);
                 if tx.send(crate::app::Action::ThemeChanged(current)).is_err() {
                     break;
                 }
@@ -79,28 +95,6 @@ pub fn start_watch(tx: Sender<crate::app::Action>) -> (Arc<AtomicBool>, JoinHand
         }
     });
     (stop, handle)
-}
-
-fn report_roles(colors: &ThemeColors, chrome: Chrome) {
-    let role = |color: Option<RgbColor>, fallback: (u8, u8, u8)| match color {
-        Some(color) => format!("#{:02x}{:02x}{:02x} loaded", color.r, color.g, color.b),
-        None => format!(
-            "#{:02x}{:02x}{:02x} fallback",
-            fallback.0, fallback.1, fallback.2
-        ),
-    };
-    eprintln!(
-        "[chrome] source=aspire_core::colors::load_theme_colors background_alt={} foreground={} color8={} active={} selected={} urgent={} primary_text=#{:02x}{:02x}{:02x}",
-        role(colors.background_alt, (24, 24, 28)),
-        role(colors.foreground, (226, 226, 230)),
-        role(colors.ansi[8], (128, 128, 136)),
-        role(colors.active, (126, 181, 143)),
-        role(colors.selected, (74, 76, 84)),
-        role(colors.urgent, (210, 92, 92)),
-        chrome.primary_text.0,
-        chrome.primary_text.1,
-        chrome.primary_text.2,
-    );
 }
 
 #[cfg(test)]

@@ -39,12 +39,19 @@ fn profile_release_stage() {
             let started = Instant::now();
             let quantized = quantize::quantize(&pixels, options.algorithm, options.seed);
             let image_path = PathBuf::from("wallhaven-yqw7vl_3840x2160.png");
-            let candidates = palette::generate(&pixels, &quantized, &image_path, &options)
-                .expect("cuantizar y asignar roles");
+            let pixel_count = pixels.len();
+            let analysis = palette::Analysis::new(pixels, &quantized);
+            let candidates = (0..options.candidates)
+                .map(|index| {
+                    analysis
+                        .candidate(&image_path, &options, index)
+                        .expect("cuantizar y asignar roles")
+                })
+                .collect::<Vec<_>>();
             eprintln!(
                 "etapa=quantize+roles algoritmo={} píxeles={} clusters={} candidatas={} tiempo={:.3}s",
                 options.algorithm.as_str(),
-                pixels.len(),
+                pixel_count,
                 quantized.len(),
                 candidates.len(),
                 started.elapsed().as_secs_f64()

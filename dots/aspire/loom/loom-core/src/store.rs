@@ -165,6 +165,22 @@ impl Store {
         }
     }
 
+    /// Actualiza las preferencias bajo el mismo bloqueo para GUI y CLI.
+    pub fn update_config(&self, edit: impl FnOnce(&mut Config) -> Result<()>) -> Result<Config> {
+        let _lock = lock_file(&self.config_path().with_extension("lock"))?;
+        let loaded = self.load_config();
+        if let Some(message) = loaded.warning {
+            return Err(LoomError::InvalidConfig {
+                path: self.config_path(),
+                message,
+            });
+        }
+        let mut config = loaded.config;
+        edit(&mut config)?;
+        self.save_config(&config)?;
+        Ok(config)
+    }
+
     /// Guarda la configuración conservando claves desconocidas. Si el archivo
     /// existente está roto, se niega a escribir para no destruirlo.
     pub fn save_config(&self, config: &Config) -> Result<()> {

@@ -10,17 +10,21 @@ export component FavoritesView inherits Rectangle {
     VerticalLayout {
         padding: 12px;
         spacing: 8px;
-        Text { text: "FAVORITOS"; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 13px; font-weight: 600; }
+        Text { height: 24px; text: "FAVORITOS"; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 13px; font-weight: 600; }
         SectionHeader { height: 18px; label: "TEMAS"; count: root.themes.length + ""; }
         for item[index] in root.themes: HorizontalLayout {
             height: 40px;
-            ThemeCard { horizontal-stretch: 1; title: item; subtitle: "Abrir tema"; clicked => { root.favorite(true, index, false); } }
+            spacing: 6px;
+            ThemeCard { horizontal-stretch: 1; title: item; subtitle: "Tema"; clicked => { if !root.busy { root.favorite(true, index, false); } } }
+            FlatButton { width: 82px; label: "Abrir"; enabled: !root.busy; clicked => { root.favorite(true, index, false); } }
             FlatButton { width: 72px; label: "Quitar"; enabled: !root.busy; clicked => { root.favorite(true, index, true); } }
         }
         SectionHeader { height: 18px; label: "FONDOS"; count: root.wallpapers.length + ""; }
         for item[index] in root.wallpapers: HorizontalLayout {
             height: 40px;
-            ThemeCard { horizontal-stretch: 1; title: item; subtitle: "Abrir fondo"; clicked => { root.favorite(false, index, false); } }
+            spacing: 6px;
+            ThemeCard { horizontal-stretch: 1; title: item; subtitle: "Imagen"; clicked => { if !root.busy { root.favorite(false, index, false); } } }
+            FlatButton { width: 82px; label: "Abrir"; enabled: !root.busy; clicked => { root.favorite(false, index, false); } }
             FlatButton { width: 72px; label: "Quitar"; enabled: !root.busy; clicked => { root.favorite(false, index, true); } }
         }
         Rectangle { vertical-stretch: 1; }

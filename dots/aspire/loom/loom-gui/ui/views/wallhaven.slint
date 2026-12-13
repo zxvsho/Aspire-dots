@@ -1,4 +1,4 @@
-import { FlatButton, PrimaryButton, StateChip, ThumbnailCard, LoomTokens } from "../components.slint";
+import { FlatButton, PrimaryButton, StateChip, ThumbnailCard, LoomTokens, GalleryPager } from "../components.slint";
 
 export component WallhavenView inherits Rectangle {
     in property <[string]> items;
@@ -17,7 +17,7 @@ export component WallhavenView inherits Rectangle {
     in property <bool> anime;
     in property <bool> people;
     private property <int> size-index: 1;
-    out property <length> content-height: max(200px, 166px + grid.height);
+    out property <length> content-height: max(220px, 202px + grid.height);
     callback action(int);
     background: LoomTokens.window-bg;
     VerticalLayout {
@@ -46,15 +46,20 @@ export component WallhavenView inherits Rectangle {
             spacing: 4px;
             for label[i] in ["S","M","L"]: StateChip { width: 29px; label: label; selected: root.size-index == i; clicked => { root.size-index = i; } }
             Rectangle { horizontal-stretch: 1; }
-            FlatButton { width: 28px; label: "‹"; enabled: root.page > 1 && !root.busy; clicked => { root.action(301); } }
-            Text { width: 84px; text: root.page + " / " + root.pages; color: LoomTokens.muted; horizontal-alignment: center; vertical-alignment: center; font-family: LoomTokens.font-family; }
-            FlatButton { width: 28px; label: "›"; enabled: root.page < root.pages && !root.busy; clicked => { root.action(302); } }
+            Text { text: root.items.length + " imágenes en esta página"; color: LoomTokens.muted; vertical-alignment: center; font-size: 11px; font-family: LoomTokens.font-family; }
         }
         Text {
             height: 22px;
             text: root.error != "" ? root.error : root.busy ? "Consultando el servicio…" : root.opening ? "Preparando imagen…" : root.items.length == 0 ? "No hay resultados con estos filtros." : "Selecciona una imagen para descargarla y abrirla en el editor.";
             color: root.error == "" ? LoomTokens.muted : LoomTokens.urgent;
             font-family: LoomTokens.font-family; font-size: 11px; overflow: elide;
+        }
+        GalleryPager {
+            page: root.pages == 0 ? 0 : root.page;
+            pages: root.pages;
+            busy: root.busy;
+            previous => { root.action(301); }
+            next => { root.action(302); }
         }
         grid := Rectangle {
             private property <length> desired-width: [160px,224px,304px][root.size-index];
@@ -74,5 +79,6 @@ export component WallhavenView inherits Rectangle {
                 clicked => { if !root.busy && !root.opening { root.action(330+index); } }
             }
         }
+        Rectangle { vertical-stretch: 1; }
     }
 }

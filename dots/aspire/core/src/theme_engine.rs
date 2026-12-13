@@ -318,6 +318,7 @@ impl Palette {
             ),
             ("active".to_string(), format!("#{}", self.active.hex())),
             ("urgent".to_string(), format!("#{}", self.urgent.hex())),
+            ("focus".to_string(), format!("#{}", self.focus.hex())),
         ]);
         for (index, color) in self.ansi.iter().enumerate() {
             if let Some(color) = color {
@@ -354,6 +355,7 @@ impl Palette {
             self.active.hex(),
             self.urgent.hex(),
         );
+        rasi.push_str(&format!("    focus:          #{}FF;\n", self.focus.hex()));
         for (index, color) in self.ansi.iter().enumerate() {
             if let Some(color) = color {
                 rasi.push_str(&format!("    color{index}:       #{}FF;\n", color.hex()));
@@ -450,12 +452,12 @@ impl Palette {
 }
 
 pub fn apply_mango_palette(palette: &Palette) -> Result<()> {
-    let values = mango_color_values(palette);
+    let values = mango_configured_colors(palette)?;
     crate::mango_config::apply_mango_colors(&values)
 }
 
 pub fn apply_mango_borders(palette: &Palette) -> Result<()> {
-    let values = mango_color_values(palette);
+    let values = mango_configured_colors(palette)?;
     crate::mango_config::apply_mango_colors(&values[1..])
 }
 
@@ -497,12 +499,13 @@ fn parse_palette_rasi(text: &str, focus_override: Option<&str>) -> Result<Palett
         Rgb::from_hex(hex).with_context(|| format!("color inválido para `{name}`: {value}"))
     };
     let selected = color("selected")?;
-    let focus = focus_override
-        .map(|value| {
-            Rgb::from_hex(value).with_context(|| format!("color inválido para focus: {value}"))
-        })
-        .transpose()?
-        .unwrap_or(selected);
+    let focus = if let Some(value) = focus_override {
+        Rgb::from_hex(value).with_context(|| format!("color inválido para focus: {value}"))?
+    } else if colors.contains_key("focus") {
+        color("focus")?
+    } else {
+        selected
+    };
     let mut ansi = [None; 16];
     for (index, slot) in ansi.iter_mut().enumerate() {
         let key = format!("color{index}");
@@ -537,6 +540,18 @@ fn mango_color_values(palette: &Palette) -> [(&'static str, u32); 10] {
         ("global_color", mango_color(palette.active)),
         ("overlay_color", mango_color(palette.active)),
     ]
+}
+
+fn mango_configured_colors(palette: &Palette) -> Result<[(&'static str, u32); 10]> {
+    let mut values = mango_color_values(palette);
+    if let Some(override_color) = crate::color_settings::ColorSettings::load()?
+        .overrides
+        .border
+    {
+        let color = Rgb::from_hex(&override_color).context("color inválido para border")?;
+        values[1].1 = mango_color(color);
+    }
+    Ok(values)
 }
 
 fn mango_color(color: Rgb) -> u32 {
@@ -589,6 +604,10 @@ fn template_sources(root: &Path) -> Vec<PathBuf> {
     if global.is_dir() {
         sources.push(global);
     }
+    let custom = root.join("loom-targets");
+    if custom.is_dir() {
+        sources.push(custom);
+    }
     sources
 }
 
@@ -610,6 +629,39 @@ pub fn template_outputs() -> Result<Vec<String>> {
         }
     }
     Ok(outputs.into_iter().collect())
+}
+
+pub fn custom_template_dir() -> Result<PathBuf> {
+    Ok(config_dir()?.join("theme-engine/loom-targets"))
+}
+
+pub fn validate_custom_template(name: &str, contents: &str) -> Result<()> {
+    if !valid_template_name(name)
+        || name.len() > 128
+        || matches!(
+            name,
+            "colors.rasi" | "colors.css" | "nvim-palette.lua" | "nvim-colorscheme.lua"
+        )
+    {
+        bail!("nombre reservado o inválido para la salida: {name}");
+    }
+    let mut tokens = [
+        "bg",
+        "fg",
+        "background",
+        "background_alt",
+        "foreground",
+        "selected",
+        "selectedtext",
+        "active",
+        "urgent",
+        "focus",
+    ]
+    .into_iter()
+    .map(|name| (name.into(), "#123456".into()))
+    .collect::<HashMap<_, _>>();
+    tokens.extend((0..16).map(|index| (format!("color{index}"), "#123456".into())));
+    validate_rendered_output(name, &render_template(contents, &tokens)?)
 }
 
 /// Journal de un render: permite deshacer el intercambio de `current` y
@@ -738,9 +790,13 @@ fn render_templates_in_journal_with_targets(
 
     // Recoger .tpl de todas las fuentes, prioridad por orden de `sources`
     // (el primero gana si hay mismo nombre de archivo).
+    let settings = crate::color_settings::ColorSettings::load()?;
+    let custom_dir = root.join("loom-targets");
     let mut collected: Vec<(String, PathBuf)> = Vec::new();
+    let mut skipped_custom = false;
     let mut seen: std::collections::HashSet<String> = std::collections::HashSet::new();
     for src in sources {
+        let is_custom = src.canonicalize().is_ok_and(|path| path == custom_dir);
         let Ok(entries) = std::fs::read_dir(src) else {
             continue;
         };
@@ -769,6 +825,10 @@ fn render_templates_in_journal_with_targets(
             if !template_enabled_for_targets(&output_name, neovim_enabled) {
                 continue;
             }
+            if is_custom && settings.disabled_custom_templates.contains(&output_name) {
+                skipped_custom = true;
+                continue;
+            }
             if !seen.insert(output_name.clone()) {
                 continue; // ya aportado por una fuente de mayor prioridad
             }
@@ -776,7 +836,7 @@ fn render_templates_in_journal_with_targets(
         }
     }
     let include_neovim = neovim_enabled && !seen.contains("nvim-palette.lua");
-    if collected.is_empty() && !include_neovim {
+    if collected.is_empty() && !include_neovim && !skipped_custom {
         bail!("no hay plantillas .tpl en las fuentes configuradas");
     }
 
@@ -788,7 +848,6 @@ fn render_templates_in_journal_with_targets(
         .with_context(|| format!("no se pudo crear staging {}", staging.display()))?;
 
     let render_result = (|| -> Result<()> {
-        let settings = crate::color_settings::ColorSettings::load()?;
         let render = |name: &str, input: &str| {
             if let Some(overrides) = settings.template_ansi.get(name) {
                 let mut local = tokens.clone();
@@ -827,7 +886,9 @@ fn render_templates_in_journal_with_targets(
             std::fs::write(staging.join("nvim-palette.lua"), output)
                 .context("no se pudo escribir nvim-palette.lua")?;
         }
-        validate_staging(&staging)?;
+        if !collected.is_empty() || include_neovim {
+            validate_staging(&staging)?;
+        }
         // include/ del tema activo: copia verbatim (sin tokens).
         if let Some(id) = active_theme {
             if let Some(pkg) = crate::themes::find_theme(&id) {
@@ -1089,7 +1150,8 @@ mod tests {
         let rendered = render_ghostty_theme(&palette);
 
         assert!(rendered
-            .starts_with("background = #000000\nforeground = #070707\ncursor-color = #040404\n\n"));
+            .starts_with("background = #000000\nforeground = #ffffff\ncursor-color = #040404\n\n"));
+        assert!(rendered.contains("palette = 7=#070707\n"));
         assert_eq!(
             rendered
                 .lines()
@@ -1321,7 +1383,7 @@ palette:
             };
             slots.get(key).cloned().unwrap_or_default()
         };
-        let out = foot_colors_dark_ini(&slot);
+        let out = foot_colors_dark_ini(&slot(0), &slot(7), &slot);
         let expected = format!(
             "[colors-dark]\nforeground={}\nbackground={}\nregular0={}\nregular1={}\nregular2={}\nregular3={}\nregular4={}\nregular5={}\nregular6={}\nregular7={}\nbright0={}\nbright1={}\nbright2={}\nbright3={}\nbright4={}\nbright5={}\nbright6={}\nbright7={}\n",
             slot(7),
@@ -1724,9 +1786,11 @@ pub fn parse_tinty_yaml_slots(text: &str) -> HashMap<String, String> {
     slots
 }
 
-fn foot_colors_dark_ini(slot: &dyn Fn(u8) -> String) -> String {
+fn foot_colors_dark_ini(background: &str, foreground: &str, slot: &dyn Fn(u8) -> String) -> String {
     let mut out = String::from("[colors-dark]\n");
-    out.push_str(&format!("foreground={}\nbackground={}\n", slot(7), slot(0)));
+    out.push_str(&format!(
+        "foreground={foreground}\nbackground={background}\n"
+    ));
     for i in 0..8u8 {
         out.push_str(&format!("regular{i}={}\n", slot(i)));
     }
@@ -1806,6 +1870,7 @@ pub fn palette_from_colors_toml(path: &Path) -> Result<Palette> {
 /// Escribe los archivos de terminales a partir de la paleta (ansi color0..color15).
 pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
     let dir = config_dir()?;
+    let targets = crate::color_settings::ColorSettings::load()?.applications;
     let slot = |idx: u8| -> String {
         palette
             .ansi
@@ -1814,11 +1879,11 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
             .unwrap_or_default()
     };
     let kitty_dir = dir.join("kitty");
-    if kitty_dir.is_dir() {
+    if targets.kitty && kitty_dir.is_dir() {
         let mut out = format!(
             "background #{}\nforeground #{}\ncursor #{}\n\nwindow_border_width 1\nactive_border_color #{}\ninactive_border_color #{}\n\n",
-            slot(0),
-            slot(7),
+            palette.background.hex(),
+            palette.foreground.hex(),
             slot(4),
             palette.selected.hex(),
             palette.background_alt.hex()
@@ -1830,36 +1895,36 @@ pub fn write_tinty_terminals_from_palette(palette: &Palette) -> Result<()> {
             .context("no se pudo escribir kitty/theme.conf")?;
     }
     let alacritty_dir = dir.join("alacritty");
-    if alacritty_dir.is_dir() {
+    if targets.alacritty && alacritty_dir.is_dir() {
         let names = [
             "black", "red", "green", "yellow", "blue", "magenta", "cyan", "white",
         ];
         let mut out = format!(
-            "[colors.primary]\\nbackground = '#{}'\\nforeground = '#{}'\\n\\n[colors.cursor]\\ncursor = '#{}'\\n\\n[colors.normal]\\n",
-            slot(0),
-            slot(7),
+            "[colors.primary]\nbackground = '#{}'\nforeground = '#{}'\n\n[colors.cursor]\ncursor = '#{}'\n\n[colors.normal]\n",
+            palette.background.hex(),
+            palette.foreground.hex(),
             slot(4)
         );
         for (i, name) in names.iter().enumerate() {
-            out.push_str(&format!("{name} = '#{}'\\n", slot(i as u8)));
+            out.push_str(&format!("{name} = '#{}'\n", slot(i as u8)));
         }
-        out.push_str("\\n[colors.bright]\\n");
+        out.push_str("\n[colors.bright]\n");
         for (i, name) in names.iter().enumerate() {
-            out.push_str(&format!("{name} = '#{}'\\n", slot(i as u8 + 8)));
+            out.push_str(&format!("{name} = '#{}'\n", slot(i as u8 + 8)));
         }
         std::fs::write(alacritty_dir.join("colors.toml"), out)
             .context("no se pudo escribir alacritty/colors.toml")?;
     }
     let foot_dir = dir.join("foot");
-    if foot_dir.is_dir() {
+    if targets.foot && foot_dir.is_dir() {
         std::fs::write(
             foot_dir.join("colors-dark.ini"),
-            foot_colors_dark_ini(&slot),
+            foot_colors_dark_ini(&palette.background.hex(), &palette.foreground.hex(), &slot),
         )
         .context("no se pudo escribir foot/colors-dark.ini")?;
     }
     let ghostty_dir = dir.join("ghostty");
-    if ghostty_dir.join("config").is_file() {
+    if targets.ghostty && ghostty_dir.join("config").is_file() {
         let themes_dir = ghostty_dir.join("themes");
         std::fs::create_dir_all(&themes_dir)
             .with_context(|| format!("no se pudo crear {}", themes_dir.display()))?;
@@ -1873,8 +1938,8 @@ fn render_ghostty_theme(palette: &Palette) -> String {
     let slot = |index: usize| palette.ansi[index].unwrap_or(palette.foreground).hex();
     let mut output = format!(
         "background = #{}\nforeground = #{}\ncursor-color = #{}\n\n",
-        slot(0),
-        slot(7),
+        palette.background.hex(),
+        palette.foreground.hex(),
         slot(4)
     );
     for index in 0..16 {
@@ -1936,7 +2001,7 @@ fn apply_palette_transaction(
         }
         palette.write_files(engine)?;
         write_tinty_terminals_from_palette(palette)?;
-        crate::mango_config::apply_colors(&mango_color_values(palette), false)?;
+        crate::mango_config::apply_colors(&mango_configured_colors(palette)?, false)?;
         palette.apply_mako()?;
         if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
             transaction.attach_render(journal);

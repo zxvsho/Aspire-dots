@@ -18,6 +18,11 @@ pub(crate) fn color_command(
 ) -> Result<()> {
     let (role, color) = match action {
         ColorCommand::Set { role, color } => (role, color),
+        ColorCommand::Reset { role } => {
+            apply::update_color_override(&role, None)?;
+            out.info(format!("{role}: heredado en la próxima publicación"));
+            return Ok(());
+        }
         ColorCommand::Templates => {
             let templates = apply::template_overrides()?;
             if out.json {
@@ -113,18 +118,47 @@ pub(crate) fn color_command(
 }
 
 pub(crate) fn targets_command(out: &Out, action: TargetsCommand) -> Result<()> {
-    if let TargetsCommand::Set { target, state } = action {
-        apply::set_application_target(&target, matches!(state, TargetState::On))?;
+    match action {
+        TargetsCommand::Set { target, state } => {
+            let enabled = matches!(state, TargetState::On);
+            if apply::ApplicationTargets::NAMES.contains(&target.as_str()) {
+                apply::set_application_target(&target, enabled)?;
+            } else {
+                apply::set_custom_target(&target, enabled)?;
+            }
+        }
+        TargetsCommand::Add { template } => apply::import_custom_target(&template)?,
+        TargetsCommand::List => {}
     }
-    let targets = apply::application_targets()?;
+    let connected = apply::connected_targets()?;
+    let custom = apply::custom_targets()?;
     if out.json {
-        return out.json(&json!(targets));
+        let mut result = json!(apply::application_targets()?);
+        result["connected"] = json!(connected
+            .iter()
+            .map(|target| json!({
+                "id": target.id, "label": target.label, "connection": target.connection,
+                "enabled": target.managed,
+            }))
+            .collect::<Vec<_>>());
+        result["custom"] = json!(custom
+            .into_iter()
+            .collect::<std::collections::BTreeMap<_, _>>());
+        return out.json(&result);
     }
-    for (name, enabled) in apply::ApplicationTargets::NAMES
-        .into_iter()
-        .zip(targets.values())
-    {
-        out.data(format!("{name}: {}", if enabled { "on" } else { "off" }));
+    for target in connected {
+        let state = match target.managed {
+            Some(true) => "on",
+            Some(false) => "off",
+            None => "conectado",
+        };
+        out.data(format!("{}: {state} · {}", target.id, target.connection));
+    }
+    for (name, enabled) in custom {
+        out.data(format!(
+            "{name}: {} · plantilla",
+            if enabled { "on" } else { "off" }
+        ));
     }
     Ok(())
 }

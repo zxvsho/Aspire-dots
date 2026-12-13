@@ -130,7 +130,7 @@ fn constrain_roles(scheme: &mut Scheme) -> Result<()> {
     let variant = scheme.variant;
     let mut background_lch = original_background.to_oklch();
     background_lch.l = match variant {
-        Variant::Dark => background_lch.l.min(0.16),
+        Variant::Dark => background_lch.l.min(0.29),
         Variant::Light => background_lch.l.max(0.88),
     };
     background_lch.c = background_lch.c.min(0.08);

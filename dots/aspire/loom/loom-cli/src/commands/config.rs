@@ -69,13 +69,7 @@ pub(crate) fn config_command(out: &Out, store: &Store, action: ConfigCommand) ->
             let key = ConfigKey::parse(&key)?;
             let value = value
                 .ok_or_else(|| LoomError::Usage(format!("falta el valor para `{}`", key.name())))?;
-            let loaded = store.load_config();
-            if let Some(warning) = &loaded.warning {
-                out.warn(warning);
-            }
-            let mut config = loaded.config;
-            apply_config_value(&mut config, key, &value)?;
-            store.save_config(&config)?;
+            let config = store.update_config(|config| apply_config_value(config, key, &value))?;
 
             let value = key.value(&config);
             if out.json {

@@ -1,16 +1,16 @@
 use crate::catalog::{self, Catalog};
 use crate::thumbnail;
 use crate::{LoomTokens, MainWindow};
-use loom_core::apply::{self, ApplicationTargets};
-use loom_core::color::{contrast_ratio, Rgb};
+use loom_core::apply;
+use loom_core::color::{contrast_ratio, relative_luminance, Rgb};
 use loom_core::extract::{
-    self, adjust_scheme, AdjustOptions, Algorithm, Candidate, ExtractOptions, Mode, Practical,
-    Style,
+    self, adjust_scheme, AdjustOptions, Algorithm, ExtractOptions, Mode, Practical,
+    PreparedExtraction, Style,
 };
 use loom_core::scheme::{Scheme, System, Variant, BASE24_SLOTS};
 use loom_core::store::{loom_theme_slug, Favorites, Store};
 use loom_core::wallhaven::{self, Client, Wallpaper};
-use slint::{ComponentHandle, Model, ModelRc, Rgb8Pixel, SharedPixelBuffer, VecModel};
+use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -21,7 +21,12 @@ use std::time::{Duration, Instant};
 
 const DEBOUNCE: Duration = Duration::from_millis(100);
 const NEUTRAL: [i32; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100];
-const PAGE_SIZE: usize = 12;
+const THEME_PAGE_SIZE: usize = 12;
+const IMAGE_PAGE_SIZE: usize = 28;
+const WALL_THUMB_WORKERS: usize = 3;
+
+type PreviewPixels = SharedPixelBuffer<Rgba8Pixel>;
+type ImagePreview = (PathBuf, PreviewPixels, String);
 
 pub(crate) enum Action {
     Ui(i32),
@@ -33,6 +38,8 @@ pub(crate) enum Action {
     SelectTheme(usize),
     Favorite(bool, usize, bool),
     TemplateOverride(String, usize, bool),
+    DesktopColor(usize, String, bool),
+    CustomTarget(String, bool),
     ThemeChanged(crate::theme::Chrome),
     WorkerDone(u64, WorkerEvent),
     FrameConsumed,
@@ -48,11 +55,11 @@ enum Work {
     SortLocal(Vec<PathBuf>, u8),
     LoadThumbnails(Vec<(usize, PathBuf)>),
     SelectImage(PathBuf),
-    OpenDialog(DialogKind),
+    OpenDialog(DialogKind, Option<PathBuf>),
     Adjust(Scheme, AdjustOptions),
-    Extract(PathBuf, ExtractOptions),
+    Extract(PathBuf, ExtractOptions, Option<Arc<PreparedExtraction>>),
     Output(Scheme, AdjustOptions, BTreeMap<String, Rgb>, Output),
-    LoadTheme(String, bool),
+    LoadTheme { id: String, own: bool, preset: bool },
     ToggleFavorite(Favorite),
     Wallpaper(PathBuf),
     Revert,
@@ -61,13 +68,16 @@ enum Work {
 }
 
 enum SettingsEdit {
-    Target(&'static str, bool),
     Template(String, usize, Option<Rgb>),
+    Role(&'static str, Option<Rgb>, Box<Scheme>),
+    CustomTarget(String, bool),
+    ImportTarget(PathBuf),
 }
 
 pub(crate) struct Settings {
-    targets: ApplicationTargets,
     templates: Vec<(String, [String; 16])>,
+    roles: Vec<String>,
+    custom_targets: Vec<(String, bool)>,
 }
 
 enum Favorite {
@@ -89,26 +99,27 @@ pub(crate) enum DialogKind {
     Image,
     Import,
     Export,
+    ImportTarget,
 }
 
 pub(crate) enum WorkerEvent {
-    WallSearch(Result<wallhaven::Page, String>),
-    WallThumb(usize, Option<SharedPixelBuffer<Rgb8Pixel>>),
+    WallSearch(wallhaven::Search, Result<wallhaven::Page, String>),
+    WallThumb(usize, Option<PreviewPixels>),
     Catalog(Result<Catalog, String>),
     Folder(PathBuf, Result<Vec<PathBuf>, String>),
     SortedImages(Vec<PathBuf>),
-    Thumbnails(Vec<(usize, Result<SharedPixelBuffer<Rgb8Pixel>, String>)>),
-    Image(Result<(PathBuf, SharedPixelBuffer<Rgb8Pixel>, String), String>),
+    Thumbnail(usize, Result<PreviewPixels, String>),
+    Image(Result<ImagePreview, String>),
     Dialog(DialogKind, Result<Option<PathBuf>, String>),
     Adjust(Result<Scheme, String>),
-    Extract(Result<Vec<Candidate>, String>),
+    Extract(Option<Arc<PreparedExtraction>>, Result<Scheme, String>),
     Saved(Result<Scheme, String>),
     Imported(Result<Scheme, String>),
     Exported(Result<PathBuf, String>),
     Applied(Result<String, String>),
-    Theme(Result<Scheme, String>),
+    Theme(Result<Scheme, String>, bool),
     Favorites(Result<(Favorites, bool), String>),
-    Settings(Result<Settings, String>, bool),
+    Settings(Result<Settings, String>, Option<&'static str>),
 }
 
 struct Job {
@@ -122,26 +133,47 @@ struct WorkerPool {
 }
 
 impl WorkerPool {
-    fn new(result_tx: Sender<Action>) -> Self {
+    fn new(result_tx: Sender<Action>, workers: usize, client: Client) -> Self {
         let queue = Arc::new((Mutex::new(Some(VecDeque::<Job>::new())), Condvar::new()));
         let mut threads = Vec::new();
-        for _ in 0..2 {
+        for _ in 0..workers {
             let queue = queue.clone();
             let result_tx = result_tx.clone();
-            threads.push(thread::spawn(move || {
-                let client = Client::default();
-                loop {
-                    let mut guard = queue.0.lock().unwrap();
-                    let job = loop {
-                        let Some(jobs) = guard.as_mut() else { return };
-                        if let Some(job) = jobs.pop_front() {
-                            break job;
+            let client = client.clone();
+            threads.push(thread::spawn(move || loop {
+                let mut guard = queue.0.lock().unwrap();
+                let job = loop {
+                    let Some(jobs) = guard.as_mut() else { return };
+                    if let Some(job) = jobs.pop_front() {
+                        break job;
+                    }
+                    guard = queue.1.wait(guard).unwrap();
+                };
+                drop(guard);
+                let id = job.id;
+                if let Work::LoadThumbnails(paths) = job.work {
+                    for (index, path) in paths {
+                        let superseded = queue.0.lock().unwrap().as_ref().is_none_or(|jobs| {
+                            jobs.iter()
+                                .any(|job| matches!(job.work, Work::LoadThumbnails(_)))
+                        });
+                        if superseded {
+                            break;
                         }
-                        guard = queue.1.wait(guard).unwrap();
-                    };
-                    drop(guard);
+                        let result = thumbnail::load(&path);
+                        if result_tx
+                            .send(Action::WorkerDone(
+                                id,
+                                WorkerEvent::Thumbnail(index, result),
+                            ))
+                            .is_err()
+                        {
+                            return;
+                        }
+                    }
+                } else {
                     let event = execute(job.work, &client);
-                    if result_tx.send(Action::WorkerDone(job.id, event)).is_err() {
+                    if result_tx.send(Action::WorkerDone(id, event)).is_err() {
                         break;
                     }
                 }
@@ -161,16 +193,34 @@ impl WorkerPool {
                 | Work::SelectImage(_)
                 | Work::Adjust(..)
                 | Work::SortLocal(..)
-                | Work::LoadTheme(..)
-                | Work::WallThumb(..)
+                | Work::LoadTheme { .. }
+                | Work::WallOpen(..)
         ) {
             jobs.retain(|old| {
                 std::mem::discriminant(&old.work) != std::mem::discriminant(&job.work)
             });
         }
-        jobs.push_back(job);
+        if matches!(
+            job.work,
+            Work::SelectImage(_)
+                | Work::OpenDialog(..)
+                | Work::Extract(..)
+                | Work::LoadTheme { .. }
+                | Work::WallSearch(..)
+                | Work::WallOpen(..)
+        ) {
+            jobs.push_front(job);
+        } else {
+            jobs.push_back(job);
+        }
         self.queue.1.notify_one();
         true
+    }
+
+    fn clear_pending(&mut self) {
+        if let Some(queue) = self.queue.0.lock().unwrap().as_mut() {
+            queue.clear();
+        }
     }
 
     fn shutdown(self) {
@@ -187,7 +237,8 @@ impl WorkerPool {
 fn execute(work: Work, client: &Client) -> WorkerEvent {
     match work {
         Work::WallSearch(filters, page, seed) => {
-            WorkerEvent::WallSearch(client.search(&filters, page, seed.as_deref()))
+            let result = client.search(&filters, page, seed.as_deref());
+            WorkerEvent::WallSearch(filters, result)
         }
         Work::WallThumb(i, item) => WorkerEvent::WallThumb(
             i,
@@ -206,35 +257,52 @@ fn execute(work: Work, client: &Client) -> WorkerEvent {
         ),
         Work::LoadCatalog => WorkerEvent::Catalog(catalog::load()),
         Work::LoadFolder(path, mode) => {
-            let result = catalog::list_images(&path).map(|mut paths| {
+            let result = (|| {
+                let mut paths = catalog::list_images(&path)?;
+                if !path.is_dir() {
+                    return Err(format!("La carpeta no existe: {}", path.display()));
+                }
+                let store = Store::new().map_err(|error| error.to_string())?;
+                store
+                    .update_config(|config| {
+                        config.wallpaper_folder = Some(path.clone());
+                        Ok(())
+                    })
+                    .map_err(|error| format!("No se pudo guardar la carpeta: {error}"))?;
                 catalog::sort_images(&mut paths, mode);
-                paths
-            });
+                Ok(paths)
+            })();
             WorkerEvent::Folder(path, result)
         }
         Work::SortLocal(mut paths, mode) => {
             catalog::sort_images(&mut paths, mode);
             WorkerEvent::SortedImages(paths)
         }
-        Work::LoadThumbnails(paths) => WorkerEvent::Thumbnails(
-            paths
-                .into_iter()
-                .map(|(index, path)| (index, thumbnail::load(&path)))
-                .collect(),
-        ),
+        Work::LoadThumbnails(_) => unreachable!("las miniaturas se publican de una en una"),
         Work::SelectImage(path) => {
             let result = thumbnail::preview(&path).map(|(image, meta)| (path, image, meta));
             WorkerEvent::Image(result)
         }
-        Work::OpenDialog(kind) => WorkerEvent::Dialog(kind, open_dialog(kind)),
+        Work::OpenDialog(kind, folder) => {
+            WorkerEvent::Dialog(kind, open_dialog(kind, folder.as_deref()))
+        }
         Work::Adjust(scheme, options) => {
             WorkerEvent::Adjust(adjust_scheme(&scheme, &options).map_err(|error| error.to_string()))
         }
-        Work::Extract(path, options) => WorkerEvent::Extract(
-            extract::extract_from_path(&path, options)
-                .map(|result| result.candidates)
-                .map_err(|error| error.to_string()),
-        ),
+        Work::Extract(path, options, previous) => {
+            let prepared = match previous.filter(|previous| previous.matches(&path, &options)) {
+                Some(previous) => previous,
+                None => match PreparedExtraction::prepare(&path, &options) {
+                    Ok(prepared) => Arc::new(prepared),
+                    Err(error) => return WorkerEvent::Extract(None, Err(error.to_string())),
+                },
+            };
+            let result = prepared
+                .first_candidate(&options)
+                .map(|candidate| candidate.scheme)
+                .map_err(|error| error.to_string());
+            WorkerEvent::Extract(Some(prepared), result)
+        }
         Work::Output(base, options, overrides, output) => {
             let scheme = adjust_scheme(&base, &options).map(|mut scheme| {
                 scheme.colors.extend(overrides);
@@ -282,22 +350,18 @@ fn execute(work: Work, client: &Client) -> WorkerEvent {
                                 wallpaper,
                             )
                         })
-                        .map(|report| {
-                            format!(
-                                "{}: {}",
-                                if matches!(&output, Output::Apply(Some(_))) {
-                                    "Tema y fondo aplicados"
-                                } else {
-                                    "Paleta aplicada"
-                                },
-                                report.name
-                            )
+                        .map(|_| {
+                            if matches!(&output, Output::Apply(Some(_))) {
+                                "Tema y fondo aplicados".into()
+                            } else {
+                                "Paleta aplicada".into()
+                            }
                         })
                         .map_err(|error| error.to_string()),
                 ),
             }
         }
-        Work::LoadTheme(id, own) => WorkerEvent::Theme(
+        Work::LoadTheme { id, own, preset } => WorkerEvent::Theme(
             if own {
                 Store::new().and_then(|store| store.load_theme(&id))
             } else {
@@ -305,6 +369,7 @@ fn execute(work: Work, client: &Client) -> WorkerEvent {
             }
             .and_then(|scheme| extract::into_base24(scheme, Practical::Faithful))
             .map_err(|error| error.to_string()),
+            preset,
         ),
         Work::Import(path) => WorkerEvent::Imported(
             Store::new()
@@ -334,39 +399,70 @@ fn execute(work: Work, client: &Client) -> WorkerEvent {
                 .map_err(|error| error.to_string()),
         ),
         Work::Settings(edit) => {
-            let changed = edit.is_some();
+            let message = match &edit {
+                Some(SettingsEdit::Role(..)) => Some("Color aplicado"),
+                Some(_) => Some("Preferencia guardada"),
+                None => None,
+            };
             let result = (|| {
                 match edit {
-                    Some(SettingsEdit::Target(target, enabled)) => {
-                        apply::set_application_target(target, enabled)?
-                    }
                     Some(SettingsEdit::Template(output, index, color)) => {
                         apply::set_template_override(&output, index, color)?
                     }
+                    Some(SettingsEdit::Role(role, color, fallback)) => {
+                        apply::publish_color_override(role, color, &fallback)?
+                    }
+                    Some(SettingsEdit::CustomTarget(name, enabled)) => {
+                        apply::set_custom_target(&name, enabled)?
+                    }
+                    Some(SettingsEdit::ImportTarget(path)) => apply::import_custom_target(&path)?,
                     None => {}
                 }
+                let colors: BTreeMap<_, _> =
+                    apply::color_overrides()?.semantic.into_iter().collect();
                 Ok(Settings {
-                    targets: apply::application_targets()?,
                     templates: apply::template_overrides()?,
+                    roles: apply::DESKTOP_ROLES
+                        .iter()
+                        .map(|role| colors.get(*role).cloned().unwrap_or_default())
+                        .collect(),
+                    custom_targets: apply::custom_targets()?,
                 })
             })();
             WorkerEvent::Settings(
                 result.map_err(|error: loom_core::error::LoomError| error.to_string()),
-                changed,
+                message,
             )
         }
     }
 }
 
-fn open_dialog(kind: DialogKind) -> Result<Option<PathBuf>, String> {
-    let mut args = vec!["--file-selection"];
+fn open_dialog(
+    kind: DialogKind,
+    folder: Option<&std::path::Path>,
+) -> Result<Option<PathBuf>, String> {
+    // El diálogo nativo de GTK conserva el título y app_id que usa la regla de Mango.
+    let mut args = vec![
+        "GDK_DEBUG=no-portals",
+        "zenity",
+        "--file-selection",
+        "--width=900",
+        "--height=600",
+    ];
+    let initial_folder = folder
+        .filter(|path| path.is_dir())
+        .map(|path| format!("--filename={}/", path.display()));
     match kind {
-        DialogKind::Folder => args.extend(["--directory", "--title=Seleccionar carpeta de fondos"]),
-        DialogKind::Image => args.extend(["--title=Seleccionar imagen", "--file-filter=Imágenes | *.png *.jpg *.jpeg *.webp *.bmp *.gif *.PNG *.JPG *.JPEG *.WEBP *.BMP *.GIF"]),
-        DialogKind::Import => args.extend(["--title=Importar tema YAML", "--file-filter=Temas YAML | *.yaml *.yml"]),
-        DialogKind::Export => args.extend(["--save", "--title=Exportar paleta Base24", "--filename=paleta.yaml"]),
+        DialogKind::Folder => {
+            args.extend(["--directory", "--title=LOOM — Seleccionar carpeta de fondos"]);
+            args.extend(initial_folder.as_deref());
+        }
+        DialogKind::Image => args.extend(["--title=LOOM — Seleccionar imagen", "--file-filter=Imágenes | *.png *.jpg *.jpeg *.webp *.bmp *.gif *.PNG *.JPG *.JPEG *.WEBP *.BMP *.GIF"]),
+        DialogKind::Import => args.extend(["--title=LOOM — Importar tema YAML", "--file-filter=Temas YAML | *.yaml *.yml"]),
+        DialogKind::Export => args.extend(["--save", "--title=LOOM — Exportar paleta Base24", "--filename=paleta.yaml"]),
+        DialogKind::ImportTarget => args.extend(["--title=LOOM — Añadir destino desde una plantilla", "--file-filter=Plantillas de Aspire | *.tpl"]),
     }
-    let output = loom_core::process::run_command("zenity", &args, Duration::from_secs(120))
+    let output = loom_core::process::run_command("env", &args, Duration::from_secs(120))
         .map_err(|error| error.to_string())?;
     if output.status == 1 {
         return Ok(None);
@@ -374,7 +470,7 @@ fn open_dialog(kind: DialogKind) -> Result<Option<PathBuf>, String> {
     if !output.success() {
         return Err(output.stderr_tail(8));
     }
-    let selected = output.stdout.trim();
+    let selected = output.stdout.trim_end_matches(['\r', '\n']);
     if selected.is_empty() {
         return Ok(None);
     }
@@ -386,9 +482,11 @@ struct AppState {
     wall_query: String,
     wall_applied: wallhaven::Search,
     wall_page: Option<wallhaven::Page>,
-    wall_images: Vec<Option<SharedPixelBuffer<Rgb8Pixel>>>,
+    wall_images: Vec<Option<PreviewPixels>>,
     wall_search: Option<u64>,
-    wall_thumb: Option<u64>,
+    wall_thumbs: Vec<u64>,
+    wall_next_thumb: usize,
+    wall_open: Option<u64>,
     wall_error: String,
     action_count: i32,
     view: i32,
@@ -400,27 +498,30 @@ struct AppState {
     dialog_open: bool,
     show_all_sliders: bool,
     status: String,
-    tinty_version: String,
     query: String,
     theme_filter: u8,
+    theme_source: u8,
     local_sort: u8,
     catalog: Option<Catalog>,
     filtered_themes: Vec<usize>,
     filtered_images: Vec<usize>,
-    local_thumbnails: Vec<Option<SharedPixelBuffer<Rgb8Pixel>>>,
+    local_thumbnails: Vec<Option<PreviewPixels>>,
     thumbnails_loaded: bool,
     thumbnail_task: u64,
     local_task: u64,
     page: usize,
-    selected_image: Option<(PathBuf, SharedPixelBuffer<Rgb8Pixel>, String)>,
+    selected_image: Option<ImagePreview>,
+    image_key: u64,
+    local_preview_task: Option<u64>,
+    local_preview: Option<(u64, ImagePreview)>,
     base_palette: Scheme,
     palette: Scheme,
     sliders: [i32; 12],
     options: ExtractOptions,
-    candidates: Vec<Candidate>,
-    selected_candidate: Option<usize>,
+    prepared_extraction: Option<Arc<PreparedExtraction>>,
     overrides: BTreeMap<String, Rgb>,
     extract_task: Option<u64>,
+    extract_again: bool,
     saving: bool,
     favorite_pending: bool,
     settings: Option<Settings>,
@@ -441,7 +542,6 @@ struct Edit {
     base: Scheme,
     overrides: BTreeMap<String, Rgb>,
     sliders: [i32; 12],
-    candidate: Option<usize>,
 }
 
 impl AppState {
@@ -457,7 +557,9 @@ impl AppState {
             wall_page: None,
             wall_images: Vec::new(),
             wall_search: None,
-            wall_thumb: None,
+            wall_thumbs: Vec::new(),
+            wall_next_thumb: 0,
+            wall_open: None,
             wall_error: String::new(),
             action_count: 0,
             view: 0,
@@ -469,9 +571,9 @@ impl AppState {
             dialog_open: false,
             show_all_sliders: false,
             status: String::from("Cargando temas y fondos…"),
-            tinty_version: String::from("tinty no encontrado"),
             query: String::new(),
             theme_filter: 0,
+            theme_source: 0,
             local_sort: 0,
             catalog: None,
             filtered_themes: Vec::new(),
@@ -482,14 +584,21 @@ impl AppState {
             local_task: 0,
             page: 0,
             selected_image: None,
+            image_key: 0,
+            local_preview_task: None,
+            local_preview: None,
             base_palette: palette.clone(),
             palette,
             sliders: NEUTRAL,
-            options: ExtractOptions::default(),
-            candidates: Vec::new(),
-            selected_candidate: None,
+            options: ExtractOptions {
+                mode: Mode::Auto,
+                style: Style::Faithful,
+                ..ExtractOptions::default()
+            },
+            prepared_extraction: None,
             overrides: BTreeMap::new(),
             extract_task: None,
+            extract_again: false,
             saving: false,
             favorite_pending: false,
             settings: None,
@@ -507,11 +616,15 @@ impl AppState {
     }
 
     fn task(&mut self, work: Work) -> Job {
-        self.next_task = self.next_task.wrapping_add(1);
         Job {
-            id: self.next_task,
+            id: self.next_id(),
             work,
         }
+    }
+
+    fn next_id(&mut self) -> u64 {
+        self.next_task = self.next_task.wrapping_add(1);
+        self.next_task
     }
 
     fn refresh_lists(&mut self) {
@@ -523,6 +636,11 @@ impl AppState {
         };
         let query = self.query.to_ascii_lowercase();
         for (index, theme) in catalog.themes.iter().enumerate() {
+            if (self.theme_source == 1 && theme.source != "tinty")
+                || (self.theme_source == 2 && theme.source != "Loom")
+            {
+                continue;
+            }
             let variant_matches = match self.theme_filter {
                 1 => theme.variant == Variant::Dark,
                 2 => theme.variant == Variant::Light,
@@ -582,10 +700,39 @@ impl AppState {
         self.sliders = NEUTRAL;
     }
 
-    fn select_candidate(&mut self, index: usize) {
-        if let Some(candidate) = self.candidates.get(index) {
-            self.replace_palette(candidate.scheme.clone());
-            self.selected_candidate = Some(index);
+    fn use_preset(&mut self, scheme: Scheme) {
+        self.remember();
+        self.status = format!("Preset: {}", scheme.name);
+        self.replace_palette(scheme);
+    }
+
+    fn open_image(&mut self, image: ImagePreview, key: u64) {
+        self.selected_image = Some(image);
+        self.image_key = key;
+        self.extract_task = None;
+        self.extract_again = false;
+        self.prepared_extraction = None;
+        self.view = 0;
+        self.status.clear();
+    }
+
+    fn request_extraction(&mut self, pool: &mut WorkerPool) {
+        if self.loading {
+            return;
+        }
+        if self.extract_task.is_some() {
+            self.extract_again = true;
+        } else if let Some((path, ..)) = &self.selected_image {
+            let job = self.task(Work::Extract(
+                path.clone(),
+                self.options.clone(),
+                self.prepared_extraction.clone(),
+            ));
+            self.extract_task = Some(job.id);
+            self.status = "Extrayendo paletas Base24…".into();
+            if !pool.submit(job) {
+                self.extract_task = None;
+            }
         }
     }
 
@@ -614,7 +761,6 @@ impl AppState {
             base: self.base_palette.clone(),
             overrides: self.overrides.clone(),
             sliders: self.sliders,
-            candidate: self.selected_candidate,
         }
     }
 
@@ -644,7 +790,6 @@ impl AppState {
             self.redo.push(current);
         }
         self.replace_palette(edit.base);
-        self.selected_candidate = edit.candidate;
         self.overrides = edit.overrides;
         self.sliders = edit.sliders;
         self.palette.colors.extend(self.overrides.clone());
@@ -697,8 +842,8 @@ impl AppState {
         let theme_cards = self
             .filtered_themes
             .iter()
-            .skip(self.page * PAGE_SIZE)
-            .take(if self.view == 3 { PAGE_SIZE } else { 0 })
+            .skip(self.page * THEME_PAGE_SIZE)
+            .take(if self.view == 3 { THEME_PAGE_SIZE } else { 0 })
             .filter_map(|index| {
                 let theme = self.catalog.as_ref()?.themes.get(*index)?;
                 Some(ThemeCardSnapshot {
@@ -718,11 +863,34 @@ impl AppState {
             .iter()
             .map(|theme| theme.title.clone())
             .collect();
+        let presets = if self.view == 0 {
+            let default = seed_palette();
+            let defaults = std::iter::once(ThemeCardSnapshot {
+                colors: palette_colors(&default),
+                title: "Paleta de LOOM".into(),
+                subtitle: String::new(),
+                favorite: false,
+            });
+            let catalog = self.catalog.iter().flat_map(|catalog| {
+                catalog.presets.iter().map(|index| {
+                    let theme = &catalog.themes[*index];
+                    ThemeCardSnapshot {
+                        title: theme.name.clone(),
+                        subtitle: String::new(),
+                        colors: theme.colors.clone(),
+                        favorite: false,
+                    }
+                })
+            });
+            defaults.chain(catalog).collect()
+        } else {
+            Vec::new()
+        };
         let page_images = self
             .filtered_images
             .iter()
-            .skip(self.page * PAGE_SIZE)
-            .take(if self.view == 2 { PAGE_SIZE } else { 0 });
+            .skip(self.page * IMAGE_PAGE_SIZE)
+            .take(if self.view == 2 { IMAGE_PAGE_SIZE } else { 0 });
         let local_items = page_images.clone().filter_map(|index| {
             self.catalog
                 .as_ref()?
@@ -777,25 +945,18 @@ impl AppState {
             } else {
                 self.filtered_themes.len()
             })
-            .div_ceil(PAGE_SIZE) as i32,
+            .div_ceil(if self.view == 2 {
+                IMAGE_PAGE_SIZE
+            } else {
+                THEME_PAGE_SIZE
+            }) as i32,
             harmonies: selected.harmonies().to_vec(),
             tones: selected.tones().to_vec(),
             recent: self.recent.clone(),
             channel_space: self.channel_space as i32,
             channel_values: channel_values(selected, self.channel_space).to_vec(),
             options: self.options.clone(),
-            candidates: self
-                .candidates
-                .iter()
-                .enumerate()
-                .map(|(i, c)| ThemeCardSnapshot {
-                    title: format!("C{}", i + 1),
-                    subtitle: format!("{:.1}:1", c.score.text_contrast),
-                    colors: palette_colors(&c.scheme),
-                    favorite: false,
-                })
-                .collect(),
-            selected_candidate: self.selected_candidate.map_or(-1, |i| i as i32),
+            presets,
             extracting: self.extract_task.is_some(),
             saving: self.saving,
             slot_names: self
@@ -814,13 +975,18 @@ impl AppState {
             loading: self.loading,
             show_all_sliders: self.show_all_sliders,
             status: self.status.clone(),
-            tinty_version: self.tinty_version.clone(),
+            catalog_warning: self
+                .catalog
+                .as_ref()
+                .map(|catalog| catalog.catalog_warning.clone())
+                .unwrap_or_default(),
             query: if self.view == 1 {
                 self.wall_query.clone()
             } else {
                 self.query.clone()
             },
             theme_filter: self.theme_filter as i32,
+            theme_source: self.theme_source as i32,
             local_sort: self.local_sort as i32,
             theme_items,
             theme_cards,
@@ -832,10 +998,15 @@ impl AppState {
             favorite_wallpapers,
             favorite_pending: self.favorite_pending,
             settings_ready: self.settings.is_some() && !self.settings_pending,
-            targets: self
+            desktop_roles: self
                 .settings
                 .as_ref()
-                .map(|settings| settings.targets.values().to_vec())
+                .map(|settings| settings.roles.clone())
+                .unwrap_or_default(),
+            custom_targets: self
+                .settings
+                .as_ref()
+                .map(|settings| settings.custom_targets.clone())
                 .unwrap_or_default(),
             templates: self
                 .settings
@@ -906,10 +1077,30 @@ impl AppState {
             palette_text_colors: text_colors,
             sliders: self.sliders.to_vec(),
             selected_hex: selected.css_hex(),
+            can_reset_swatch: self
+                .palette
+                .system
+                .slots()
+                .get(self.selected_slot)
+                .is_some_and(|slot| self.overrides.contains_key(*slot)),
             contrast_background,
             contrast_foreground,
             channels: channel_text,
             image: self.selected_image.as_ref().map(|image| image.1.clone()),
+            image_key: self.image_key as i32,
+            local_preview: self
+                .local_preview
+                .as_ref()
+                .map(|(_, image)| image.1.clone()),
+            local_preview_key: self
+                .local_preview
+                .as_ref()
+                .map_or(0, |(key, _)| *key as i32),
+            local_preview_label: self
+                .local_preview
+                .as_ref()
+                .map(|(_, image)| image.2.clone())
+                .unwrap_or_default(),
             image_name: self
                 .selected_image
                 .as_ref()
@@ -942,8 +1133,7 @@ struct Snapshot {
     channel_space: i32,
     channel_values: Vec<i32>,
     options: ExtractOptions,
-    candidates: Vec<ThemeCardSnapshot>,
-    selected_candidate: i32,
+    presets: Vec<ThemeCardSnapshot>,
     extracting: bool,
     saving: bool,
     slot_names: Vec<String>,
@@ -956,26 +1146,28 @@ struct Snapshot {
     loading: bool,
     show_all_sliders: bool,
     status: String,
-    tinty_version: String,
+    catalog_warning: String,
     query: String,
     theme_filter: i32,
+    theme_source: i32,
     local_sort: i32,
     theme_items: Vec<String>,
     theme_cards: Vec<ThemeCardSnapshot>,
     local_items: Vec<String>,
-    local_thumbnails: Vec<Option<SharedPixelBuffer<Rgb8Pixel>>>,
+    local_thumbnails: Vec<Option<PreviewPixels>>,
     local_thumbnail_loaded: Vec<bool>,
     local_folder: String,
     favorite_themes: Vec<String>,
     favorite_wallpapers: Vec<String>,
     favorite_pending: bool,
     settings_ready: bool,
-    targets: Vec<bool>,
+    desktop_roles: Vec<String>,
+    custom_targets: Vec<(String, bool)>,
     templates: Vec<String>,
     template_colors: Vec<String>,
     image_favorite: bool,
     wallhaven_items: Vec<String>,
-    wall_images: Vec<Option<SharedPixelBuffer<Rgb8Pixel>>>,
+    wall_images: Vec<Option<PreviewPixels>>,
     wall_page: i32,
     wall_pages: i32,
     wall_total: i32,
@@ -988,10 +1180,15 @@ struct Snapshot {
     palette_text_colors: Vec<Rgb>,
     sliders: Vec<i32>,
     selected_hex: String,
+    can_reset_swatch: bool,
     contrast_background: String,
     contrast_foreground: String,
     channels: String,
-    image: Option<SharedPixelBuffer<Rgb8Pixel>>,
+    image: Option<PreviewPixels>,
+    image_key: i32,
+    local_preview: Option<PreviewPixels>,
+    local_preview_key: i32,
+    local_preview_label: String,
     image_name: String,
     image_meta: String,
     chrome: crate::theme::Chrome,
@@ -1012,7 +1209,13 @@ pub fn spawn_coordinator(
 ) -> JoinHandle<()> {
     thread::spawn(move || {
         let mut state = AppState::new();
-        let mut pool = WorkerPool::new(action_tx.clone());
+        let mut pool = WorkerPool::new(action_tx.clone(), 2, Client::default());
+        let mut wall_thumbnails = WorkerPool::new(
+            action_tx.clone(),
+            WALL_THUMB_WORKERS,
+            Client::with_timeout(5),
+        );
+        let mut wall_download = WorkerPool::new(action_tx.clone(), 1, Client::with_timeout(25));
         let frame_pending = std::cell::Cell::new(false);
         let latest = std::cell::RefCell::new(None);
         let publish = |ui: &slint::Weak<MainWindow>, snapshot| {
@@ -1031,7 +1234,9 @@ pub fn spawn_coordinator(
             let revision = state.revision;
             let wait = debounce_deadline
                 .into_iter()
-                .chain(live_deadline.filter(|_| !state.saving && !state.settings_pending))
+                .chain(live_deadline.filter(|_| {
+                    !state.saving && !state.settings_pending && state.extract_task.is_none()
+                }))
                 .min()
                 .map(|deadline| deadline.saturating_duration_since(Instant::now()))
                 .unwrap_or(Duration::from_secs(24 * 60 * 60));
@@ -1097,15 +1302,21 @@ pub fn spawn_coordinator(
                     }
                 }
                 Ok(Action::SelectLocal(index)) => {
-                    if let Some(path) = state
+                    if let Some((path, thumbnail)) = state
                         .filtered_images
-                        .get(state.page * PAGE_SIZE + index)
-                        .and_then(|i| state.catalog.as_ref()?.local_paths.get(*i))
-                        .cloned()
+                        .get(state.page * IMAGE_PAGE_SIZE + index)
+                        .and_then(|i| {
+                            let path = state.catalog.as_ref()?.local_paths.get(*i)?.clone();
+                            Some((path, state.local_thumbnails.get(*i).cloned().flatten()))
+                        })
                     {
-                        let job = state.task(Work::SelectImage(path));
+                        let job = state.task(Work::SelectImage(path.clone()));
                         state.image_task = job.id;
-                        state.extract_task = None;
+                        state.local_preview_task = Some(job.id);
+                        if let Some(thumbnail) = thumbnail {
+                            let label = format!("{} · Preparando vista previa…", path.display());
+                            state.local_preview = Some((job.id, (path, thumbnail, label)));
+                        }
                         state.loading = pool.submit(job);
                         state.status = "Preparando vista previa…".into();
                         publish(&ui, state.snapshot());
@@ -1114,11 +1325,14 @@ pub fn spawn_coordinator(
                 Ok(Action::SelectTheme(index)) => {
                     if let Some(theme) = state
                         .filtered_themes
-                        .get(state.page * PAGE_SIZE + index)
+                        .get(state.page * THEME_PAGE_SIZE + index)
                         .and_then(|i| state.catalog.as_ref()?.themes.get(*i))
                     {
-                        let job =
-                            state.task(Work::LoadTheme(theme.id.clone(), theme.source == "Loom"));
+                        let job = state.task(Work::LoadTheme {
+                            id: theme.id.clone(),
+                            own: theme.source == "Loom",
+                            preset: false,
+                        });
                         state.image_task = job.id;
                         state.extract_task = None;
                         state.loading = pool.submit(job);
@@ -1145,10 +1359,10 @@ pub fn spawn_coordinator(
                                     .map(Favorite::Wallpaper),
                                 (3, true) => state
                                     .filtered_themes
-                                    .get(state.page * PAGE_SIZE + index)
+                                    .get(state.page * THEME_PAGE_SIZE + index)
                                     .and_then(|i| catalog.themes.get(*i))
                                     .map(|entry| Favorite::Theme(entry.id.clone())),
-                                (0, false) => state
+                                (0, false) if state.wall_open.is_none() => state
                                     .selected_image
                                     .as_ref()
                                     .map(|image| Favorite::Wallpaper(image.0.clone())),
@@ -1167,7 +1381,11 @@ pub fn spawn_coordinator(
                                             .iter()
                                             .any(|t| t.id == id && t.source == "Loom")
                                     });
-                                    Work::LoadTheme(id, own)
+                                    Work::LoadTheme {
+                                        id,
+                                        own,
+                                        preset: false,
+                                    }
                                 }
                                 Favorite::Wallpaper(path) => Work::SelectImage(path),
                             };
@@ -1189,17 +1407,56 @@ pub fn spawn_coordinator(
                         publish(&ui, state.snapshot());
                     }
                 }
+                Ok(Action::DesktopColor(index, text, reset)) => {
+                    if !state.settings_pending && !state.saving {
+                        if let Some(&role) = apply::DESKTOP_ROLES.get(index) {
+                            let color = Rgb::from_hex(&text);
+                            if !reset && color.is_none() {
+                                state.status = "Escribe un color #RRGGBB válido".into();
+                            } else {
+                                let job = state.task(Work::Settings(Some(SettingsEdit::Role(
+                                    role,
+                                    if reset { None } else { color },
+                                    Box::new(state.palette.clone()),
+                                ))));
+                                state.settings_pending = pool.submit(job);
+                            }
+                        }
+                        publish(&ui, state.snapshot());
+                    }
+                }
+                Ok(Action::CustomTarget(name, enabled)) => {
+                    if !state.settings_pending && !state.saving {
+                        let job = state.task(Work::Settings(Some(SettingsEdit::CustomTarget(
+                            name, enabled,
+                        ))));
+                        state.settings_pending = pool.submit(job);
+                        publish(&ui, state.snapshot());
+                    }
+                }
                 Ok(Action::Ui(code)) => {
                     state.action_count = state.action_count.saturating_add(1);
                     last_action.store(code, Ordering::Release);
                     match code {
-                        10..=14 => {
+                        10..=16 => {
+                            if code != 10 && state.wall_open.take().is_some() {
+                                wall_download.clear_pending();
+                                state.image_task = 0;
+                                state.selected_image = None;
+                                state.image_key = 0;
+                                state.loading = false;
+                                state.status.clear();
+                            }
                             if state.view != code - 10 {
                                 state.query.clear();
                             }
                             state.page = 0;
                             state.thumbnails_loaded = false;
                             state.view = code - 10;
+                            if state.view == 6 && !state.settings_pending && !state.saving {
+                                let job = state.task(Work::Settings(None));
+                                state.settings_pending = pool.submit(job);
+                            }
                             state.status.clear();
                             state.refresh_lists();
                             if state.view == 1
@@ -1207,12 +1464,8 @@ pub fn spawn_coordinator(
                                 && state.wall_error.is_empty()
                             {
                                 start_wall_search(&mut state, &mut pool, 1, true);
-                            } else if state.view == 1 && state.wall_thumb.is_none() {
-                                if let Some(index) =
-                                    state.wall_images.iter().position(Option::is_none)
-                                {
-                                    start_wall_thumb(&mut state, &mut pool, index);
-                                }
+                            } else if state.view == 1 {
+                                start_wall_thumbs(&mut state, &mut wall_thumbnails);
                             }
                             if state.view == 3 && state.catalog.is_none() && !catalog_pending {
                                 state.loading = true;
@@ -1227,9 +1480,23 @@ pub fn spawn_coordinator(
                         }
                         1 => state.inspector_open = !state.inspector_open,
                         700 => state.targets_visible = !state.targets_visible,
+                        403 => {
+                            if let Some((key, image)) = state.local_preview.take() {
+                                state.open_image(image, key);
+                            }
+                        }
+                        404 => {
+                            state.local_preview = None;
+                            if state.local_preview_task.take() == Some(state.image_task) {
+                                state.image_task = 0;
+                                state.loading = false;
+                                state.status.clear();
+                            }
+                        }
                         701 | 704 | 707
                             if !state.saving
                                 && !state.settings_pending
+                                && (code != 704 || !state.loading)
                                 && state.extract_task.is_none() =>
                         {
                             let wallpaper = if code == 704 {
@@ -1250,7 +1517,7 @@ pub fn spawn_coordinator(
                             state.saving = pool.submit(job);
                             state.status = "Aplicando paleta con Aspire…".into();
                         }
-                        705 if !state.saving => {
+                        705 if !state.saving && !state.loading => {
                             if let Some((path, ..)) = &state.selected_image {
                                 let job = state.task(Work::Wallpaper(path.clone()));
                                 state.saving = pool.submit(job);
@@ -1260,26 +1527,23 @@ pub fn spawn_coordinator(
                             let job = state.task(Work::Revert);
                             state.saving = pool.submit(job);
                         }
-                        708..=709 | 713 if !state.settings_pending && !state.saving => {
-                            if let Some(settings) = &state.settings {
-                                let index = if code == 713 {
-                                    2
-                                } else {
-                                    (code - 708) as usize
-                                };
-                                let job = state.task(Work::Settings(Some(SettingsEdit::Target(
-                                    ApplicationTargets::NAMES[index],
-                                    !settings.targets.values()[index],
-                                ))));
-                                state.settings_pending = pool.submit(job);
-                            }
-                        }
                         702 | 703 => {
                             if state.restore(code == 703) {
                                 debounce_deadline = Some(Instant::now());
                             }
                         }
                         710..=712 => state.channel_space = (code - 710) as usize,
+                        713 => {
+                            if let Some(&slot) =
+                                state.palette.system.slots().get(state.selected_slot)
+                            {
+                                if state.overrides.contains_key(slot) {
+                                    state.remember();
+                                    state.overrides.remove(slot);
+                                    debounce_deadline = Some(Instant::now());
+                                }
+                            }
+                        }
                         720..=724 => {
                             if let Some(c) = state.selected_color() {
                                 state.edit_selected(c.harmonies()[(code - 720) as usize]);
@@ -1328,16 +1592,27 @@ pub fn spawn_coordinator(
                             }
                         }
                         330..=353 if state.wall_search.is_none() && !state.loading => {
+                            let index = (code - 330) as usize;
                             if let Some(item) = state
                                 .wall_page
                                 .as_ref()
-                                .and_then(|p| p.data.get((code - 330) as usize))
+                                .and_then(|p| p.data.get(index))
                                 .cloned()
                             {
+                                let name = PathBuf::from(format!("wallhaven-{}", item.id));
+                                let meta = format!("{} · Descargando original…", item.resolution);
                                 let job = state.task(Work::WallOpen(item));
                                 state.image_task = job.id;
+                                state.wall_open = Some(job.id);
                                 state.extract_task = None;
-                                state.loading = pool.submit(job);
+                                if let Some(preview) = state.wall_images[index].clone() {
+                                    state.open_image((name, preview, meta), job.id);
+                                } else {
+                                    state.selected_image = None;
+                                    state.image_key = 0;
+                                    state.view = 0;
+                                }
+                                state.loading = wall_download.submit(job);
                                 state.status = "Descargando imagen de Wallhaven…".into();
                             }
                         }
@@ -1357,7 +1632,7 @@ pub fn spawn_coordinator(
                             }
                             state.refresh_lists();
                         }
-                        400 | 401 | 505 | 807
+                        400 | 401 | 505 | 807 | 827
                             if !state.dialog_open && !state.loading && !state.saving =>
                         {
                             state.loading = true;
@@ -1366,13 +1641,20 @@ pub fn spawn_coordinator(
                                 400 => DialogKind::Folder,
                                 401 => DialogKind::Image,
                                 505 => DialogKind::Import,
+                                827 => DialogKind::ImportTarget,
                                 _ => DialogKind::Export,
                             };
-                            let job = state.task(Work::OpenDialog(kind));
+                            let folder =
+                                state.catalog.as_ref().map(|catalog| catalog.folder.clone());
+                            let job = state.task(Work::OpenDialog(kind, folder));
                             state.dialog_open = pool.submit(job);
                         }
                         500..=502 => {
                             state.theme_filter = (code - 500) as u8;
+                            state.refresh_lists();
+                        }
+                        506..=508 => {
+                            state.theme_source = (code - 506) as u8;
                             state.refresh_lists();
                         }
                         503 | 504 if state.view == 2 || state.view == 3 => {
@@ -1384,7 +1666,12 @@ pub fn spawn_coordinator(
                             state.page = if code == 503 {
                                 state.page.saturating_sub(1)
                             } else {
-                                (state.page + 1).min(total.saturating_sub(1) / PAGE_SIZE)
+                                let size = if state.view == 2 {
+                                    IMAGE_PAGE_SIZE
+                                } else {
+                                    THEME_PAGE_SIZE
+                                };
+                                (state.page + 1).min(total.saturating_sub(1) / size)
                             };
                             if state.view == 2 {
                                 state.thumbnails_loaded = false;
@@ -1412,7 +1699,32 @@ pub fn spawn_coordinator(
                                 Algorithm::HueHistogram,
                             ][(code - 610) as usize]
                         }
-                        13000..=13022 => state.options.style = Style::ALL[(code - 13000) as usize],
+                        13000..=13023 => {
+                            let style = Style::ALL[(code - 13000) as usize];
+                            if state.options.style != style {
+                                state.options.style = style;
+                                state.request_extraction(&mut pool);
+                            }
+                        }
+                        14000..=14039 if !state.loading && state.extract_task.is_none() => {
+                            if code == 14000 {
+                                state.use_preset(seed_palette());
+                                debounce_deadline = None;
+                            } else if let Some(theme) = state.catalog.as_ref().and_then(|catalog| {
+                                catalog
+                                    .presets
+                                    .get((code - 14001) as usize)
+                                    .and_then(|index| catalog.themes.get(*index))
+                            }) {
+                                let job = state.task(Work::LoadTheme {
+                                    id: theme.id.clone(),
+                                    own: theme.source == "Loom",
+                                    preset: true,
+                                });
+                                state.image_task = job.id;
+                                state.loading = pool.submit(job);
+                            }
+                        }
                         640..=641 => {
                             state.options.practical = if code == 640 {
                                 Practical::Faithful
@@ -1421,20 +1733,7 @@ pub fn spawn_coordinator(
                             }
                         }
                         650 => state.show_all_sliders = !state.show_all_sliders,
-                        660 if state.extract_task.is_none() && !state.loading => {
-                            if let Some((path, ..)) = &state.selected_image {
-                                let job =
-                                    state.task(Work::Extract(path.clone(), state.options.clone()));
-                                state.extract_task = Some(job.id);
-                                state.status = "Extrayendo paletas Base24…".into();
-                                let _ = pool.submit(job);
-                            }
-                        }
-                        670..=673 => {
-                            state.remember();
-                            state.select_candidate((code - 670) as usize);
-                            debounce_deadline = None;
-                        }
+                        660 if state.extract_task.is_none() => state.request_extraction(&mut pool),
                         900..=906 => {
                             let (index, delta) = match code {
                                 900 => (6, -12),
@@ -1485,45 +1784,50 @@ pub fn spawn_coordinator(
                         state.dialog_open = false;
                     }
                     match event {
-                        WorkerEvent::Settings(result, changed) => {
+                        WorkerEvent::Settings(result, message) => {
                             state.settings_pending = false;
                             match result {
                                 Ok(settings) => {
                                     state.settings = Some(settings);
-                                    if changed {
-                                        state.status =
-                                            "Preferencia guardada para la próxima aplicación"
-                                                .into();
+                                    if let Some(message) = message {
+                                        state.status = message.into();
                                     }
                                 }
                                 Err(error) => state.status = error,
                             }
                         }
-                        WorkerEvent::WallSearch(result) if state.wall_search == Some(task_id) => {
+                        WorkerEvent::WallSearch(filters, result)
+                            if state.wall_search == Some(task_id) =>
+                        {
                             state.wall_search = None;
                             match result {
                                 Ok(page) => {
-                                    state.wall_images = vec![None; page.data.len().min(24)];
+                                    wall_thumbnails.clear_pending();
+                                    state.wall_thumbs.clear();
+                                    state.wall_next_thumb = 0;
+                                    state.wall_applied = filters;
+                                    state.wall_images =
+                                        vec![
+                                            None;
+                                            page.data.len().min(wallhaven::PAGE_SIZE as usize)
+                                        ];
                                     state.wall_page = Some(page);
-                                    start_wall_thumb(&mut state, &mut pool, 0);
                                 }
                                 Err(error) => state.wall_error = error,
                             }
+                            start_wall_thumbs(&mut state, &mut wall_thumbnails);
                         }
                         WorkerEvent::WallThumb(index, image)
-                            if state.wall_thumb == Some(task_id) =>
+                            if state.wall_thumbs.contains(&task_id) =>
                         {
-                            state.wall_thumb = None;
+                            state.wall_thumbs.retain(|id| *id != task_id);
                             if let Some(slot) = state.wall_images.get_mut(index) {
                                 *slot = image;
                             }
-                            if state.view == 1 {
-                                start_wall_thumb(&mut state, &mut pool, index + 1);
-                            }
+                            start_wall_thumbs(&mut state, &mut wall_thumbnails);
                         }
                         WorkerEvent::Catalog(Ok(catalog)) => {
                             state.thumbnail_task = 0;
-                            state.tinty_version = catalog.tinty_version.clone();
                             state.local_thumbnails = vec![None; catalog.local_paths.len()];
                             state.thumbnails_loaded = false;
                             state.catalog = Some(catalog);
@@ -1549,6 +1853,8 @@ pub fn spawn_coordinator(
                                 catalog.local_paths = paths;
                             }
                             state.view = 2;
+                            state.query.clear();
+                            state.page = 0;
                             state.loading = false;
                             state.refresh_lists();
                             state.status.clear();
@@ -1558,7 +1864,7 @@ pub fn spawn_coordinator(
                         }
                         WorkerEvent::Folder(_, Err(error)) if task_id == state.local_task => {
                             state.loading = false;
-                            state.status = format!("No se pudo leer la carpeta: {error}");
+                            state.status = error;
                         }
                         WorkerEvent::SortedImages(paths) if task_id == state.local_task => {
                             state.thumbnail_task = 0;
@@ -1575,28 +1881,46 @@ pub fn spawn_coordinator(
                                 }
                             }
                         }
-                        WorkerEvent::Thumbnails(thumbnails) if task_id == state.thumbnail_task => {
-                            for (index, result) in thumbnails {
-                                if let Some(slot) = state.local_thumbnails.get_mut(index) {
-                                    match result {
-                                        Ok(image) => *slot = Some(image),
-                                        Err(error) => {
-                                            state.status = format!("Miniatura omitida: {error}");
-                                        }
+                        WorkerEvent::Thumbnail(index, result)
+                            if task_id == state.thumbnail_task =>
+                        {
+                            if let Some(slot) = state.local_thumbnails.get_mut(index) {
+                                match result {
+                                    Ok(image) => *slot = Some(image),
+                                    Err(error) => {
+                                        state.status = format!("Miniatura omitida: {error}")
                                     }
                                 }
                             }
                         }
                         WorkerEvent::Image(Ok(image)) if task_id == state.image_task => {
-                            state.selected_image = Some(image);
-                            state.extract_task = None;
-                            state.candidates.clear();
-                            state.selected_candidate = None;
-                            state.view = 0;
                             state.loading = false;
-                            state.status.clear();
+                            if state.local_preview_task.take() == Some(task_id) {
+                                state.status.clear();
+                                let key = state.next_id();
+                                if state.view == 2 {
+                                    state.local_preview = Some((key, image));
+                                } else if state.view == 0 && state.image_key == task_id {
+                                    state.open_image(image, key);
+                                }
+                            } else {
+                                let key = if state.wall_open.take() == Some(task_id) {
+                                    state.next_id()
+                                } else {
+                                    task_id
+                                };
+                                state.open_image(image, key);
+                            }
                         }
                         WorkerEvent::Image(Err(error)) if task_id == state.image_task => {
+                            state.local_preview_task = None;
+                            if state.wall_open.take() == Some(task_id) {
+                                state.selected_image = None;
+                                state.image_key = 0;
+                                state.view = 1;
+                                state.wall_error = error.clone();
+                                start_wall_thumbs(&mut state, &mut wall_thumbnails);
+                            }
                             state.loading = false;
                             state.status = format!("No se pudo abrir la imagen: {error}");
                         }
@@ -1624,6 +1948,12 @@ pub fn spawn_coordinator(
                             let job = state.task(Work::Import(path));
                             state.saving = pool.submit(job);
                             state.loading = false;
+                        }
+                        WorkerEvent::Dialog(DialogKind::ImportTarget, Ok(Some(path))) => {
+                            state.loading = false;
+                            let job =
+                                state.task(Work::Settings(Some(SettingsEdit::ImportTarget(path))));
+                            state.settings_pending = pool.submit(job);
                         }
                         WorkerEvent::Dialog(DialogKind::Export, Ok(Some(mut path))) => {
                             if path.extension().is_none() {
@@ -1654,31 +1984,40 @@ pub fn spawn_coordinator(
                         WorkerEvent::Adjust(Err(error)) if task_id == state.palette_task => {
                             state.status = format!("No se pudo ajustar la paleta: {error}");
                         }
-                        WorkerEvent::Extract(result) if Some(task_id) == state.extract_task => {
+                        WorkerEvent::Extract(prepared, result)
+                            if Some(task_id) == state.extract_task =>
+                        {
                             state.extract_task = None;
+                            state.prepared_extraction = prepared;
+                            if std::mem::take(&mut state.extract_again) {
+                                state.request_extraction(&mut pool);
+                                publish(&ui, state.snapshot());
+                                continue;
+                            }
                             match result {
-                                Ok(candidates) => {
-                                    state.undo.clear();
-                                    state.redo.clear();
-                                    state.candidates = candidates;
-                                    state.select_candidate(0);
+                                Ok(scheme) => {
+                                    state.remember();
+                                    state.replace_palette(scheme);
                                     debounce_deadline = None;
-                                    state.status =
-                                        format!("{} candidatas Base24", state.candidates.len());
+                                    state.status = "Paleta Base24 extraída".into();
                                 }
                                 Err(error) => state.status = format!("No se pudo extraer: {error}"),
                             }
                         }
-                        WorkerEvent::Theme(result) if task_id == state.image_task => {
+                        WorkerEvent::Theme(result, preset) if task_id == state.image_task => {
                             state.loading = false;
                             match result {
+                                Ok(scheme) if preset => {
+                                    state.use_preset(scheme);
+                                    debounce_deadline = None;
+                                }
                                 Ok(scheme) => {
                                     state.replace_palette(scheme);
                                     state.undo.clear();
                                     state.redo.clear();
                                     state.selected_image = None;
-                                    state.candidates.clear();
-                                    state.selected_candidate = None;
+                                    state.image_key = 0;
+                                    state.prepared_extraction = None;
                                     state.view = 0;
                                     debounce_deadline = None;
                                     state.status = "Tema cargado en el editor".into();
@@ -1692,7 +2031,7 @@ pub fn spawn_coordinator(
                                 Ok(scheme) => {
                                     state.status = format!("Guardado: {}", scheme.slug);
                                     if let Some(catalog) = &mut state.catalog {
-                                        catalog.themes.push(catalog::from_scheme(scheme, "Loom"));
+                                        catalog.add_theme(catalog::from_scheme(scheme, "Loom"));
                                         state.refresh_lists();
                                     }
                                 }
@@ -1705,12 +2044,13 @@ pub fn spawn_coordinator(
                                 Ok(scheme) => {
                                     let slug = scheme.slug.clone();
                                     if let Some(catalog) = &mut state.catalog {
-                                        catalog.themes.push(catalog::from_scheme(scheme, "Loom"));
+                                        catalog.add_theme(catalog::from_scheme(scheme, "Loom"));
                                         state.query.clear();
                                         state.theme_filter = 0;
+                                        state.theme_source = 2;
                                         state.refresh_lists();
                                         state.page = state.filtered_themes.len().saturating_sub(1)
-                                            / PAGE_SIZE;
+                                            / THEME_PAGE_SIZE;
                                     }
                                     format!("Tema importado: {slug}")
                                 }
@@ -1774,6 +2114,7 @@ pub fn spawn_coordinator(
             }
             if !state.saving
                 && !state.settings_pending
+                && state.extract_task.is_none()
                 && live_deadline.is_some_and(|d| Instant::now() >= d)
             {
                 live_deadline = None;
@@ -1786,6 +2127,8 @@ pub fn spawn_coordinator(
                 publish(&ui, state.snapshot());
             }
         }
+        wall_thumbnails.shutdown();
+        wall_download.shutdown();
         pool.shutdown();
     })
 }
@@ -1823,7 +2166,20 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 ui.set_favorite_pending(snapshot.favorite_pending);
                 ui.set_image_favorite(snapshot.image_favorite);
                 ui.set_settings_ready(snapshot.settings_ready);
-                update_model(ui.get_targets(), snapshot.targets, |m| ui.set_targets(m));
+                update_strings(ui.get_desktop_roles(), snapshot.desktop_roles, |m| {
+                    ui.set_desktop_roles(m)
+                });
+                let targets = snapshot
+                    .custom_targets
+                    .into_iter()
+                    .map(|(name, enabled)| crate::CustomTargetData {
+                        name: name.into(),
+                        enabled,
+                    })
+                    .collect();
+                update_model(ui.get_custom_targets(), targets, |m| {
+                    ui.set_custom_targets(m)
+                });
                 update_strings(ui.get_templates(), snapshot.templates, |m| {
                     ui.set_templates(m)
                 });
@@ -1833,10 +2189,7 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 update_strings(ui.get_slot_names(), snapshot.slot_names, |m| {
                     ui.set_slot_names(m)
                 });
-                update_cards(ui.get_candidates(), snapshot.candidates, |m| {
-                    ui.set_candidates(m)
-                });
-                ui.set_selected_candidate(snapshot.selected_candidate);
+                update_cards(ui.get_presets(), snapshot.presets, |m| ui.set_presets(m));
                 ui.set_channel_space(snapshot.channel_space);
                 update_model(ui.get_channel_values(), snapshot.channel_values, |m| {
                     ui.set_channel_values(m)
@@ -1851,16 +2204,24 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                     snapshot.tones.into_iter().map(color).collect(),
                     |m| ui.set_tones(m),
                 );
+                update_strings(
+                    ui.get_recent_hex(),
+                    snapshot.recent.iter().map(|rgb| rgb.css_hex()).collect(),
+                    |m| ui.set_recent_hex(m),
+                );
                 update_model(
                     ui.get_recent(),
                     snapshot.recent.into_iter().map(color).collect(),
-                    |m| ui.set_recent(m),
+                    |m| {
+                        ui.set_recent(m);
+                    },
                 );
                 ui.set_show_all_sliders(snapshot.show_all_sliders);
                 ui.set_status_text(snapshot.status.into());
-                ui.set_tinty_version(snapshot.tinty_version.into());
+                ui.set_catalog_warning(snapshot.catalog_warning.into());
                 ui.set_search_query(snapshot.query.into());
                 ui.set_theme_filter(snapshot.theme_filter);
+                ui.set_theme_source(snapshot.theme_source);
                 ui.set_local_sort(snapshot.local_sort);
                 update_strings(ui.get_theme_items(), snapshot.theme_items, |m| {
                     ui.set_theme_items(m)
@@ -1874,7 +2235,7 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 let local_images = snapshot
                     .local_thumbnails
                     .into_iter()
-                    .map(|buffer| buffer.map(slint::Image::from_rgb8).unwrap_or_default())
+                    .map(|buffer| buffer.map(slint::Image::from_rgba8).unwrap_or_default())
                     .collect();
                 update_model(ui.get_local_thumbnails(), local_images, |m| {
                     ui.set_local_thumbnails(m)
@@ -1910,7 +2271,7 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 let images = snapshot
                     .wall_images
                     .into_iter()
-                    .map(|image| image.map(slint::Image::from_rgb8).unwrap_or_default())
+                    .map(|image| image.map(slint::Image::from_rgba8).unwrap_or_default())
                     .collect();
                 update_model(ui.get_wall_images(), images, |m| ui.set_wall_images(m));
                 update_model(
@@ -1937,21 +2298,46 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                     ui.set_slider_values(m)
                 });
                 ui.set_selected_hex(snapshot.selected_hex.into());
+                ui.set_can_reset_swatch(snapshot.can_reset_swatch);
                 ui.set_contrast_background(snapshot.contrast_background.into());
                 ui.set_contrast_foreground(snapshot.contrast_foreground.into());
                 ui.set_selected_channels(snapshot.channels.into());
-                let preview = snapshot
-                    .image
-                    .map(slint::Image::from_rgb8)
-                    .unwrap_or_default();
-                if ui.get_preview_image() != preview {
+                if ui.get_preview_key() != snapshot.image_key {
+                    let preview = if snapshot.image_key != 0
+                        && ui.get_local_preview_key() == snapshot.image_key
+                    {
+                        ui.get_local_preview_image()
+                    } else {
+                        snapshot
+                            .image
+                            .map(slint::Image::from_rgba8)
+                            .unwrap_or_default()
+                    };
                     ui.set_preview_image(preview);
+                    ui.set_preview_key(snapshot.image_key);
                 }
+                if ui.get_local_preview_key() != snapshot.local_preview_key {
+                    ui.set_local_preview_image(
+                        snapshot
+                            .local_preview
+                            .map(slint::Image::from_rgba8)
+                            .unwrap_or_default(),
+                    );
+                    ui.set_local_preview_key(snapshot.local_preview_key);
+                }
+                ui.set_local_preview_label(snapshot.local_preview_label.into());
                 ui.set_preview_name(snapshot.image_name.into());
                 ui.set_preview_meta(snapshot.image_meta.into());
                 let global = ui.global::<LoomTokens>();
                 global.set_window_bg(color_rgb(snapshot.chrome.background));
+                let (r, g, b) = snapshot.chrome.background;
+                let (fr, fg, fb) = snapshot.chrome.foreground;
+                ui.set_light_appearance(
+                    relative_luminance(Rgb::new(r, g, b))
+                        > relative_luminance(Rgb::new(fr, fg, fb)),
+                );
                 global.set_panel(color_rgb(snapshot.chrome.panel));
+                global.set_toolbar(color_rgb(snapshot.chrome.toolbar));
                 global.set_foreground(color_rgb(snapshot.chrome.foreground));
                 global.set_muted(color_rgb(snapshot.chrome.muted));
                 global.set_accent(color_rgb(snapshot.chrome.accent));
@@ -2025,8 +2411,8 @@ fn thumbnail_job(state: &mut AppState) -> Option<Job> {
     let paths = state
         .filtered_images
         .iter()
-        .skip(state.page * PAGE_SIZE)
-        .take(PAGE_SIZE)
+        .skip(state.page * IMAGE_PAGE_SIZE)
+        .take(IMAGE_PAGE_SIZE)
         .filter_map(|index| {
             if state
                 .local_thumbnails
@@ -2172,41 +2558,81 @@ fn start_wall_search(state: &mut AppState, pool: &mut WorkerPool, page: u32, new
     if state.wall_search.is_some() {
         return;
     }
-    if new_search {
-        state.wall_filters.query = state.wall_query.clone();
-        state.wall_applied = state.wall_filters.clone();
-    }
+    let filters = if new_search {
+        let mut filters = state.wall_filters.clone();
+        filters.query = state.wall_query.clone();
+        filters
+    } else {
+        state.wall_applied.clone()
+    };
     let seed = if new_search {
         None
     } else {
         state.wall_page.as_ref().and_then(|p| p.meta.seed.clone())
     };
-    let job = state.task(Work::WallSearch(state.wall_applied.clone(), page, seed));
+    let job = state.task(Work::WallSearch(filters, page, seed));
     state.wall_search = Some(job.id);
-    state.wall_thumb = None;
     state.wall_error.clear();
     let _ = pool.submit(job);
 }
 
-fn start_wall_thumb(state: &mut AppState, pool: &mut WorkerPool, i: usize) {
-    if i >= 24 || state.wall_search.is_some() {
+fn start_wall_thumbs(state: &mut AppState, pool: &mut WorkerPool) {
+    if state.wall_search.is_some() || state.view != 1 {
         return;
     }
-    if let Some(item) = state
-        .wall_page
-        .as_ref()
-        .and_then(|p| p.data.get(i))
-        .cloned()
+    while state.wall_thumbs.len() < WALL_THUMB_WORKERS
+        && state.wall_next_thumb < state.wall_images.len()
     {
-        let job = state.task(Work::WallThumb(i, item));
-        state.wall_thumb = Some(job.id);
-        let _ = pool.submit(job);
+        let index = state.wall_next_thumb;
+        state.wall_next_thumb += 1;
+        let Some(item) = state
+            .wall_page
+            .as_ref()
+            .and_then(|p| p.data.get(index))
+            .cloned()
+        else {
+            break;
+        };
+        let job = state.task(Work::WallThumb(index, item));
+        let id = job.id;
+        if pool.submit(job) {
+            state.wall_thumbs.push(id);
+        }
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn local_pages_have_28_images_and_themes_keep_a_separate_source_filter() {
+        let mut state = AppState::new();
+        let own = catalog::from_scheme(seed_palette(), "Loom");
+        let tinty = catalog::from_scheme(seed_palette(), "tinty");
+        state.catalog = Some(Catalog {
+            themes: vec![own, tinty],
+            presets: vec![],
+            local_paths: (0..30)
+                .map(|n| PathBuf::from(format!("{n:02}.png")))
+                .collect(),
+            folder: PathBuf::new(),
+            favorites: Favorites::default(),
+            catalog_warning: String::new(),
+        });
+        state.view = 2;
+        state.refresh_lists();
+        let first = state.snapshot();
+        assert_eq!(first.pages, 2);
+        assert_eq!(first.local_items.len(), 28);
+        state.page = 1;
+        assert_eq!(state.snapshot().local_items, ["28.png", "29.png"]);
+        state.view = 3;
+        state.theme_source = 2;
+        state.refresh_lists();
+        assert_eq!(state.snapshot().theme_cards.len(), 1);
+        assert!(state.snapshot().theme_cards[0].subtitle.ends_with("Loom"));
+    }
 
     #[test]
     fn embedded_candidate_has_twenty_four_slots_and_accessible_roles() {

@@ -20,6 +20,7 @@ toml.workspace = true
 toml_edit.workspace = true
 dirs.workspace = true
 image.workspace = true
+moxcms = "0.8"
 aspire-core = { path = "../../core" }
 ureq = { version = "=3.5.0", default-features = false, features = ["rustls"] }
 

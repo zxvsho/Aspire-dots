@@ -17,10 +17,11 @@ pub struct ThemeEntry {
 #[derive(Clone)]
 pub struct Catalog {
     pub themes: Vec<ThemeEntry>,
+    pub presets: Vec<usize>,
     pub local_paths: Vec<PathBuf>,
     pub folder: PathBuf,
     pub favorites: Favorites,
-    pub tinty_version: String,
+    pub catalog_warning: String,
 }
 
 pub fn load() -> Result<Catalog, String> {
@@ -33,24 +34,15 @@ pub fn load() -> Result<Catalog, String> {
     }
 
     let tinty = Tinty::new();
-    let mut tinty_version = match tinty.version() {
-        Ok(version) => version,
-        Err(_) => String::from("tinty no encontrado"),
-    };
+    let mut catalog_warning = String::new();
     if tinty.is_available() {
-        match tinty.list_all() {
+        match tinty.list_previews() {
             Ok(summaries) => {
-                for summary in summaries {
-                    if let Ok(scheme) = tinty.scheme(&summary.id) {
-                        let mut entry = from_scheme(scheme, "tinty");
-                        entry.id = summary.id;
-                        themes.push(entry);
-                    } else {
-                        themes.push(from_summary(summary));
-                    }
+                for (summary, colors) in summaries {
+                    themes.push(from_summary(summary, colors));
                 }
             }
-            Err(error) => tinty_version = format!("Catálogo tinty: {error}"),
+            Err(error) => catalog_warning = format!("Catálogo de Tinty no disponible: {error}"),
         }
     }
     themes.sort_by(|left, right| {
@@ -61,13 +53,72 @@ pub fn load() -> Result<Catalog, String> {
 
     let folder = wallpaper_folder(&store);
     let local_paths = list_images(&folder)?;
+    let presets = preset_indices(&themes);
     Ok(Catalog {
         themes,
+        presets,
         local_paths,
         folder,
         favorites,
-        tinty_version,
+        catalog_warning,
     })
+}
+
+fn preset_indices(themes: &[ThemeEntry]) -> Vec<usize> {
+    let mut presets: Vec<_> = themes
+        .iter()
+        .enumerate()
+        .filter(|(_, theme)| theme.source == "Loom")
+        .map(|(index, _)| index)
+        .take(39)
+        .collect();
+    for slug in [
+        "nord",
+        "dracula",
+        "tokyo-night-dark",
+        "catppuccin-mocha",
+        "gruvbox-dark",
+        "one-dark",
+        "monokai",
+        "palenight",
+        "rose-pine",
+        "everforest",
+        "osaka-jade",
+        "kanagawa",
+        "nightfox",
+        "ayu-mirage",
+        "oceanicnext",
+        "solarized-dark",
+        "gruvbox-material-dark-medium",
+        "material",
+        "onedark",
+        "horizon-dark",
+        "ayu-dark",
+        "tokyo-night-moon",
+        "catppuccin-latte",
+        "solarized-light",
+        "nord-light",
+    ] {
+        if presets.len() == 39 {
+            break;
+        }
+        if let Some(index) = ["base24-", "base16-"].into_iter().find_map(|prefix| {
+            let id = format!("{prefix}{slug}");
+            themes.iter().position(|theme| {
+                theme.source == "tinty" && theme.id == id && !theme.colors.is_empty()
+            })
+        }) {
+            presets.push(index);
+        }
+    }
+    presets
+}
+
+impl Catalog {
+    pub fn add_theme(&mut self, theme: ThemeEntry) {
+        self.themes.push(theme);
+        self.presets = preset_indices(&self.themes);
+    }
 }
 
 pub fn from_scheme(scheme: Scheme, source: &str) -> ThemeEntry {
@@ -87,14 +138,14 @@ pub fn from_scheme(scheme: Scheme, source: &str) -> ThemeEntry {
     }
 }
 
-fn from_summary(summary: SchemeSummary) -> ThemeEntry {
+fn from_summary(summary: SchemeSummary, colors: Vec<loom_core::color::Rgb>) -> ThemeEntry {
     ThemeEntry {
         id: summary.id,
         name: summary.name,
         system: summary.system.as_str().to_string(),
         source: String::from("tinty"),
         variant: summary.variant,
-        colors: Vec::new(),
+        colors,
     }
 }
 

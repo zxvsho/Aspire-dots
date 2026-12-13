@@ -19,13 +19,14 @@
 pub mod color_settings;
 pub mod colors;
 pub mod editor_targets;
-mod favnyr_theme;
+pub mod favnyr_theme;
 pub mod fonts;
 pub mod icons;
 pub mod mango_config;
 mod native_colors;
 pub mod reload;
 pub mod state;
+pub mod targets;
 pub mod theme_engine;
 pub mod themes;
 pub mod transaction;

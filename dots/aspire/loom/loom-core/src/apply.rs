@@ -5,7 +5,7 @@
 //! terminales y recargas. Todo pasa por un [`Publisher`] inyectable para poder
 //! probar el flujo sin tocar el escritorio real.
 
-use crate::color::Rgb;
+use crate::color::{contrast_ratio, Rgb};
 use crate::error::{LoomError, Result};
 use crate::lookup;
 use crate::scheme::Scheme;
@@ -105,8 +105,24 @@ impl Publisher for AspirePublisher {
 
 fn to_palette(scheme: &Scheme) -> Result<Palette> {
     scheme.validate()?;
-    Palette::from_tinty_slots(&scheme.hex_map())
-        .ok_or_else(|| LoomError::InvalidPalette("Aspire no pudo construir la paleta".into()))
+    let mut palette = Palette::from_tinty_slots(&scheme.hex_map())
+        .ok_or_else(|| LoomError::InvalidPalette("Aspire no pudo construir la paleta".into()))?;
+    let accent = Rgb::new(palette.selected.r, palette.selected.g, palette.selected.b);
+    let mut border = accent.to_oklch();
+    // Keep the image hue while avoiding near-white or nearly black focused borders.
+    border.l = border.l.clamp(0.65, 0.72);
+    let Rgb { r, g, b } = border.to_rgb_preserving_hue();
+    palette.focus = theme_engine::Rgb { r, g, b };
+    let light = Rgb::new(255, 255, 255);
+    let dark = Rgb::new(0, 0, 0);
+    if contrast_ratio(light, accent) > contrast_ratio(dark, accent) {
+        palette.selectedtext = theme_engine::Rgb {
+            r: 255,
+            g: 255,
+            b: 255,
+        };
+    }
+    Ok(palette)
 }
 
 pub fn apply_wallpaper(path: &Path, dry_run: bool) -> Result<ApplyReport> {
@@ -380,6 +396,18 @@ pub struct Overrides {
     pub ansi: Vec<(String, String)>,
 }
 
+pub const DESKTOP_ROLES: [&str; 9] = [
+    "focus",
+    "border",
+    "selected",
+    "foreground",
+    "background",
+    "background_alt",
+    "selectedtext",
+    "active",
+    "urgent",
+];
+
 /// Lee los overrides que `aspire-core` aplicará en la próxima publicación.
 pub fn color_overrides() -> Result<Overrides> {
     let settings = ColorSettings::load().map_err(engine_error)?;
@@ -394,6 +422,7 @@ pub fn color_overrides() -> Result<Overrides> {
         ("active", overrides.active),
         ("urgent", overrides.urgent),
         ("focus", overrides.focus),
+        ("border", overrides.border),
     ] {
         if let Some(value) = value {
             semantic.push((role.to_string(), value));
@@ -410,29 +439,95 @@ pub fn color_overrides() -> Result<Overrides> {
 /// Fija un override de rol (`background`, `foreground`, `active`, `urgent`,
 /// `selected`, `selectedtext`, `focus`, `color0`…`color15`).
 pub fn set_color_override(role: &str, color: Rgb) -> Result<()> {
-    color_settings::validate_role(role)
-        .map_err(|error| LoomError::InvalidPalette(error.to_string()))?;
+    update_color_override(role, Some(color))
+}
+
+pub fn update_color_override(role: &str, color: Option<Rgb>) -> Result<()> {
+    let _lock = settings_lock()?;
     let mut settings = ColorSettings::load().map_err(engine_error)?;
-    let value = color.css_hex();
-    match role {
-        "background" => settings.overrides.background = Some(value),
-        "background_alt" => settings.overrides.background_alt = Some(value),
-        "foreground" => settings.overrides.foreground = Some(value),
-        "selected" => settings.overrides.selected = Some(value),
-        "selectedtext" => settings.overrides.selectedtext = Some(value),
-        "active" => settings.overrides.active = Some(value),
-        "urgent" => settings.overrides.urgent = Some(value),
-        "focus" => settings.overrides.focus = Some(value),
-        ansi if ansi.starts_with("color") => {
-            settings.overrides.ansi.insert(ansi.to_string(), value);
-        }
-        other => {
-            return Err(LoomError::InvalidPalette(format!(
-                "rol desconocido: {other}"
-            )));
+    edit_color_override(&mut settings, role, color)?;
+    settings.save().map_err(engine_error)
+}
+
+/// Publica un cambio sobre la paleta del escritorio, sin aplicar el fondo
+/// ni cambiar el historial de temas.
+pub fn publish_color_override(role: &str, color: Option<Rgb>, fallback: &Scheme) -> Result<()> {
+    let mut palette = match theme_engine::read_applied_palette().map_err(engine_error)? {
+        Some(palette) => palette,
+        None => to_palette(fallback)?,
+    };
+    if color.is_none() && role != "border" {
+        let tinty = Tinty::new();
+        let baseline = lookup::current(&tinty, &Store::new()?)
+            .ok()
+            .flatten()
+            .and_then(|current| current.theme.load(&tinty).ok());
+        let baseline = to_palette(baseline.as_ref().unwrap_or(fallback))?;
+        match role {
+            "background" => palette.background = baseline.background,
+            "background_alt" => palette.background_alt = baseline.background_alt,
+            "foreground" => palette.foreground = baseline.foreground,
+            "selected" => palette.selected = baseline.selected,
+            "selectedtext" => palette.selectedtext = baseline.selectedtext,
+            "active" => palette.active = baseline.active,
+            "urgent" => palette.urgent = baseline.urgent,
+            "focus" => palette.focus = baseline.focus,
+            _ => {
+                return Err(LoomError::InvalidPalette(format!(
+                    "rol desconocido: {role}"
+                )))
+            }
         }
     }
-    settings.save().map_err(engine_error)
+    let previous = {
+        let _lock = settings_lock()?;
+        let mut settings = ColorSettings::load().map_err(engine_error)?;
+        let previous = edit_color_override(&mut settings, role, color)?;
+        settings.save().map_err(engine_error)?;
+        previous
+    };
+    if let Err(error) = theme_engine::apply_tinty_palette(&palette) {
+        let _lock = settings_lock()?;
+        let mut settings = ColorSettings::load().map_err(engine_error)?;
+        let current = edit_color_override(&mut settings, role, previous)?;
+        if current == color {
+            settings.save().map_err(engine_error)?;
+        }
+        return Err(engine_error(error));
+    }
+    Ok(())
+}
+
+fn edit_color_override(
+    settings: &mut ColorSettings,
+    role: &str,
+    color: Option<Rgb>,
+) -> Result<Option<Rgb>> {
+    color_settings::validate_role(role)
+        .map_err(|error| LoomError::InvalidPalette(error.to_string()))?;
+    let value = color.map(Rgb::css_hex);
+    let overrides = &mut settings.overrides;
+    let field = match role {
+        "background" => &mut overrides.background,
+        "background_alt" => &mut overrides.background_alt,
+        "foreground" => &mut overrides.foreground,
+        "selected" => &mut overrides.selected,
+        "selectedtext" => &mut overrides.selectedtext,
+        "active" => &mut overrides.active,
+        "urgent" => &mut overrides.urgent,
+        "focus" => &mut overrides.focus,
+        "border" => &mut overrides.border,
+        ansi => {
+            let previous = match value {
+                Some(value) => overrides.ansi.insert(ansi.to_owned(), value),
+                None => overrides.ansi.remove(ansi),
+            };
+            return Ok(previous.as_deref().and_then(Rgb::from_hex));
+        }
+    };
+    Ok(std::mem::replace(field, value)
+        .as_deref()
+        .and_then(Rgb::from_hex))
 }
 
 pub use aspire_core::color_settings::ApplicationTargets;
@@ -444,12 +539,33 @@ pub fn application_targets() -> Result<ApplicationTargets> {
 }
 
 pub fn set_application_target(target: &str, enabled: bool) -> Result<()> {
+    let _lock = settings_lock()?;
     let mut settings = ColorSettings::load().map_err(engine_error)?;
     settings
         .applications
         .set(target, enabled)
         .map_err(|error| LoomError::Usage(error.to_string()))?;
     settings.save().map_err(engine_error)
+}
+
+fn settings_lock() -> Result<std::fs::File> {
+    ColorSettings::lock().map_err(engine_error)
+}
+
+pub fn import_custom_target(path: &Path) -> Result<()> {
+    aspire_core::targets::import(path).map_err(|error| engine_error(format!("{error:#}")))
+}
+
+pub fn custom_targets() -> Result<Vec<(String, bool)>> {
+    aspire_core::targets::custom_targets().map_err(engine_error)
+}
+
+pub fn set_custom_target(name: &str, enabled: bool) -> Result<()> {
+    aspire_core::targets::set_custom(name, enabled).map_err(engine_error)
+}
+
+pub fn connected_targets() -> Result<Vec<aspire_core::targets::Target>> {
+    aspire_core::targets::list().map_err(engine_error)
 }
 
 pub fn template_overrides() -> Result<Vec<(String, [String; 16])>> {
@@ -471,6 +587,7 @@ pub fn template_overrides() -> Result<Vec<(String, [String; 16])>> {
 }
 
 pub fn set_template_override(template: &str, index: usize, color: Option<Rgb>) -> Result<()> {
+    let _lock = settings_lock()?;
     if index >= 16
         || !theme_engine::template_outputs()
             .map_err(engine_error)?

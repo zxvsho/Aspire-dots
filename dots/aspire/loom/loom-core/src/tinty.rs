@@ -3,10 +3,12 @@
 //! No se inventan flags: los subcomandos y argumentos usados aquí se
 //! verificaron contra `tinty --help` (tinty 0.35.0).
 
+use crate::color::Rgb;
 use crate::error::{LoomError, Result};
 use crate::process::{self, CommandOutput, EXTERNAL_TIMEOUT};
 use crate::scheme::{Scheme, System, Variant};
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::path::Path;
 use std::time::Duration;
 
@@ -118,27 +120,63 @@ impl Tinty {
     }
 
     fn custom_summaries(&self) -> Result<Vec<SchemeSummary>> {
-        let mut summaries = Vec::new();
+        Ok(self
+            .custom_schemes()?
+            .into_iter()
+            .map(|(id, scheme)| summary_from_scheme(id, scheme))
+            .collect())
+    }
+
+    fn custom_schemes(&self) -> Result<Vec<(String, Scheme)>> {
+        let mut schemes = Vec::new();
         for id in self.list_custom_names()? {
-            let Ok(path) = self.scheme_path(&id) else {
-                continue;
-            };
-            let Ok(text) = std::fs::read_to_string(&path) else {
-                continue;
-            };
-            let Ok(scheme) = Scheme::from_tinty_yaml(&text) else {
-                continue;
-            };
-            summaries.push(SchemeSummary {
-                id,
-                name: scheme.name,
-                author: scheme.author,
-                slug: scheme.slug,
-                system: scheme.system,
-                variant: scheme.variant,
-            });
+            if let Ok(scheme) = self.scheme(&id) {
+                schemes.push((id, scheme));
+            }
         }
-        Ok(summaries)
+        Ok(schemes)
+    }
+
+    /// Catálogo con colores ya incluidos por Tinty en la respuesta JSON.
+    pub fn list_previews(&self) -> Result<Vec<(SchemeSummary, Vec<Rgb>)>> {
+        let mut previews: std::collections::BTreeMap<_, _> = self
+            .read_list(&["list", "--json"])?
+            .into_iter()
+            .map(|mut row| {
+                let colors = std::mem::take(&mut row.palette);
+                let summary = row.into_summary();
+                let rgb = summary
+                    .system
+                    .slots()
+                    .iter()
+                    .map(|slot| {
+                        colors
+                            .get(*slot)
+                            .and_then(|color| Rgb::from_hex(&color.hex_str))
+                    })
+                    .collect::<Option<Vec<_>>>()
+                    .or_else(|| {
+                        self.scheme(&summary.id)
+                            .ok()
+                            .map(|scheme| scheme_colors(&scheme))
+                    })
+                    .unwrap_or_default();
+                (summary.id.clone(), (summary, rgb))
+            })
+            .collect();
+        // Tinty devuelve un error al listar personalizados si nunca se creó
+        // su carpeta; el catálogo del repositorio sigue disponible.
+        if self
+            .data_root()
+            .is_ok_and(|root| root.join("custom-schemes").exists())
+        {
+            for (id, scheme) in self.custom_schemes()? {
+                let colors = scheme_colors(&scheme);
+                let summary = summary_from_scheme(id, scheme);
+                previews.insert(summary.id.clone(), (summary, colors));
+            }
+        }
+        Ok(previews.into_values().collect())
     }
 
     /// Ids de esquemas personalizados tal y como los lista `tinty apply`
@@ -289,6 +327,14 @@ impl Tinty {
     }
 
     fn list_with(&self, args: &[&str]) -> Result<Vec<SchemeSummary>> {
+        Ok(self
+            .read_list(args)?
+            .into_iter()
+            .map(JsonScheme::into_summary)
+            .collect())
+    }
+
+    fn read_list(&self, args: &[&str]) -> Result<Vec<JsonScheme>> {
         let output = self.run(args)?;
         if output.truncated {
             return Err(LoomError::OutputTooLarge {
@@ -296,20 +342,29 @@ impl Tinty {
                 limit: self.output_limit,
             });
         }
-        let raw: Vec<JsonScheme> = serde_json::from_str(&output.stdout).map_err(|error| {
+        serde_json::from_str(&output.stdout).map_err(|error| {
             LoomError::Serialization(format!("respuesta de tinty list --json: {error}"))
-        })?;
-        Ok(raw
-            .into_iter()
-            .map(|scheme| SchemeSummary {
-                id: scheme.id,
-                name: scheme.name,
-                author: scheme.author,
-                slug: scheme.slug,
-                system: System::parse(&scheme.system).unwrap_or(System::Base16),
-                variant: Variant::parse(&scheme.variant).unwrap_or(Variant::Dark),
-            })
-            .collect())
+        })
+    }
+}
+
+fn scheme_colors(scheme: &Scheme) -> Vec<Rgb> {
+    scheme
+        .system
+        .slots()
+        .iter()
+        .filter_map(|slot| scheme.get(slot))
+        .collect()
+}
+
+fn summary_from_scheme(id: String, scheme: Scheme) -> SchemeSummary {
+    SchemeSummary {
+        id,
+        name: scheme.name,
+        author: scheme.author,
+        slug: scheme.slug,
+        system: scheme.system,
+        variant: scheme.variant,
     }
 }
 
@@ -326,6 +381,27 @@ struct JsonScheme {
     system: String,
     #[serde(default)]
     variant: String,
+    #[serde(default)]
+    palette: HashMap<String, JsonColor>,
+}
+
+#[derive(Debug, Deserialize)]
+struct JsonColor {
+    #[serde(default)]
+    hex_str: String,
+}
+
+impl JsonScheme {
+    fn into_summary(self) -> SchemeSummary {
+        SchemeSummary {
+            id: self.id,
+            name: self.name,
+            author: self.author,
+            slug: self.slug,
+            system: System::parse(&self.system).unwrap_or(System::Base16),
+            variant: Variant::parse(&self.variant).unwrap_or(Variant::Dark),
+        }
+    }
 }
 
 /// Los nombres de tinty solo admiten ASCII alfanumérico, `-` y `_`.
@@ -401,6 +477,32 @@ palette:
             tinty.current().expect("actual"),
             Some("base16-x".to_string())
         );
+    }
+
+    #[test]
+    fn repository_previews_use_json_without_custom_schemes_or_yaml() {
+        let directory = tempfile::tempdir().unwrap();
+        let palette = System::Base16
+            .slots()
+            .iter()
+            .enumerate()
+            .map(|(index, slot)| {
+                (
+                    slot,
+                    serde_json::json!({"hex_str": format!("#{index:06x}")}),
+                )
+            })
+            .collect::<HashMap<_, _>>();
+        let json =
+            serde_json::json!([{"id": "base16-test", "system": "base16", "palette": palette}]);
+        let script =
+            format!("#!/bin/sh\n[ \"$2\" = --json ] || exit 1\ncat <<'JSON'\n{json}\nJSON\n");
+        let tinty = Tinty::with_program(fake_tinty(directory.path(), &script))
+            .with_data_dir(directory.path());
+        let previews = tinty.list_previews().unwrap();
+        assert_eq!(previews[0].0.id, "base16-test");
+        assert_eq!(previews[0].1.len(), 16);
+        assert_eq!(previews[0].1[15], Rgb::new(0, 0, 15));
     }
 
     #[test]

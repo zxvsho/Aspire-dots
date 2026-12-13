@@ -9,6 +9,7 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::{Duration, SystemTime};
 
 const API: &str = "https://wallhaven.cc/api/v1/search";
+pub const PAGE_SIZE: u32 = 24;
 const LIMIT_IMAGE: u64 = 40 * 1024 * 1024;
 const LIMIT_THUMB: u64 = 2 * 1024 * 1024;
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
@@ -57,17 +58,20 @@ pub struct Client {
 
 impl Default for Client {
     fn default() -> Self {
+        Self::with_timeout(12)
+    }
+}
+
+impl Client {
+    pub fn with_timeout(seconds: u64) -> Self {
         Self {
             agent: ureq::Agent::config_builder()
-                .timeout_global(Some(Duration::from_secs(12)))
+                .timeout_global(Some(Duration::from_secs(seconds)))
                 .max_redirects(0)
                 .build()
                 .new_agent(),
         }
     }
-}
-
-impl Client {
     pub fn search(&self, filters: &Search, page: u32, seed: Option<&str>) -> Result<Page, String> {
         let categories: String = [1, 2, 4]
             .map(|bit| {
@@ -104,15 +108,19 @@ impl Client {
         {
             request = request.query("atleast", *resolution);
         }
-        if sorting == "random" && page > 1 {
+        if sorting == "random" {
             if let Some(seed) = seed {
                 request = request.query("seed", seed);
             }
         }
         let response = request.call().map_err(network_error)?;
         let bytes = read_body(response, 256 * 1024)?;
-        serde_json::from_slice(&bytes)
-            .map_err(|error| format!("Respuesta de Wallhaven no válida: {error}"))
+        let mut result: Page = serde_json::from_slice(&bytes)
+            .map_err(|error| format!("Respuesta de Wallhaven no válida: {error}"))?;
+        if result.meta.seed.is_none() {
+            result.meta.seed = seed.map(str::to_owned);
+        }
+        Ok(result)
     }
 
     pub fn image(&self, item: &Wallpaper, full: bool, store: &Store) -> Result<PathBuf, String> {

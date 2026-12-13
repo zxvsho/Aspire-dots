@@ -309,7 +309,7 @@ fn extract_pick_returns_accessible_candidates_and_saves_without_applying() {
     assert_eq!(
         value["saved"],
         fixture
-            .own_theme("loom-fase3-faithful-kmeans")
+            .own_theme("loom-fase3-soft-kmeans")
             .to_string_lossy()
             .as_ref()
     );
@@ -327,7 +327,7 @@ fn extract_pick_returns_accessible_candidates_and_saves_without_applying() {
             .expect("ratio")
             >= 4.5
     );
-    assert!(fixture.own_theme("loom-fase3-faithful-kmeans").is_file());
+    assert!(fixture.own_theme("loom-fase3-soft-kmeans").is_file());
     assert!(!fixture.history().exists());
 }
 
@@ -561,6 +561,7 @@ fn apply_dry_run_does_not_write_and_apply_does_not_grow_history() {
 #[test]
 fn failed_editor_target_restores_the_palette_and_template_render() {
     let fixture = Fixture::new();
+    fs::create_dir_all(fixture.config_dir().join("zed")).unwrap();
     let engine = fixture.theme_engine();
     let templates = engine.join("templates");
     fs::create_dir_all(&templates).unwrap();
@@ -605,6 +606,75 @@ fn failed_editor_target_restores_the_palette_and_template_render() {
         fs::read_to_string(&zed).unwrap(),
         r#"{"theme_overrides":[]}"#
     );
+}
+
+#[test]
+fn custom_targets_and_desktop_roles_are_used_by_aspire() {
+    let fixture = Fixture::new();
+    let template = fixture.directory().join("sample.conf.tpl");
+    fs::write(
+        &template,
+        "focus=${focus}\nselected=${selected}\nfg=${fg}\n",
+    )
+    .unwrap();
+    fixture
+        .command()
+        .args(["targets", "add"])
+        .arg(&template)
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["targets", "add"])
+        .arg(&template)
+        .assert()
+        .failure();
+    fixture
+        .command()
+        .args(["color", "set", "focus", "#123456"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["color", "set", "selected", "#654321"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["color", "set", "foreground", "#aabbcc"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["color", "set", "border", "#223344"])
+        .assert()
+        .success();
+
+    let mango = fixture.config_dir().join("mango/config.toml");
+    let output = fixture.theme_engine().join("current/sample.conf");
+    assert_eq!(
+        fs::read_to_string(&output).unwrap(),
+        "focus=#123456\nselected=#654321\nfg=#aabbcc\n"
+    );
+    let config = fs::read_to_string(&mango).unwrap();
+    assert!(config.contains("focus_color = 0x123456ff"));
+    assert!(config.contains("border_color = 0x223344ff"));
+
+    fixture
+        .command()
+        .args(["targets", "set", "sample.conf", "off"])
+        .assert()
+        .success();
+    fixture
+        .command()
+        .args(["color", "reset", "focus"])
+        .assert()
+        .success();
+    fixture.command().args(["apply"]).assert().success();
+    assert!(!output.exists());
+    assert!(!fs::read_to_string(mango)
+        .unwrap()
+        .contains("focus_color = 0x123456ff"));
 }
 
 #[test]

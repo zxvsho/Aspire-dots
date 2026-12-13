@@ -5,6 +5,8 @@ mod theme;
 mod thumbnail;
 mod watchdog;
 
+use slint::ComponentHandle;
+
 slint::include_modules!();
 
 fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -12,6 +14,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     slint::BackendSelector::new().select()?;
     slint::set_xdg_app_id("loom")?;
     let ui = MainWindow::new()?;
+    ui.window().set_size(slint::LogicalSize::new(1300.0, 800.0));
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
 
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
     ui.on_ui_ready(move || {
@@ -118,7 +122,22 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             ));
         }
     });
-
+    ui.on_desktop_color({
+        let tx = action_tx.clone();
+        move |index, text, reset| {
+            let _ = tx.send(app::Action::DesktopColor(
+                index as usize,
+                text.into(),
+                reset,
+            ));
+        }
+    });
+    ui.on_custom_target({
+        let tx = action_tx.clone();
+        move |target, enabled| {
+            let _ = tx.send(app::Action::CustomTarget(target.into(), enabled));
+        }
+    });
     let stress = (std::env::var_os("LOOM_STRESS").as_deref() == Some(std::ffi::OsStr::new("1")))
         .then(|| stress::start(ui.as_weak()));
 

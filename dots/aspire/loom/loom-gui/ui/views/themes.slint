@@ -1,4 +1,4 @@
-import { FlatButton, SchemeCardData, SectionHeader, ThemeCard, LoomTokens } from "../components.slint";
+import { FlatButton, SchemeCardData, SectionHeader, ThemeCard, LoomTokens, GalleryPager } from "../components.slint";
 
 export component ThemesView inherits Rectangle {
     in property <[SchemeCardData]> cards;
@@ -6,10 +6,14 @@ export component ThemesView inherits Rectangle {
     in property <bool> favorite-pending;
     in property <string> query: "";
     in property <int> filter: 0;
+    in property <int> source;
+    in property <int> page;
+    in property <int> pages;
+    in property <string> warning;
     callback action(int);
     callback select-scheme(int);
     callback favorite(int);
-    out property <length> content-height: 167px + ceil(root.cards.length / 2.0) * 76px;
+    out property <length> content-height: 240px + ceil(root.cards.length / 2.0) * 76px;
     background: LoomTokens.window-bg;
     VerticalLayout {
         padding: 12px;
@@ -18,29 +22,33 @@ export component ThemesView inherits Rectangle {
             height: 24px;
             Text { text: "TEMAS"; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 13px; font-weight: 600; }
             Rectangle { horizontal-stretch: 1; }
-            Text { text: root.cards.length + " esquemas"; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 10px; vertical-alignment: center; }
+            FlatButton { width: 92px; label: "Actualizar"; enabled: !root.loading; clicked => { root.action(800); } }
             FlatButton { width: 110px; label: "Importar YAML"; enabled: !root.loading; clicked => { root.action(505); } }
         }
         HorizontalLayout {
             height: 30px;
-            Text { horizontal-stretch: 1; text: root.query == "" ? "Filtra por nombre o id en el buscador superior" : "Filtro: " + root.query; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; vertical-alignment: center; }
-            FlatButton { width: 70px; label: "Todos"; active: root.filter == 0; clicked => { root.action(500); } }
-            FlatButton { width: 70px; label: "Oscuro"; active: root.filter == 1; clicked => { root.action(501); } }
-            FlatButton { width: 70px; label: "Claro"; active: root.filter == 2; clicked => { root.action(502); } }
+            spacing: 4px;
+            for name[index] in ["Todos", "Tinty", "Mis temas"]: FlatButton {
+                width: 82px; label: name; active: root.source == index; clicked => { root.action(506+index); }
+            }
+            Rectangle { horizontal-stretch: 1; }
+            for name[index] in ["Cualquier modo", "Oscuro", "Claro"]: FlatButton {
+                width: index == 0 ? 104px : 61px; label: name; active: root.filter == index; clicked => { root.action(500+index); }
+            }
         }
-        SectionHeader { height: 18px; label: "ESQUEMAS TINTY Y TEMAS PROPIOS"; count: root.loading ? "cargando" : "lectura"; }
+        SectionHeader { height: 18px; label: "CATÁLOGO LOCAL DE TEMAS"; count: root.loading ? "cargando" : root.cards.length + " esquemas"; }
+        Text { visible: root.warning != ""; height: self.visible ? 22px : 0px; text: root.warning; color: LoomTokens.urgent; font-family: LoomTokens.font-family; font-size: 11px; overflow: elide; }
         Rectangle {
             visible: root.loading;
             height: root.loading ? 36px : 0px;
             background: LoomTokens.panel;
-            Text { text: "Cargando tinty…"; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; vertical-alignment: center; x: 8px; }
+            Text { text: "Cargando temas…"; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; vertical-alignment: center; x: 8px; }
         }
         HorizontalLayout {
             visible: !root.loading && root.cards.length == 0;
             height: self.visible ? 36px : 0px;
             Text { text: "No hay esquemas que coincidan con el filtro."; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; vertical-alignment: center; }
             Rectangle { horizontal-stretch: 1; }
-            FlatButton { width: 92px; height: 28px; label: "Reintentar"; clicked => { root.action(800); } }
         }
         HorizontalLayout {
             spacing: 8px;
@@ -67,6 +75,13 @@ export component ThemesView inherits Rectangle {
                     }
                 }
             }
+        }
+        GalleryPager {
+            page: root.pages == 0 ? 0 : root.page + 1;
+            pages: root.pages;
+            busy: root.loading;
+            previous => { root.action(503); }
+            next => { root.action(504); }
         }
         Rectangle { vertical-stretch: 1; }
         Text { text: "Selecciona un esquema para editar una copia."; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 10px; }

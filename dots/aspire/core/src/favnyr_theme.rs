@@ -9,6 +9,93 @@ const THEME_FILE: &str = "aspire-core.toml";
 const THEME_ID: &str = "user:aspire-core.toml";
 const GENERATED_MARKER: &str = "# Generado por aspire-core; los cambios manuales se reemplazan.\n";
 
+/// Roles de interfaz compartidos con el tema generado para Favnyr.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AppearanceColors {
+    pub background: Rgb,
+    pub surface: Rgb,
+    pub toolbar: Rgb,
+    pub foreground: Rgb,
+    pub border: Rgb,
+    pub accent_background: Rgb,
+    pub accent_foreground: Rgb,
+    pub muted: Rgb,
+    pub danger: Rgb,
+}
+
+const APPEARANCE_ROLES: [&str; 9] = [
+    "background",
+    "surface",
+    "toolbar",
+    "foreground",
+    "border",
+    "accent_background",
+    "accent_foreground",
+    "disk_normal",
+    "danger",
+];
+
+/// Usa el tema de Aspire, en la variante de apariencia de Favnyr.
+/// Si no está publicado, deriva los mismos roles desde la paleta de Aspire.
+pub fn load_aspire_colors() -> Option<AppearanceColors> {
+    let appearance = dirs::config_dir()
+        .and_then(|dir| fs::read_to_string(dir.join("favnyr/config.toml")).ok())
+        .and_then(|text| text.parse::<toml_edit::DocumentMut>().ok())
+        .and_then(|config| match config.get("theme")?.as_str()? {
+            "light" => Some("light"),
+            "dark" => Some("dark"),
+            _ => None,
+        });
+    if let Some(text) = dirs::data_dir()
+        .and_then(|dir| fs::read_to_string(dir.join("favnyr/themes").join(THEME_FILE)).ok())
+    {
+        let variant = appearance.unwrap_or("dark");
+        if let Some(colors) = parse_appearance(&text, variant) {
+            return Some(colors);
+        }
+    }
+    let palette = crate::theme_engine::read_applied_palette().ok().flatten()?;
+    let dark = luminance(palette.background) <= luminance(palette.foreground);
+    let wants_dark = appearance.map_or(dark, |variant| variant == "dark");
+    let (background, foreground) = if wants_dark == dark {
+        (palette.background, palette.foreground)
+    } else {
+        (palette.foreground, palette.background)
+    };
+    Some(appearance_colors(background, foreground, &palette))
+}
+
+fn parse_appearance(text: &str, variant: &str) -> Option<AppearanceColors> {
+    let document = text.parse::<toml_edit::DocumentMut>().ok()?;
+    let colors = document.get(variant)?.get("colors")?;
+    let pick = |role| Rgb::from_hex(colors.get(role)?.as_str()?);
+    Some(AppearanceColors {
+        background: pick("background")?,
+        surface: pick("surface")?,
+        toolbar: pick("toolbar")?,
+        foreground: pick("foreground")?,
+        border: pick("border")?,
+        accent_background: pick("accent_background")?,
+        accent_foreground: pick("accent_foreground")?,
+        muted: pick("disk_normal")?,
+        danger: pick("danger")?,
+    })
+}
+
+fn appearance_colors(background: Rgb, foreground: Rgb, palette: &Palette) -> AppearanceColors {
+    AppearanceColors {
+        background,
+        surface: background.mix(foreground, 96),
+        toolbar: background.mix(foreground, 93),
+        foreground,
+        border: background.mix(foreground, 80),
+        accent_background: palette.selected,
+        accent_foreground: contrast(palette.selected),
+        muted: slot(palette, 8, palette.background_alt),
+        danger: slot(palette, 1, palette.urgent),
+    }
+}
+
 pub(crate) fn apply(palette: &Palette) -> Result<()> {
     let Some(config_dir) = dirs::config_dir() else {
         return Ok(());
@@ -36,7 +123,7 @@ pub(crate) fn apply(palette: &Palette) -> Result<()> {
 fn sync_theme(config_path: &Path, themes_dir: &Path, palette: &Palette) -> Result<()> {
     let config = fs::read_to_string(&config_path)
         .with_context(|| format!("no se pudo leer {}", config_path.display()))?;
-    let updated_config = select_generated_theme(&config)?;
+    let updated_config = select_generated_theme(&config, palette_appearance(palette))?;
 
     fs::create_dir_all(themes_dir)
         .with_context(|| format!("no se pudo crear {}", themes_dir.display()))?;
@@ -52,14 +139,16 @@ fn sync_theme(config_path: &Path, themes_dir: &Path, palette: &Palette) -> Resul
     Ok(())
 }
 
-fn select_generated_theme(config: &str) -> Result<String> {
+fn select_generated_theme(config: &str, appearance: &str) -> Result<String> {
     let mut document = config
         .parse::<toml_edit::DocumentMut>()
         .context("la configuración de Favnyr no es TOML válido")?;
-    if document.get("theme_id").and_then(toml_edit::Item::as_str) == Some(THEME_ID) {
-        return Ok(config.to_string());
+    if document.get("theme_id").and_then(toml_edit::Item::as_str) != Some(THEME_ID) {
+        document["theme_id"] = toml_edit::value(THEME_ID);
     }
-    document["theme_id"] = toml_edit::value(THEME_ID);
+    if document.get("theme").and_then(toml_edit::Item::as_str) != Some(appearance) {
+        document["theme"] = toml_edit::value(appearance);
+    }
     Ok(document.to_string())
 }
 
@@ -131,8 +220,16 @@ fn atomic_write(path: &Path, contents: &[u8], permissions: Option<Permissions>) 
     result
 }
 
+fn palette_appearance(palette: &Palette) -> &'static str {
+    if luminance(palette.background) <= luminance(palette.foreground) {
+        "dark"
+    } else {
+        "light"
+    }
+}
+
 fn render_theme(palette: &Palette) -> String {
-    let dark_is_current = luminance(palette.background) <= luminance(palette.foreground);
+    let dark_is_current = palette_appearance(palette) == "dark";
     let (dark_background, dark_foreground) = if dark_is_current {
         (palette.background, palette.foreground)
     } else {
@@ -168,41 +265,43 @@ fn write_appearance(
     palette: &Palette,
     is_current: bool,
 ) {
-    let red = slot(palette, 1, palette.urgent);
+    let chrome = appearance_colors(background, foreground, palette);
+    let red = chrome.danger;
     let green = slot(palette, 2, palette.active);
     let yellow = slot(palette, 3, palette.selected);
     let blue = slot(palette, 4, palette.selected);
     let magenta = slot(palette, 5, palette.selected);
     let cyan = slot(palette, 6, palette.selected);
-    let muted = slot(palette, 8, palette.background_alt);
+    let muted = chrome.muted;
     let bright_magenta = slot(palette, 13, magenta);
-    let surface = background.mix(foreground, 96);
-    let toolbar = background.mix(foreground, 93);
     let alternate = if is_current {
         palette.background_alt
     } else {
         background.mix(foreground, 88)
     };
-    let border = background.mix(foreground, 80);
 
     output.push_str(&format!(
         "[{name}.opacity]\nhidden = 0.56\nage = 0.18\n\n[{name}.colors]\n"
     ));
+    for (role, color) in APPEARANCE_ROLES.into_iter().zip([
+        chrome.background,
+        chrome.surface,
+        chrome.toolbar,
+        chrome.foreground,
+        chrome.border,
+        chrome.accent_background,
+        chrome.accent_foreground,
+        chrome.muted,
+        chrome.danger,
+    ]) {
+        output.push_str(&format!("{role} = \"#{}\"\n", color.hex()));
+    }
     for (role, color) in [
-        ("background", background),
-        ("surface", surface),
-        ("toolbar", toolbar),
         ("alternate_background", alternate),
-        ("foreground", foreground),
-        ("border", border),
-        ("accent_background", palette.selected),
-        ("accent_foreground", contrast(palette.selected)),
-        ("danger", red),
         ("danger_foreground", contrast(red)),
         ("success", green),
         ("warning", yellow),
         ("extension", blue),
-        ("disk_normal", muted),
         ("disk_normal_foreground", foreground),
         ("disk_warning_foreground", contrast(yellow)),
         ("disk_critical_foreground", contrast(red)),
@@ -330,13 +429,13 @@ mod tests {
     #[test]
     fn selecting_generated_theme_preserves_other_preferences_and_comments() {
         let source = "# keep this note\nlanguage = \"es\"\ntheme = \"light\"\ntheme_id = \"builtin:fluvy\"\n";
-        let updated = select_generated_theme(source).unwrap();
+        let updated = select_generated_theme(source, "dark").unwrap();
         assert!(updated.contains("# keep this note"));
         assert!(updated.contains("language = \"es\""));
-        assert!(updated.contains("theme = \"light\""));
+        assert!(updated.contains("theme = \"dark\""));
         assert!(updated.contains("theme_id = \"user:aspire-core.toml\""));
         assert_eq!(
-            select_generated_theme(&updated).unwrap(),
+            select_generated_theme(&updated, "dark").unwrap(),
             updated,
             "no reescribir la configuración si ya está seleccionada"
         );
@@ -367,10 +466,18 @@ mod tests {
         let saved_config = fs::read_to_string(&config).unwrap();
         assert!(saved_config.contains("# user's note"));
         assert!(saved_config.contains("theme_id = \"user:aspire-core.toml\""));
+        assert!(saved_config.contains("theme = \"dark\""));
         let saved_theme = fs::read_to_string(themes_dir.join(THEME_FILE)).unwrap();
         assert!(saved_theme.starts_with(GENERATED_MARKER));
         let parsed: toml::Value = toml::from_str(&saved_theme[GENERATED_MARKER.len()..]).unwrap();
         assert_eq!(parsed["schema_version"].as_integer(), Some(1));
+
+        let mut palette = sample_palette();
+        std::mem::swap(&mut palette.background, &mut palette.foreground);
+        sync_theme(&config, &themes_dir, &palette).unwrap();
+        assert!(fs::read_to_string(&config)
+            .unwrap()
+            .contains("theme = \"light\""));
 
         fs::remove_dir_all(root).unwrap();
     }

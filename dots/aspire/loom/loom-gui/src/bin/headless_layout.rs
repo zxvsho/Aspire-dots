@@ -138,6 +138,7 @@ fn set_headless_fixture(ui: &MainWindow) {
     };
     tokens.set_window_bg(color(background));
     tokens.set_panel(color(background));
+    tokens.set_toolbar(color(background));
     tokens.set_foreground(color(foreground));
     tokens.set_muted(color(muted));
     tokens.set_accent(color(accent));
@@ -242,7 +243,7 @@ fn set_headless_fixture(ui: &MainWindow) {
     ui.set_favorite_themes(model(vec!["base16-aspire".into()]));
     ui.set_favorite_wallpapers(model(vec!["arch-peace.png".into()]));
     ui.set_local_folder("~/Imágenes/Fondos".into());
-    ui.set_tinty_version("tinty 0.35.0".into());
+    ui.set_app_version(env!("CARGO_PKG_VERSION").into());
     ui.set_status_text("Listo".into());
     ui.set_loading(false);
     ui.set_current_view(0);

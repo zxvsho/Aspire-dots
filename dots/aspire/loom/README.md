@@ -4,6 +4,9 @@ Editor de paletas para los dotfiles Aspire en Arch Linux con MangoWM. La
 interfaz usa Rust y Slint. La distribución toma como referencia Aether: imagen
 en el centro, controles de extracción a la izquierda e inspector a la derecha.
 
+Consulta el [manual de usuario](../../Manual/loom.md) y la
+[guía de desarrollo](DESARROLLO.md).
+
 ## Abrir la GUI
 
 Busca **LOOM** en el lanzador de aplicaciones de MangoWM (`Alt+Espacio`).
@@ -12,7 +15,7 @@ También puedes iniciarlo con `loom-gui`. Para compilar e instalar en tu cuenta:
 ```sh
 cd ~/.dots/aspire/loom
 cargo build --release --locked -p loom-cli -p loom-gui --bin loom --bin loom-gui
-./scripts/install.sh
+bash scripts/install.sh
 ```
 
 El instalador copia los binarios en `~/.local/bin` y registra `loom.desktop`
@@ -23,22 +26,29 @@ al 100 % con y sin foco. Cierra una ventana existente de Loom antes de abrir
 la versión nueva desde el lanzador.
 
 **Local** lee la carpeta de fondos de Aspire BG, salvo que se configure otra
-en Loom. También se puede elegir un archivo con **Abrir…** o `Ctrl+O`
-mediante `zenity`. La vista previa y las miniaturas se decodifican en Rust.
+en LOOM. `Ctrl+O` abre Local; al pulsar una miniatura se abre una vista previa
+grande antes de enviarla al editor. **Abrir archivo…** usa el selector GTK de
+Zenity para elegir un archivo directamente. La carpeta se guarda en las preferencias. La
+vista previa conserva hasta 2048 px en el lado mayor; la extracción y la
+aplicación de fondos usan el original. Wallhaven muestra 24 resultados
+por página y carga sus miniaturas en paralelo.
 
 ## Crear un tema
 
 1. Abre una imagen desde el editor o selecciona un fondo en **Local**.
-2. Elige el modo oscuro, claro o automático, el algoritmo y el estilo. Pulsa
-   **Extraer** (`Ctrl+E`) para obtener cuatro candidatas.
-3. Elige una candidata. Pulsa un color para abrir su inspector: admite
+2. El modo predeterminado es **Oscuro** y el estilo es **Suave**, que conserva
+   los matices de la imagen y reduce la saturación. También puedes elegir claro o automático,
+   además del algoritmo y el estilo. Pulsa
+   **Extraer** (`Ctrl+E`) para obtener una paleta editable. Al cambiar de estilo,
+   LOOM reutiliza el análisis de la imagen.
+3. Pulsa un color para abrir su inspector: admite
    hexadecimal, canales RGB/HSL/OKLCH, armonías y tonos. A la izquierda están
    los ajustes globales. `Ctrl+Z` y `Ctrl+Y` deshacen y rehacen cambios.
 4. Escribe un nombre y pulsa **Guardar** (`Ctrl+S`). Se crea un YAML en
    `$XDG_DATA_HOME/loom/themes` (por defecto `~/.local/share/loom/themes`).
    Si el nombre ya existe, el editor pide otro en vez de sobrescribirlo.
 
-Las candidatas tienen **24 roles Base24** (`base00`–`base17`). El editor puede
+La paleta de la GUI tiene **24 roles Base24** (`base00`–`base17`). El editor puede
 abrir un esquema Base16 y completar los ocho roles adicionales en una copia.
 Extraer, editar y guardar funciona sin el binario `tinty`. Guardar no aplica
 la paleta al escritorio.
@@ -53,7 +63,9 @@ la paleta al escritorio.
   de 750 ms al editar. Se inicia apagado. Apagarlo conserva la última
   publicación; para regresar a un tema registrado utiliza **Restaurar tema
   anterior**. Los cambios de Live no generan una entrada por edición.
-- Los chips de **Targets** controlan Neovim, Zed y VS Code. **Plantillas**
+- **Destinos y colores** muestra las conexiones compartidas de `aspire-core`
+  y registra nuevos destinos mediante `.tpl`. Puedes elegir cualquier muestra
+  Base24 para el foco y el borde de MangoWM, la selección o el texto. **Plantillas**
   modifica un rol ANSI (`color0`–`color15`) de una salida de Aspire: elige un
   archivo, un rol y pulsa **Usar muestra seleccionada**. **Restaurar** vuelve al
   color heredado. Ambos ajustes se usan en la próxima publicación.
@@ -64,20 +76,18 @@ la paleta al escritorio.
 
 ## Colores del dotfile
 
-Los paneles, textos, bordes y acentos usan los roles que lee
-`aspire_core::colors::load_theme_colors` de
-`~/.config/theme-engine/current/colors.rasi`. LOOM relee esos roles al
-cambiar el tema del escritorio. Los colores que se están editando se
-muestran en la paleta y el inspector; no cambian la interfaz al editarlos.
+Al aplicar una paleta, `aspire-core` actualiza el tema de Favnyr y selecciona
+la variante que conserva el fondo y el texto de esa paleta. LOOM usa la misma
+variante. Editar una candidata solo cambia el editor hasta publicar la paleta.
 
 ## Estado de las vistas
 
 | Vista | Funciones actuales |
 |---|---|
 | Editor | Vista previa, extracción Base24, edición por canal y hex, ajustes, guardado y aplicación de paleta. |
-| Local | Lista paginada de la carpeta de fondos, miniaturas, filtro por nombre, orden y apertura en el editor. |
-| Temas | Lista de temas propios y, si está disponible, catálogo de Tinty. Filtra por variante, importa YAML y abre un esquema en el editor. La estrella marca o quita un favorito. |
-| Wallhaven | API pública sin cuenta. Búsqueda SFW, categorías, orden, resolución mínima, páginas y cuadrícula adaptable S/M/L. Pulsa una tarjeta para descargar el original y abrirlo en el editor. |
+| Local | 28 miniaturas por página, filtro por nombre, orden y apertura en el editor. |
+| Temas | Catálogo local de temas propios y de Tinty, con filtros separados por origen y variante. Importa YAML y abre esquemas en el editor. |
+| Wallhaven | API pública sin cuenta. Búsqueda SFW, categorías, orden, resolución mínima, 28 miniaturas por página y cuadrícula adaptable S/M/L. Pulsa una tarjeta para abrir el original. |
 | Favoritos | Abre temas y fondos guardados y quítalos de la lista. Para añadir un fondo, abre su imagen y pulsa la estrella junto a **Abrir…**. |
 
 `SPEC-LOOM.md` conserva el diseño de referencia. La GUI no replica todas las
@@ -113,4 +123,10 @@ Editor** con eventos de puntero Wayland y confirmación visual en cada paso.
 
 Con Aspire aislado se verificó publicar paleta, fondo y bordes, volver a la
 aplicación anterior y restaurar el estado si falla una plantilla o un editor.
-Loom pasa 90 pruebas; una medición manual está marcada como ignorada.
+En una sesión aislada de MangoWM se eligió una muestra Base24 en **Destinos y
+colores**, se guardó para el foco y se comprobó el valor en Mango. Los colores
+de fondo y barra de LOOM coincidieron con la variante clara del tema de Favnyr
+mientras la extracción arrancaba en Oscuro.
+La suite incluye pruebas de paginación de 28 imágenes, separación del
+catálogo, destinos propios y publicación de los overrides de escritorio.
+LOOM pasa 95 pruebas; una medición manual está marcada como ignorada.

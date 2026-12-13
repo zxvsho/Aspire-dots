@@ -100,8 +100,8 @@ impl From<Rgb> for Oklab {
     }
 }
 
-impl From<Oklab> for Rgb {
-    fn from(color: Oklab) -> Self {
+impl Oklab {
+    fn linear_rgb(color: Oklab) -> [f32; 3] {
         let l_ = color.l + 0.396_337_78 * color.a + 0.215_803_76 * color.b;
         let m_ = color.l - 0.105_561_346 * color.a - 0.063_854_17 * color.b;
         let s_ = color.l - 0.089_484_18 * color.a - 1.291_485_5 * color.b;
@@ -110,10 +110,17 @@ impl From<Oklab> for Rgb {
         let m = m_ * m_ * m_;
         let s = s_ * s_ * s_;
 
-        let r = 4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s;
-        let g = -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s;
-        let b = -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s;
+        [
+            4.076_741_7 * l - 3.307_711_6 * m + 0.230_969_94 * s,
+            -1.268_438 * l + 2.609_757_4 * m - 0.341_319_38 * s,
+            -0.004_196_086_3 * l - 0.703_418_6 * m + 1.707_614_7 * s,
+        ]
+    }
+}
 
+impl From<Oklab> for Rgb {
+    fn from(color: Oklab) -> Self {
+        let [r, g, b] = Oklab::linear_rgb(color);
         Self {
             r: linear_to_srgb(r),
             g: linear_to_srgb(g),
@@ -237,6 +244,28 @@ impl Oklch {
 
     pub fn to_rgb(self) -> Rgb {
         Rgb::from(self.to_oklab())
+    }
+
+    /// Fit sRGB by reducing chroma instead of clipping individual channels.
+    pub(crate) fn to_rgb_preserving_hue(self) -> Rgb {
+        let in_gamut = |chroma| {
+            Oklab::linear_rgb(Self { c: chroma, ..self }.to_oklab())
+                .into_iter()
+                .all(|channel| (-0.000_001..=1.000_001).contains(&channel))
+        };
+        if in_gamut(self.c) {
+            return self.to_rgb();
+        }
+        let (mut low, mut high) = (0.0, self.c);
+        for _ in 0..14 {
+            let mid = (low + high) / 2.0;
+            if in_gamut(mid) {
+                low = mid;
+            } else {
+                high = mid;
+            }
+        }
+        Self { c: low, ..self }.to_rgb()
     }
 }
 
