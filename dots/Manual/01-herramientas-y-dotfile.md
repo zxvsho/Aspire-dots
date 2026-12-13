@@ -43,6 +43,12 @@ para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
 | Compositor: Mangowm (configuración en TOML) |
 |---|
 
+### Login y sesión gráfica
+
+| Programa | Para qué | Config | Aprender |
+|---|---|---|---|
+| **greetd + aspire-greeter** | Gestor de sesiones y login Wayland | `/etc/greetd/config.toml`; fuente en `.dots/greetd/` | [aspire-greeter](15-greetd.md) |
+
 ### Lanzadores y menú
 
 | Programa | Para qué | Config | Aprender |

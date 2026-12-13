@@ -56,8 +56,9 @@ El instalador:
    shell (`.zshrc`, `.bashrc`, `.bash_profile`, `.gitconfig`) a `~`.
 5. Descarga los binarios de las apps Aspire desde el release y los deja en
    `~/.dots/bin/` (si falla, compila desde fuente).
-6. Configura [el login Retro 82](dots/Manual/15-greetd.md) con
-   `greetd`, una vista por monitor en Wayland, paleta Retro 82 en tty1-tty3 y acceso manual por consola en tty2/tty3.
+6. Configura [aspire-greeter](dots/Manual/15-greetd.md) con `greetd`, una vista
+   por monitor en Wayland con los colores del tema activo y acceso manual por
+   consola en tty2/tty3. Las consolas tty1-tty3 usan la paleta Retro 82.
 7. Crea los symlinks en `~/.local/bin/` y asegura el `PATH`.
 
 El código fuente de las apps se copia de `dots/aspire/` a `~/.dots/aspire/`.

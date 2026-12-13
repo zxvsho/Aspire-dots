@@ -1,4 +1,4 @@
-# 15 — greetd: login Aspire Retro 82
+# aspire-greeter: login Wayland para greetd
 
 Aspire Dots instala un greeter **Wayland** para `greetd`, con una vista
 independiente en cada monitor. Si el login gráfico falla, puedes entrar
@@ -16,19 +16,16 @@ manualmente en la consola estándar de **Ctrl+Alt+F2** o **Ctrl+Alt+F3**.
 
 Wayland amplía los caracteres del logo original `.dots/assets/aspire-logo.txt`
 sin alterar el dibujo de `.dots/assets/logs/aspire-logo.lua`. El degradado
-Retro 82 se anima en diagonal por encima del dibujo, a 20 FPS.
+se anima en diagonal por encima del dibujo, a 20 FPS.
 
-## Tema: Retro 82
+## Colores del tema activo
 
-Para cambiar los colores o guardar otras variantes, consulta
-[Temas del login Aspire](../greetd/TEMAS.md).
-
-- Fondo azul marino `#00172E`.
-- Texto y contraseña en crema `#F6DCAC`.
-- Teclas de función en ámbar `#FAA968`; logo con transición de turquesa a ámbar.
+`aspire-greeter` toma el fondo, texto y acentos del
+tema activo de Aspire cada vez que abre el login. Cuando no hay una paleta
+disponible usa los colores de respaldo. Consulta [Temas de aspire-greeter](../greetd/TEMAS.md).
 
 El logo queda centrado sobre el **recuadro de contraseña**, con un único
-borde ámbar. En Wayland, una separación de 10 píxeles lógicos deja espacio
+borde del color de acento. En Wayland, una separación de 10 píxeles lógicos deja espacio
 entre el candado de la fuente y el campo de entrada. El cursor `_` alterna
 cada 800 ms y la contraseña se enmascara con `•`. Los mensajes de PAM y los
 nombres de otros campos, como un código de verificación, siguen visibles.
@@ -64,15 +61,17 @@ para ese usuario. El comando escrito con F5 solo dura ese inicio de sesión.
 2. El lanzador abre una instancia de MangoWM con configuración dedicada. La
    aplicación dibuja el login por separado en cada salida.
 3. `greetd` valida el acceso mediante PAM e inicia la sesión elegida cuando
-   el greeter termina. Ante un fallo del greeter, la consola estándar
-   queda disponible en tty2 y tty3.
+   el greeter termina. Si PAM rechaza la contraseña, el greeter muestra un
+   aviso y devuelve el foco al campo vacío para volver a intentarlo. Se
+   mantienen las políticas de intentos y bloqueo que configure PAM.
 
 ## Instalar (requiere polkit/sudo)
 
 `./install.sh` del repositorio Aspire Dots instala las dependencias y habilita
 `greetd` y las consolas de tty2 y tty3.
 
-Para actualizar el login Wayland en un sistema que ya usa Aspire:
+Para actualizar el login Wayland y sincronizarlo con el tema de tu cuenta,
+ejecuta desde tu sesión:
 
 ```sh
 sudo ~/.dots/greetd/activate.sh --wayland

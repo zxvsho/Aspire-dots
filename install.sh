@@ -128,9 +128,9 @@ fi
 if [[ "$SKIP_BUILD" == 0 ]]; then
   aspire_install_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" || \
     aspire_info "Se continúa con enlaces y PATH; revisa las apps que fallaron."
-  aspire_step "Login Aspire Retro 82 (greetd)"
+  aspire_step "Login aspire-greeter (greetd)"
   if [[ "$DRY_RUN" == 1 ]]; then
-    aspire_info "[dry-run] configuraría greetd, el tema Wayland y las consolas tty2/tty3 con paleta Retro 82"
+    aspire_info "[dry-run] configuraría greetd, la paleta activa en Wayland y las consolas tty2/tty3 con paleta Retro 82"
   elif command -v greetd >/dev/null 2>&1; then
     sudo "$REPO_DIR/dots/greetd/activate.sh" || \
       aspire_fail "No se pudo instalar el acceso de greetd."

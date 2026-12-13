@@ -5,6 +5,8 @@ DOTS="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 ASSETS=/usr/local/share/aspire/greetd
 CONFIG=/etc/greetd/config.toml
 CACHE=/var/cache/aspire-greeter
+PALETTE_CACHE=/var/cache/aspire-greeter-palette
+UNITS=/etc/systemd/system
 
 if [[ $EUID != 0 ]]; then
   echo "ERROR: ejecuta con sudo: sudo $0" >&2
@@ -25,10 +27,47 @@ fi
 install -Dm755 "$DOTS/wayland-launch.sh" /usr/local/bin/aspire-greeter
 install -Dm755 "$DOTS/console-palette.sh" /usr/local/bin/aspire-console-palette
 install -Dm644 "$DOTS/wayland-greeter.py" "$DOTS/wayland-greeter.css" \
-  "$DOTS/wayland-mango.conf" "$DOTS/../assets/aspire-logo.txt" -t "$ASSETS"
+  "$DOTS/palette.py" "$DOTS/wayland-mango.conf" "$DOTS/../assets/aspire-logo.txt" -t "$ASSETS"
 install -Dm644 "$DOTS/console.conf" /etc/systemd/system/greetd.service.d/aspire-console.conf
 install -Dm644 "$DOTS/getty-console.conf" /etc/systemd/system/getty@tty2.service.d/aspire-console.conf
 install -Dm644 "$DOTS/getty-console.conf" /etc/systemd/system/getty@tty3.service.d/aspire-console.conf
+
+theme_account=${SUDO_UID:-${PKEXEC_UID:-0}}
+if [[ $theme_account =~ ^[0-9]+$ && $theme_account != 0 ]] &&
+   account="$(getent passwd "$theme_account")"; then
+  IFS=: read -r theme_user _ theme_uid _ _ theme_home _ <<< "$account"
+  if [[ $theme_home != /* || $theme_home == *$'\n'* || $theme_home == *$'\r'* || $theme_home == *\\ ]]; then
+    echo "Aviso: no se pudo configurar la paleta para $theme_user." >&2
+  else
+    theme_dir="${theme_home//%/%%}/.config/theme-engine"
+    install -d -o "$theme_uid" -g root -m 0755 "$PALETTE_CACHE"
+    cat > "$UNITS/aspire-greeter-palette.path" <<UNIT
+[Unit]
+Description=Detect changes to the active Aspire palette
+
+[Path]
+PathChanged=$theme_dir
+PathChanged=$theme_dir/current/colors.rasi
+PathChanged=$theme_dir/colors.rasi
+
+[Install]
+WantedBy=multi-user.target
+UNIT
+    cat > "$UNITS/aspire-greeter-palette.service" <<UNIT
+[Unit]
+Description=Publish the active Aspire palette for greetd
+
+[Service]
+Type=oneshot
+User=$theme_uid
+ExecStart=/usr/bin/python3 -B $ASSETS/palette.py
+NoNewPrivileges=yes
+ProtectSystem=strict
+ReadWritePaths=$PALETTE_CACHE
+TimeoutStartSec=10s
+UNIT
+  fi
+fi
 
 install -d -o greeter -g greeter -m 0755 "$CACHE"
 if [[ -d /var/cache/tuigreet && ! -e $CACHE/lastuser ]]; then
@@ -72,6 +111,13 @@ if [[ ${1:-} != --wayland ]]; then
   systemctl enable greetd.service
 fi
 systemctl daemon-reload
+if [[ -f $UNITS/aspire-greeter-palette.path ]]; then
+  if ! systemctl enable aspire-greeter-palette.path ||
+     ! systemctl restart aspire-greeter-palette.path ||
+     ! systemctl start aspire-greeter-palette.service; then
+    echo "Aviso: no se pudo sincronizar la paleta del login." >&2
+  fi
+fi
 systemctl enable --now getty@tty2.service getty@tty3.service
 
 # Retire only files installed by the old Aspire console greeter.

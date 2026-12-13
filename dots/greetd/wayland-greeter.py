@@ -1,4 +1,4 @@
-"""Retro 82 login, with one Wayland layer surface per output."""
+"""aspire-greeter login, with one Wayland layer surface per output."""
 
 import json
 import math
@@ -14,6 +14,7 @@ from threading import Thread
 from time import monotonic
 
 import gi
+from palette import active_palette, published_palette
 
 gi.require_version("Gtk", "4.0")
 gi.require_version("Gdk", "4.0")
@@ -29,9 +30,17 @@ LOGO_COLORS = tuple(
     for rgb in ("8cbfb8", "a3ccc6", "c2d6ba", "dedab2",
                 "f6dcac", "f8c793", "fbb986", "faa968")
 )
+DEFAULT_PALETTE = {
+    "background": "#00172e", "foreground": "#f6dcac", "selected": "#faa968",
+    "selectedtext": "#00172e", "active": "#8cbfb8",
+}
 ACTIONS = ("F2 Usuario", "F3 Sesión", "F5 Comando", "F9 Apagar",
            "F10 Reiniciar", "F12 Energía")
 KEYS = (Gdk.KEY_F2, Gdk.KEY_F3, Gdk.KEY_F5, Gdk.KEY_F9, Gdk.KEY_F10, Gdk.KEY_F12)
+
+
+def rgb(color):
+    return tuple(int(color[index:index + 2], 16) for index in (1, 3, 5))
 
 
 class Greetd:
@@ -56,10 +65,14 @@ class Greetd:
             size, = struct.unpack("=I", self.read(4))
             if size > 1024 * 1024:
                 raise ValueError("greetd response too large")
-            return json.loads(self.read(size))
+            reply = json.loads(self.read(size))
+            if not isinstance(reply, dict):
+                raise ValueError("invalid greetd response")
+            return reply
         except (OSError, KeyError, ValueError):
-            self.stream.close()
-            self.stream = None
+            if self.stream is not None:
+                self.stream.close()
+                self.stream = None
             raise
 
     def read(self, size):
@@ -103,9 +116,9 @@ def session_choices():
 class View:
     def __init__(self, app, monitor):
         self.app = app
-        self.window = Gtk.ApplicationWindow(application=app, title="Aspire Retro 82")
+        self.window = Gtk.ApplicationWindow(application=app, title="aspire-greeter")
         Layer.init_for_window(self.window)
-        Layer.set_namespace(self.window, "aspire-retro82")
+        Layer.set_namespace(self.window, "aspire-greeter")
         Layer.set_monitor(self.window, monitor)
         Layer.set_layer(self.window, Layer.Layer.OVERLAY)
         for edge in (Layer.Edge.TOP, Layer.Edge.BOTTOM, Layer.Edge.LEFT, Layer.Edge.RIGHT):
@@ -163,7 +176,7 @@ class View:
         for action, key in zip(ACTIONS, KEYS, strict=True):
             code, label = action.split(" ", 1)
             caption = Gtk.Label()
-            caption.set_markup(f'<span foreground="#faa968">{code}</span> {label}')
+            caption.set_markup(f'<span foreground="{app.palette["selected"]}">{code}</span> {label}')
             button = Gtk.Button(child=caption, focus_on_click=False)
             button.connect("clicked", lambda button, key=key: app.key(key))
             footer.insert(button, -1)
@@ -176,14 +189,14 @@ class View:
         self.menu = None
 
     def draw_caret(self, _area, cr, _width, _height):
-        if not self.app.caret_visible or not self.entry.get_sensitive():
+        if not self.app.caret_visible or not self.entry.get_editable():
             return
         rect, _ = self.text.compute_cursor_extents(self.text.get_position())
         point = self.text.translate_coordinates(self.caret, rect.get_x(), rect.get_y())
         if point is None:
             return
         x, y = point[-2:]
-        cr.set_source_rgb(0.965, 0.863, 0.675)
+        cr.set_source_rgb(*self.app.caret_color)
         cr.rectangle(round(x), round(y + rect.get_height()) - 2, 8, 2)
         cr.fill()
 
@@ -199,7 +212,8 @@ class View:
         list_menu = app.menu is not None and not command
         self.prompt.set_visible(not list_menu)
         self.entry.set_visibility(command or not app.secret)
-        self.entry.set_sensitive(not app.busy and (app.ready or command))
+        self.entry.set_sensitive(not app.busy and (bool(app.user) or command))
+        self.entry.set_editable(not app.busy and (app.ready or command))
         self.lock.set_visible(not command and app.secret)
         self.message.set_text(app.message or ("Comando de sesión · Enter: elegir · Esc: volver"
                                                if command else app.prompt))
@@ -224,6 +238,19 @@ class Login(Gtk.Application):
         self.mock = mock
         self.protocol = Greetd(mock)
         self.views = {}
+        palette = active_palette() if mock else published_palette()
+        self.palette = palette or DEFAULT_PALETTE
+        self.caret_color = tuple(channel / 255 for channel in rgb(self.palette["foreground"]))
+        self.logo_colors = LOGO_COLORS
+        if palette:
+            start = rgb(palette["active"])
+            end = rgb(palette["selected"])
+            steps = len(LOGO_COLORS) - 1
+            self.logo_colors = tuple(
+                tuple(round((low + (high - low) * step / steps) * 257)
+                      for low, high in zip(start, end, strict=True))
+                for step in range(steps + 1)
+            )
         logo = ASSETS / "aspire-logo.txt"
         if not logo.is_file():
             logo = ASSETS.parent / "assets" / "aspire-logo.txt"
@@ -260,7 +287,6 @@ class Login(Gtk.Application):
         self.ready = False
         self.secret = True
         self.authenticated = False
-        self.attempt = False
         self.success = False
         self.message = ""
         self.prompt = ""
@@ -273,7 +299,9 @@ class Login(Gtk.Application):
             return
         self.monitors = Gdk.Display.get_default().get_monitors()
         css = Gtk.CssProvider()
-        css.load_from_path(str(ASSETS / "wayland-greeter.css"))
+        colors = "\n".join(f"@define-color login_{name} {value};"
+                           for name, value in self.palette.items())
+        css.load_from_string(colors + "\n" + (ASSETS / "wayland-greeter.css").read_text())
         Gtk.StyleContext.add_provider_for_display(Gdk.Display.get_default(), css, 800)
         self.monitors.connect("items-changed", lambda *_: self.sync_monitors())
         self.sync_monitors()
@@ -300,8 +328,8 @@ class Login(Gtk.Application):
         attributes = Pango.AttrList()
         for start, end, position in self.logo_cells:
             weight = 0.5 - 0.5 * math.cos((position + phase) * math.tau)
-            index = min(len(LOGO_COLORS) - 1, int(weight * len(LOGO_COLORS)))
-            attr = Pango.attr_foreground_new(*LOGO_COLORS[index])
+            index = min(len(self.logo_colors) - 1, int(weight * len(self.logo_colors)))
+            attr = Pango.attr_foreground_new(*self.logo_colors[index])
             attr.start_index, attr.end_index = start, end
             attributes.insert(attr)
         for view in self.views.values():
@@ -366,39 +394,48 @@ class Login(Gtk.Application):
         self.buffer.set_text("", 0)
 
         def start():
-            if self.attempt:
-                self.protocol.call("cancel_session")
+            # greetd 0.10 keeps the failed conversation until it is cancelled.
+            # Cancel takes it out even if the PAM worker has already exited.
+            self.protocol.call("cancel_session")
             return self.protocol.call("create_session", username=self.user)
 
         self.background(start, self.handle_auth)
 
-    def handle_auth(self, reply):
+    def handle_auth(self, reply, submitted=False):
         kind = reply.get("type")
-        if kind == "transport_error":
-            self.quit()
-            return
-        self.attempt = kind != "error"
         if kind == "success":
             self.authenticated = self.ready = True
             self.prompt = "Pulsa Enter para iniciar sesión."
+            if submitted:
+                self.start_session()
         elif kind == "auth_message":
             message = reply.get("auth_message", "").strip()
-            form = reply["auth_message_type"]
+            form = reply.get("auth_message_type")
             if form in ("info", "error"):
                 self.message = message
                 self.background(lambda: self.protocol.call("post_auth_message_response", response=None),
-                                self.handle_auth)
-            else:
+                                lambda reply: self.handle_auth(reply, submitted))
+            elif form in ("secret", "visible"):
                 self.secret = form == "secret"
                 caption = message.rstrip(":").lower()
                 ordinary = caption in ("password", "contraseña") or caption.startswith(
                     ("password for ", "contraseña para "))
                 self.prompt = "" if self.secret and ordinary else message
                 self.ready = True
+            else:
+                self.auth_unavailable("Respuesta inesperada de greetd.")
+        elif submitted and kind == "error" and reply.get("error_type") == "auth_error":
+            self.message = "Autenticación rechazada. Vuelve a intentarlo."
+            self.begin()
         else:
-            self.ready = False
-            self.message = "No se pudo autenticar. Pulsa Enter para intentarlo de nuevo."
-            self.prompt = ""
+            self.auth_unavailable("No se pudo comunicar con greetd." if kind == "transport_error"
+                                  else "No se pudo abrir el intento de autenticación.")
+
+    def auth_unavailable(self, message):
+        self.ready = self.authenticated = False
+        self.secret = True
+        self.prompt = ""
+        self.message = f"{message} Pulsa Enter para reintentar."
 
     def submit(self):
         if self.busy:
@@ -416,17 +453,10 @@ class Login(Gtk.Application):
             self.begin()
         else:
             response = self.buffer.get_text()
+            self.ready = False
             self.buffer.set_text("", 0)
-
-            def answered(reply):
-                self.handle_auth(reply)
-                if self.authenticated:
-                    self.start_session()
-                elif not self.ready and not self.busy:
-                    self.begin()
-
             self.background(lambda: self.protocol.call("post_auth_message_response", response=response),
-                            answered)
+                            lambda reply: self.handle_auth(reply, submitted=True))
 
     def start_session(self):
         command, environment, desktop = self.sessions[self.session]
@@ -438,10 +468,9 @@ class Login(Gtk.Application):
 
         def finished(reply):
             if reply.get("type") == "transport_error":
-                self.quit()
+                self.auth_unavailable("No se pudo comunicar con greetd.")
                 return
             if reply.get("type") != "success":
-                self.attempt = False
                 self.message = "No se pudo iniciar la sesión."
                 self.begin()
                 return

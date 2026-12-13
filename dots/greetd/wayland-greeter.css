@@ -1,10 +1,10 @@
 window {
-  background: #00172e;
-  color: #f6dcac;
+  background: @login_background;
+  color: @login_foreground;
 }
 
 .prompt {
-  border: 1px solid #faa968;
+  border: 1px solid @login_selected;
   border-radius: 3px;
   padding: 6px 12px;
 }
@@ -20,23 +20,24 @@ window {
 .prompt entry {
   font-family: monospace;
   font-size: 17px;
-  color: #f6dcac;
+  color: @login_foreground;
   padding: 1px 4px;
 }
 
-.status {
-  color: #f6dcac;
+.prompt entry text selection {
+  background: @login_selected;
+  color: @login_selectedtext;
 }
 
 .status button, .choices button {
   background: transparent;
   box-shadow: none;
   border: 1px solid transparent;
-  color: #f6dcac;
+  color: @login_foreground;
   font-family: monospace;
 }
 
 .status button:hover, .status button:focus,
 .choices button:hover, .choices button:focus {
-  border-color: #faa968;
+  border-color: @login_selected;
 }
