@@ -5,8 +5,16 @@ if [[ ! -f "$estado_file" ]]; then
   echo "style1" >"$estado_file"
 fi
 
-estilo=$(cat "$estado_file")
-rasi_final="$HOME/.config/rofi/powermenu/type1/${estilo}/style.rasi"
+estilo=$(<"$estado_file")
+# Formato actual: styleN (1..5). Acepta también style-N y type1/styleN.
+if [[ "$estilo" =~ ^style-?([1-5])$ ]]; then
+  estilo="style${BASH_REMATCH[1]}"
+elif [[ "$estilo" =~ ^type-?1/style-?([1-5])$ ]]; then
+  estilo="style${BASH_REMATCH[1]}"
+else
+  estilo="style1"
+fi
+rasi_final="$HOME/.config/rofi/powermenu/${estilo}.rasi"
 
 host=$(cat /proc/sys/kernel/hostname)
 

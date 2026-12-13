@@ -1,0 +1,6 @@
+/**
+ * Fuente común del powermenu.
+ * Se genera desde Style → Font en `~/.config/rofi/fonts/font.rasi`.
+ */
+
+@import "~/.config/rofi/fonts/font.rasi"

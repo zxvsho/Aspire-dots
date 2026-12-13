@@ -14,6 +14,7 @@ los archivos encontrados y su uso conocido.
 | `~/.config/mango/scripts/` | Utilidades llamadas por atajos y scripts de Mango. |
 | `~/.dots/aspire/aspire-menu/actions/` | Acciones Bash agrupadas por categoría para Aspire Menu. |
 | `~/.dots/scripts/` | Scripts antiguos, utilidades manuales y helpers compartidos. |
+| `~/.dots/scripts/rofi/` | Lógica de los menús Rofi: `powermenu.sh`, applets y `power-profiles/`. |
 | `~/.dots/build.sh` | Compila aplicaciones Rust de `~/.dots/aspire/` y prepara sus enlaces. |
 
 Las rutas activas se configuran principalmente en
@@ -46,7 +47,7 @@ brillo escriben ahí el nivel actual para que WOB lo muestre.
 | [`screenshot.sh`](../aspire/aspire-menu/actions/Utils/screenshot.sh) | `SUPER+SHIFT+s`, `Print`, `SUPER+CTRL+s/Print` | Captura área o pantalla; copia al portapapeles y, con los atajos `CTRL`, también guarda en disco. |
 | [`MenuBar/selector.sh`](../aspire/aspire-menu/actions/Style/MenuBar/selector.sh) | `SUPER+ALT+b` | Elige y aplica un tema de Waybar, y reinicia la barra. |
 | [`launcher.sh`](../aspire/aspire-menu/actions/Apps/launcher.sh) | `ALT+space` | Abre Rofi `drun` con el tema guardado en `launcher_activo`. |
-| [`power-profiles.sh`](../assets/rofi/applets/power/power-profiles.sh) | Clic en `battery#bat1` y opción del applet | Menú Rofi para elegir y aplicar los 3 perfiles de energía. |
+| [`power-profiles.sh`](../scripts/rofi/power-profiles/power-profiles.sh) | Clic en `battery#bat1` y opción del applet | Menú Rofi para elegir y aplicar los 3 perfiles de energía. |
 
 ## Acciones de Aspire Menu
 
@@ -75,7 +76,7 @@ Aspire BG gestiona la selección y aplicación de esquemas Tinty. Los scripts
 `lib/clamp-saturation.sh` y `lib/desaturate-color.sh` son helpers de color,
 no acciones para ejecutar directamente.
 
-El powermenu heredado de Rofi, [`rofi_powermenu.sh`](../scripts/rofi_powermenu.sh),
+El powermenu heredado de Rofi, [`rofi/powermenu.sh`](../scripts/rofi/powermenu.sh),
 se mantiene ligado a `SUPER+x`; su opción Lock delega en `System/lock.sh`.
 Los selectores de Rofi y su estado se describen en [08-rofi.md](08-rofi.md).
 
@@ -83,12 +84,11 @@ Los selectores de Rofi y su estado se describen en [08-rofi.md](08-rofi.md).
 
 | Script | Estado / función |
 |---|---|
-| `rofi_powermenu.sh` | En uso con `SUPER+x`; powermenu Rofi heredado. |
-| `rofi_menu_selector.sh` | Sigue ligado a `SUPER+s`, pero intenta abrir `rofi_style_selector.sh`, que no existe; está incompleto. |
-| `foot-osc-reload.sh` | Utilidad manual para recargar la configuración OSC de Foot. |
+| `rofi/powermenu.sh` | En uso con `SUPER+x`; powermenu Rofi heredado. |
+| `rofi/applets/battery-limit.sh` | Selector del límite de carga; lo abren Aspire Menu y Aspire Tools. |
+| `rofi/applets/*.sh` | Applets heredados de adi1090x (apps, batería, volumen, brillo, etc.). |
 | `lib.sh` | Define helpers compartidos; `build.sh` lo carga con `source`, no se ejecuta por separado. |
-| `rofi-menu.sh` | Script del menú jerárquico antiguo; Aspire Menu lo reemplazó. |
-| `Utils/status-bar-selector.sh` | Selector heredado de barras; el atajo actual abre el selector de temas Waybar. |
+| `foot-osc-reload.sh`, `Utils/status-bar-selector.sh` | Eliminados: no se usaban (el atajo de barras abre el selector de temas Waybar). |
 
 ## Scripts de Mango no conectados actualmente
 

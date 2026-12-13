@@ -201,6 +201,6 @@
         "tooltip-format": "{capacity}% — {time}",
         "tooltip-format-charging": "{capacity}% — {time} hasta cargar",
         "interval": 3,
-        "on-click": "bash /home/miguel/.dots/assets/rofi/applets/power/power-profiles.sh"
+        "on-click": "bash /home/miguel/.dots/scripts/rofi/power-profiles/power-profiles.sh"
     }
 }

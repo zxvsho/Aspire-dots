@@ -1,0 +1,97 @@
+/*
+ * menu-design.rasi
+ * Referencia de diseño para menús Rofi jerárquicos.
+ * Contiene la configuración base, colores y elementos de diseño
+ * extraídos de rofi-menu.ansi. Este archivo puede ser importado
+ * desde otros .rasi para mantener consistencia visual.
+ */
+
+@import "~/.config/theme-engine/current/colors.rasi";
+@import "~/.config/rofi/fonts/font.rasi";
+
+configuration {
+    modi: "menu";
+    show-icons: false;
+}
+
+/* Navegación estilo Vim/Neovim - todas preasignadas por defecto a otras cosas en rofi:
+   Control+h = kb-remove-char-back (borrar, como Backspace)
+   Control+j = kb-accept-entry (ya incluido nativamente)
+   Control+k = kb-remove-to-eol (borrar hasta el final)
+   Control+l = kb-mode-complete (autocompletar modo)
+   Por eso vaciamos los defaults y los reasignamos abajo. */
+
+kb-remove-char-back: "";
+kb-remove-to-eol: "";
+kb-mode-complete: "";
+
+kb-row-down: "Down,Super+j";
+kb-row-up: "Up,Super+k";
+
+kb-custom-1: "Super+h";
+kb-accept-entry: "Return,KP_Enter,Super+l";
+kb-cancel: "Escape";
+
+/* Window styling - transparente y centrado */
+window {
+    transparency: "real";
+    location: center;
+    anchor: center;
+    fullscreen: false;
+    width: 320px;
+    x-offset: 0px;
+    y-offset: 0px;
+    enabled: true;
+    margin: 0px;
+    padding: 0px;
+    border: 1px solid;
+    border-radius: 0px;
+    border-color: var(selected-bg);
+    background-color: var(background-colour);
+    cursor: "default";
+}
+
+/* mainbox - lista simple, una columna, sin iconos */
+mainbox {
+    enabled: true;
+    spacing: 0px;
+    margin: 0px;
+    padding: 0px;
+    border: 0px solid;
+    background-color: transparent;
+    children: ["inputbar", "listview"];
+}
+
+/* listview - una sola columna */
+listview {
+    columns: 1;
+    lines: 6;
+    border: 0px solid;
+    background-color: transparent;
+    selected-bg: var(selected);
+    selected-text: var(selectedtext);
+}
+
+/* inputbar - prompt fijo + entrada */
+inputbar {
+    enabled: true;
+    orientation: horizontal;
+    spacing: 8px;
+    margin: 14px 20px;
+    padding: 0px;
+    border: 0px 0px 1px solid;
+    border-color: var(alt-background);
+    background-color: var(background-colour);
+    text-color: var(foreground-colour);
+    children: ["prompt", "entry"];
+}
+
+/* prompt - nombre del nivel a la izquierda del campo de búsqueda */
+prompt {
+    background-color: transparent;
+}
+
+/* element-text - alineación horizontal */
+element-text {
+    horizontal-align: 0.5;
+}

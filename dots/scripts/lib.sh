@@ -46,6 +46,11 @@ aspire_require_arch() {
   aspire_have pacman || aspire_die "No se encontró pacman."
 }
 
+aspire_has_acer_battery_wmi() {
+  [[ "$(cat /sys/class/dmi/id/sys_vendor 2>/dev/null)" == Acer ]] &&
+    compgen -G '/sys/bus/wmi/devices/79772EC5-04B1-4BFD-843C-61E7F77B6CC9-*' >/dev/null
+}
+
 # ---------------------------------------------------------------------------
 # Listas de paquetes
 # ---------------------------------------------------------------------------
@@ -605,6 +610,13 @@ aspire_link_bins() {
       rc=1
     fi
   done
+  # El nombre público de la TUI, conservando el ejecutable anterior.
+  if [[ -x "$stage_dir/aspire-tui" && ! -e "$stage_dir/aspire-tools" ]]; then
+    if ! aspire_run ln -sfn "$stage_dir/aspire-tui" "$HOME/.local/bin/aspire-tools"; then
+      aspire_fail "No se pudo enlazar aspire-tools en ~/.local/bin."
+      rc=1
+    fi
+  fi
   return "$rc"
 }
 

@@ -22,13 +22,13 @@ Todo lo de esta página está verificado contra el sistema real (noviembre 2026)
 │   │   ├── lib/          # Helpers compartidos (clamp/desaturate)
 │   │   ├── menu.toml     # Definición del menú (fuente de verdad del menú)
 │   │   └── src/          # Código Rust
-│   ├── aspire-tui/       # TUI actual; renombre previsto: aspire-tools
+│   ├── aspire-tui/       # Código de aspire-tools (TUI)
 │   └── aspire-themes/    # Selector de temas Aspire
-├── assets/               # Wallpapers, fuentes, waybar-themes/ y rofi/applets/power/
+├── assets/               # Wallpapers, fuentes, waybar-themes/
 ├── bin/                  # Staging generado por build.sh (todas las apps)
 ├── build.sh              # Compila las apps aspire y las enlaza en ~/.local/bin
 ├── greetd/               # aspire-greeter: login Wayland, configuración e instalación
-└── scripts/              # Scripts legacy, utilidades y lib.sh (helpers; ver parte 11)
+└── scripts/              # Scripts legacy, lib.sh y rofi/ (lógica de menús; ver parte 11)
 ```
 
 `aspire-files` queda fuera de la documentación funcional; su reemplazo
@@ -44,9 +44,8 @@ Cada programa lee su carpeta. Las que manda este dotfile:
 
 ```
 ~/.config/
-├── mango/          # config.conf carga config.toml; los TOML son la config activa
-│                   # (env/bind/rule/monitor/tag); los .conf restantes son referencia
-├── rofi/           # config.rasi, launchers/, powermenu/, applets/, extra/
+├── mango/          # config.toml es la configuración activa; incluye env/bind/rule/monitor/tag
+├── rofi/           # config.rasi, launchers/, applets/, powermenu/, fonts/ y extra/
 ├── rofi-menu/      # menu.toml ← symlink al del repo (fuente de verdad)
 ├── aspire-menu/    # (reservado; hoy vacío)
 ├── waybar/         # config.jsonc enlaza al tema activo; style.css importa la paleta
@@ -70,15 +69,14 @@ El selector Aspire aplica el tema elegido y reinicia Waybar; actualmente
 `current` indica `simple-bar`.
 
 La anatomía de los paquetes y el selector de temas se documentan en
-**[12 — aspire-themes](./12-aspire-themes.md)**. La página 07 conserva solo
+**[12 — aspire-themes](12-aspire-themes.md)**. La página 07 conserva solo
 la referencia de la API de Wallhaven.
 
-En Mango, `config.conf` es el punto de entrada que carga `config.toml`;
-este último incluye los cinco TOML activos. `env.conf`, `monitor.conf` y
-`tag.conf` conservan los mismos valores que sus equivalentes TOML, pero
-usan el formato antiguo. `bind.conf` también es antiguo y sus atajos no
-son la fuente activa; para editar, usar `bind.toml`. No hay un `rule.conf`
-activo en la raíz.
+En Mango, `config.toml` es el punto de entrada y contiene la configuración
+general; a su vez incluye los cinco TOML activos (`env.toml`, `bind.toml`,
+`monitor.toml`, `tag.toml` y `rule.toml`). Los antiguos `config.conf`,
+`bind.conf`, `env.conf`, `monitor.conf` y `tag.conf` se eliminaron para
+dejar una sola fuente de verdad.
 
 
 ## Archivos de estado (los lee el menú y los programas)
@@ -88,7 +86,7 @@ activo en la raíz.
 | `~/.config/color-engine/active` | `tinty` | `aspire-core` |
 | `~/.config/color-engine/tinty-theme` | `base16-aspire-everforest-dark` | Aspire BG |
 | `~/.config/color-engine/last-wallpaper` | ruta del fondo | `aspire-bg` |
-| `~/.config/rofi/launcher_activo` | `type1/style1` | Style → Launcher → Selector |
+| `~/.config/rofi/launcher_activo` | `style1` | Style → Launcher → Selector |
 | `~/.config/rofi/powermenu_activo` | `style3` | Style → Powermenu → Selector |
 | `~/.config/theme-engine/colors.{rasi,css}` | paleta generada | `aspire-core::theme_engine` |
 | `~/.config/aspire-bg/config.ini` | backend, carpeta, fondo, fill, sort, color | `aspire-bg` |
@@ -137,9 +135,8 @@ SUPER+v          →  pkill -x aspire-clip || ~/.local/bin/aspire-clip   (toggle
 SUPER+t          →  pkill -x aspire-themes || ~/.local/bin/aspire-themes (toggle)
 SUPER+espacio    →  Apps/launcher.sh (Rofi drun con launcher_activo)
 SUPER+w          →  pkill -x aspire-bg || ~/.local/bin/aspire-bg       (selector de fondos)
-SUPER+s          →  ~/.dots/scripts/rofi_menu_selector.sh              (selector legacy incompleto)
-SUPER+x          →  ~/.dots/scripts/rofi_powermenu.sh                  (powermenu legacy)
-SUPER+p          →  ~/.dots/assets/rofi/applets/power/power-profiles.sh (menú Rofi de perfiles)
+SUPER+x          →  ~/.dots/scripts/rofi/powermenu.sh                   (powermenu legacy)
+SUPER+p          →  ~/.dots/scripts/rofi/power-profiles/power-profiles.sh (menú Rofi de perfiles)
 SUPER+SHIFT+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
 SUPER+SHIFT+e          →  wlogout
 SUPER+SHIFT+s    →  screenshot región (solo portapapeles)
@@ -178,10 +175,11 @@ Para cambiar el orden o excluir alguno, edita esa lista y recarga Mango con
 [referencia de layouts de Mango 0.18.6](https://github.com/mangowm/mango/blob/0.18.6/docs/window-management/layouts.md)
 para ver cómo organiza cada uno las ventanas.
 
-Aspire Menu reemplazó la interfaz jerárquica antigua de Rofi. Los restos
-`rofi-menu.sh` y `rofi-menu.rasi` siguen en disco, pero no tienen un bind
-activo. Los detalles de los modos, scripts, temas y atajos de Rofi están en
-[08-rofi.md](08-rofi.md).
+Aspire Menu reemplazó la interfaz jerárquica antigua de Rofi. El script
+(`scripts/rofi/menu.sh`) y el tema (`rofi-menu.rasi`) de aquel menú se
+eliminaron; su diseño quedó como referencia en
+`~/.config/rofi/extra/menu-design.rasi`. Los detalles de los modos, scripts, temas y atajos de Rofi están
+en [08-rofi.md](08-rofi.md).
 
 ## Flujo de color
 
@@ -247,13 +245,17 @@ wiki `mangowm/mango` → página `rules`.
 El directorio `~/.dots/scripts/` conserva scripts bash antiguos.
 En relación con Rofi:
 
-- `rofi_menu_selector.sh` (bind `SUPER+s`) intenta llamar a
-  `rofi_style_selector.sh`, que no existe; el selector queda incompleto.
-- `rofi_powermenu.sh` (bind `SUPER+x`) está conectado y lee
+- `rofi_menu_selector.sh` se eliminó junto con el atajo `SUPER+s`.
+- `rofi/powermenu.sh` (bind `SUPER+x`) está conectado y lee
   `~/.config/rofi/powermenu_activo`.
-- `rofi-menu.sh` es un resto del menú jerárquico anterior; el menú vigente
-  es Aspire Menu.
-- `foot-osc-reload.sh` (uso manual).
+- `rofi/menu.sh` y `rofi-menu.rasi` se eliminaron; su diseño se conserva en
+  `~/.config/rofi/extra/menu-design.rasi`. El menú vigente es Aspire Menu.
+- `rofi/applets/` conserva la lógica de los applets (incluido
+  `battery-limit.sh`); sus temas `.rasi` viven en `~/.config/rofi/`. El
+  selector de portapapeles propio se eliminó: Aspire Menu ya trae
+  `Utils/clipboard.sh`.
+- `Utils/status-bar-selector.sh` y `foot-osc-reload.sh` se eliminaron por
+  no usarse (el atajo de barras abre el selector de temas Waybar).
 
 Para el lanzador, selectores `dmenu` y sus temas, consulta
 [08-rofi.md](08-rofi.md). Las acciones vigentes de Aspire Menu están en
@@ -262,7 +264,7 @@ Para el lanzador, selectores `dmenu` y sus temas, consulta
 ## Notas
 
 - `SUPER+espacio` abre el lanzador Rofi `drun` con el tema activo.
-- `SUPER+x` apunta a `rofi_powermenu.sh`; los detalles de sus temas están en
+- `SUPER+x` apunta a `rofi/powermenu.sh`; los detalles de sus temas están en
   [08-rofi.md](08-rofi.md).
 - `SUPER+SHIFT+l` y `SUPER+SHIFT+s` apuntan a
   `~/.dots/aspire/aspire-menu/actions/...`, que sí existen.

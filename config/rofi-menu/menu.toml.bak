@@ -1,4 +1,4 @@
-# aspire-menu - Declarative menu definition matching rofi-menu.sh
+# aspire-menu - Declarative menu definition matching scripts/rofi/menu.sh
 # Structure: level_id = { prompt, parent, items = [{type, label, action, ...}] }
 # Types: "submenu", "action", "toggle"
 

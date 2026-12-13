@@ -1,4 +1,3 @@
-## Current Theme
+## Current Style
 
-type="$HOME/.config/rofi/applets/type-4"
-style='style-1.rasi'
+style="$HOME/.config/rofi/applets/style1.rasi"

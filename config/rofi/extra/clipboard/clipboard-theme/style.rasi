@@ -1,6 +1,6 @@
 /* Clipboard Theme — integrado con theme-engine */
 @import "~/.config/theme-engine/current/colors.rasi"
-@import "~/.config/rofi/font.rasi"
+@import "~/.config/rofi/fonts/font.rasi"
 
 * {
     background-color: transparent;

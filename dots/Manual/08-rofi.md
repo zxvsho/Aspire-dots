@@ -21,11 +21,11 @@ Los modos integrados se pueden abrir con `rofi -show <modo>`. El modo
 opción elegida. Lo usan los selectores y menús de scripts para mostrar temas,
 fuentes, acciones de energía, el portapapeles y otras listas.
 
-El modo de script `menu:<script>` que aún aparece en
-[`selector_menu/rofi-menu.rasi`](../../.config/rofi/launchers/selector_menu/rofi-menu.rasi)
-pertenece al menú jerárquico antiguo. El menú global actual es Aspire Menu;
-ese modo y [`rofi-menu.sh`](../scripts/rofi-menu.sh) se conservan como
-restos, pero no están conectados a los atajos activos.
+El antiguo menú jerárquico de Rofi (modo `menu:<script>`) se eliminó: ni
+su script (`rofi/menu.sh`) ni su tema (`selector/rofi-menu.rasi`) siguen en
+disco. Su diseño se conservó como referencia reutilizable en
+[`extra/menu-design.rasi`](../../.config/rofi/extra/menu-design.rasi). El
+menú global actual es Aspire Menu.
 
 ## Atajos y flujos actuales
 
@@ -37,9 +37,8 @@ Los atajos se definen en
 | `ALT+space` | Abre el lanzador `drun` con el tema guardado en `launcher_activo`. |
 | `SUPER+space` | Abre Aspire Menu. |
 | `SUPER+x` | Ejecuta el powermenu Rofi heredado. |
-| `SUPER+p` | Abre el menú Rofi de perfiles de energía (`assets/rofi/applets/power/`), el mismo que el clic del módulo de batería. |
+| `SUPER+p` | Abre el menú Rofi de perfiles de energía (`scripts/rofi/power-profiles/`), el mismo que el clic del módulo de batería. |
 | `SUPER+ALT+b` | Abre con Rofi el selector de temas de Waybar. |
-| `SUPER+s` | Todavía apunta al selector heredado incompleto; ver incidencias abajo. |
 
 Desde Aspire Menu también se usan estas acciones:
 
@@ -48,17 +47,19 @@ Desde Aspire Menu también se usan estas acciones:
 | Lanzador de aplicaciones | [`Apps/launcher.sh`](../aspire/aspire-menu/actions/Apps/launcher.sh) | Lee `launcher_activo` y ejecuta `rofi -show drun` con el `.rasi` elegido. |
 | Sistema → Powermenu | [`System/powermenu.sh`](../aspire/aspire-menu/actions/System/powermenu.sh) | Presenta las acciones de energía con `rofi -dmenu` y el tema activo del powermenu. |
 | Utilidades → Portapapeles | [`Utils/clipboard.sh`](../aspire/aspire-menu/actions/Utils/clipboard.sh) | Muestra `cliphist list` con `rofi -dmenu`; copia la selección con `wl-copy`. |
-| Style → Launcher | [`Style/Launcher/selector.sh`](../aspire/aspire-menu/actions/Style/Launcher/selector.sh) | Elige entre cuatro tipos y cuatro estilos, y escribe `launcher_activo`. |
+| Style → Launcher | [`Style/Launcher/selector.sh`](../aspire/aspire-menu/actions/Style/Launcher/selector.sh) | Elige uno de dieciséis estilos y escribe `launcher_activo`. |
 | Style → Powermenu | [`Style/Powermenu/selector.sh`](../aspire/aspire-menu/actions/Style/Powermenu/selector.sh) | Elige uno de cinco estilos y escribe `powermenu_activo`. |
 | Style → Engine | [`Engine/selector.sh`](../aspire/aspire-menu/actions/Style/Engine/selector.sh) | Elige el motor de color con `dmenu`. |
 | Style → Theme | [`Theme/selector.sh`](../aspire/aspire-menu/actions/Style/Theme/selector.sh) | Elige un tema de Tinty con `dmenu`. |
 | Style → Font | [`Font/selector.sh`](../aspire/aspire-menu/actions/Style/Font/selector.sh) | Elige una familia de fuentes con `dmenu`. |
 | Style → Menu Bar | [`Style/MenuBar/selector.sh`](../aspire/aspire-menu/actions/Style/MenuBar/selector.sh) | Presenta los temas de Waybar en una lista `dmenu`; detalles en [09-aspire-tools.md](09-aspire-tools.md). |
 
-`launcher_activo` contiene actualmente `type1/style1`; `powermenu_activo`
+`launcher_activo` contiene actualmente `style1`; `powermenu_activo`
 contiene `style3`. El lanzador traduce el primer valor a
-`launchers/type1/style1.rasi`. Los dos powermenus buscan
-`powermenu/type1/style3/style.rasi`.
+`launchers/style1.rasi`. Los dos powermenus buscan
+`powermenu/style3.rasi`. Los scripts aceptan también los formatos antiguos
+`type1/style1`, `type-1/style-1`, `style-1` y `style1`, y se quedan con el
+número de estilo.
 
 La opción Lock de ambos powermenus llama a
 [`System/lock.sh`](../aspire/aspire-menu/actions/System/lock.sh), igual que
@@ -71,15 +72,29 @@ termina y libera sus recursos.
 | Ruta | Contenido |
 |---|---|
 | `config.rasi` | Modos, opciones generales y tema por defecto de Rofi. |
-| `font.rasi` | Regla de fuente consumida por algunos temas. |
-| `launcher_activo` | Tipo y estilo elegidos para el lanzador. |
+| `fonts/font.rasi` | Fuente común de todos los temas; la genera Style → Font. |
+| `font.rasi` | Enlace de compatibilidad a `fonts/font.rasi` para configuraciones antiguas. |
+| `launcher_activo` | Estilo elegido para el lanzador. |
 | `powermenu_activo` | Estilo elegido para el powermenu. |
-| `launchers/type1` … `type4` | Cuatro archivos `.rasi` por tipo de lanzador. |
-| `launchers/selector_menu` | Tema para las listas `dmenu` de selectores. Incluye `shared/` y un tema antiguo para `rofi-menu.sh`. |
-| `launchers/retro-simple` | Tema compacto que usa el selector de temas Waybar. |
-| `powermenu/type1/style1` … `style5` | Temas del powermenu; cada estilo tiene `style.rasi` y archivos compartidos. |
-| `applets/` | Scripts propios en `~/.dots/assets/rofi/applets/`: `battery/` (`SUPER+p`) y `power/` (clic de Waybar y opción *Power profile* del applet). |
-| `extra/clipboard/` | Selector y vista previa alternativos del portapapeles; el flujo actual de Aspire Menu usa `actions/Utils/clipboard.sh`. |
+| `launchers/style1.rasi` … `style16.rasi` | Dieciséis estilos del lanzador. |
+| `launchers/selector/` | Tema para las listas `dmenu` de selectores. Incluye `shared/`. |
+| `launchers/retro-simple/` | Tema compacto que usa el selector de temas Waybar. |
+| `powermenu/style1.rasi` … `style5.rasi` | Cinco estilos del powermenu; comparten `shared/`. |
+| `applets/` | Estilos `style1.rasi` … `style15.rasi`, fuente/colores en `shared/` y el puntero de estilo activo en `shared/theme.bash`. |
+| `extra/battery-limit/` | Tema del selector del límite de carga de la batería. |
+| `extra/clipboard/` | Tema del selector alternativo del portapapeles; el flujo actual de Aspire Menu usa `actions/Utils/clipboard.sh`. |
+| `colors/` | Paletas generadas por el theme-engine o por matugen. |
+
+Los nombres son una sola dimensión: `styleN.rasi` en launchers, applets y
+powermenu. Así el valor guardado en `launcher_activo` o `powermenu_activo`
+coincide directamente con la ruta del tema. Los applets conservan las quince
+variantes; `applets/shared/theme.bash` indica cuál está activa.
+
+La lógica de los menús vive en `~/.dots/scripts/rofi/`: `powermenu.sh`,
+`applets/` (applets y `battery-limit.sh`) y `power-profiles/` (perfiles de
+energía, con su `style-1.rasi` en la misma carpeta). `~/.config/rofi/`
+conserva solo los temas `.rasi`, las paletas y los marcadores de estilo
+activo.
 
 ## Temas `.rasi` y paleta
 
@@ -89,23 +104,24 @@ generales y el tema por defecto (`gruvbox-dark`); los scripts pueden
 sobrescribirlo al pasar `-theme`.
 
 El tema activo del lanzador,
-[`type3/style3.rasi`](../../.config/rofi/launchers/type3/style3.rasi),
+[`style1.rasi`](../../.config/rofi/launchers/style1.rasi),
 importa `~/.config/theme-engine/current/colors.rasi` y
-`~/.config/rofi/font.rasi`. Los temas de selector y powermenu importan sus
-archivos `shared/colors.rasi` y `shared/fonts.rasi`.
+`~/.config/rofi/fonts/font.rasi`. Los temas de selector, applets y powermenu
+importan sus archivos `shared/colors.rasi` y `shared/fonts.rasi`; ambos
+apuntan a la paleta activa y a la fuente común.
 
-Los archivos compartidos del selector, `launchers/retro-simple/style.rasi` y
-los estilos de powermenu importan la paleta actual desde
-`~/.config/theme-engine/current/colors.rasi`. El menú de perfiles
-no depende de esa ruta heredada: importa directamente
-`~/.config/theme-engine/current/colors.rasi`.
+Todos los temas de `launchers/`, `applets/`, `powermenu/` y
+`extra/battery-limit/` usan la paleta de `~/.config/theme-engine/current/`
+y la fuente de `fonts/font.rasi`. El selector del límite de carga
+([`extra/battery-limit/style.rasi`](../../.config/rofi/extra/battery-limit/style.rasi))
+es el que abre Aspire Menu → Tools → Límite de carga y Aspire Tools.
 
 ## Menú de perfiles de energía (Super+P)
 
 El clic del módulo `battery#bat1` y `SUPER+p` abren el mismo menú Rofi:
-`~/.dots/assets/rofi/applets/power/power-profiles.sh`. Estilo:
-`applets/type-1/style-2.rasi` de [`adi1090x/rofi`](https://github.com/adi1090x/rofi)
-adaptado (colores del theme-engine, fuente activa y esquinas cuadradas).
+`~/.dots/scripts/rofi/power-profiles/power-profiles.sh`. Está basado en un
+estilo de applets de [`adi1090x/rofi`](https://github.com/adi1090x/rofi)
+y adaptado (colores del theme-engine, fuente activa y esquinas cuadradas).
 
 - Prompt con icono de **nivel de batería** (`󰁺`…`󰂂`), que pasa a `󰂄` al
   cargar y a `󰂅` cuando está llena, con etiqueta `PROFILE`. El perfil activo
@@ -124,17 +140,16 @@ adaptado (colores del theme-engine, fuente activa y esquinas cuadradas).
 
 ## Estado heredado e incidencias conocidas
 
-- `SUPER+s` ejecuta `scripts/rofi_menu_selector.sh`, que intenta llamar a
-  `scripts/rofi_style_selector.sh`; ese archivo no existe. No es el selector
-  de estilos vigente: usa Aspire Menu → Style.
-- Los selectores de Launcher, Powermenu, Theme, Engine y Font también
-  intentan invocar un `rofi_style_selector.sh` inexistente al cancelar.
+- El antiguo menú `SUPER+s` y `scripts/rofi_menu_selector.sh` se eliminaron;
+  ese atajo ya no existe. El selector de estilos vigente es
+  Aspire Menu → Style.
 - `menu.toml` declara acciones `launcher_apply` y `powermenu_apply`, pero
   sus destinos `Style/Launcher/apply.sh` y `Style/Powermenu/apply.sh` no
   existen actualmente. Los selectores sí escriben los marcadores de estilo.
-- `extra/clipboard/` sigue en disco, pero no está enlazado desde los atajos
-  ni desde el flujo activo del menú. En `applets/`, solo el menú de perfiles
+- `extra/clipboard/` conserva solo el tema; su selector propio se eliminó
+  porque Aspire Menu ya trae `Utils/clipboard.sh`. En `applets/`, solo el menú de perfiles
   está conectado (a `SUPER+p` y al clic de Waybar); el resto no tiene atajo.
 
-No usar `rofi-menu.sh` ni `rofi-menu.rasi` como referencia para el menú
-actual: Aspire Menu reemplazó esa interfaz jerárquica.
+El diseño del antiguo menú jerárquico se conserva en
+`extra/menu-design.rasi` como referencia reutilizable para otros menús;
+el menú actual es Aspire Menu.

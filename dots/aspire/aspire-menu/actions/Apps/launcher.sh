@@ -1,25 +1,26 @@
 #!/bin/bash
 estado_file="$HOME/.config/rofi/launcher_activo"
-rasi_final="/tmp/rofi-launcher-final.rasi"
 
 if [[ ! -f "$estado_file" ]]; then
-    echo "type1/style1" > "$estado_file"
+    echo "style1" > "$estado_file"
 fi
 
-estado=$(cat "$estado_file")
-estilo=$(echo "$estado" | cut -d"/" -f2)
+estado=$(<"$estado_file")
 
-if [[ "$estado" == type1/* ]]; then
-    rasi_final="$HOME/.config/rofi/launchers/type1/${estilo}.rasi"
-
-elif [[ "$estado" == type2/* ]]; then
-    rasi_final="$HOME/.config/rofi/launchers/type2/${estilo}.rasi"
-
-elif [[ "$estado" == type3/* ]]; then
-    rasi_final="$HOME/.config/rofi/launchers/type3/${estilo}.rasi"
-
-elif [[ "$estado" == type4/* ]]; then
-    rasi_final="$HOME/.config/rofi/launchers/type4/${estilo}.rasi"
+# Formato actual: styleN (1..16). Acepta también style-N y el antiguo
+# typeN/styleN, que se traduce al número aplanado equivalente.
+if [[ "$estado" =~ ^style-?([0-9]{1,2})$ ]]; then
+    estilo=$((10#${BASH_REMATCH[1]}))
+elif [[ "$estado" =~ ^type-?([1-4])/style-?([1-4])$ ]]; then
+    estilo=$(( (10#${BASH_REMATCH[1]} - 1) * 4 + 10#${BASH_REMATCH[2]} ))
+else
+    estilo=1
 fi
+
+if (( estilo < 1 || estilo > 16 )); then
+    estilo=1
+fi
+
+rasi_final="$HOME/.config/rofi/launchers/style${estilo}.rasi"
 
 rofi -show drun -theme "$rasi_final"

@@ -1,12 +1,6 @@
 /**
- *
- * Author : Aditya Shakya (adi1090x)
- * Github : @adi1090x
- * 
- * Fonts
- *
- **/
+ * Fuente común de los applets.
+ * Se genera desde Style → Font en `~/.config/rofi/fonts/font.rasi`.
+ */
 
-* {
-    font: "JetBrains Mono Nerd Font 10";
-}
+@import "~/.config/rofi/fonts/font.rasi"

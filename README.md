@@ -113,7 +113,7 @@ Aspire-dots/
 │   ├── assets/             # Wallpapers, iconos, temas de Waybar
 │   ├── bin/                # Staging (vacío en el repo; se genera al compilar)
 │   ├── Manual/             # Documentación
-│   ├── scripts/            # Scripts legacy + lib.sh
+│   ├── scripts/            # Scripts legacy, lib.sh, rofi/ y acer-battery/
 │   └── build.sh            # Compilador de apps
 ├── .zshrc
 ├── .bashrc
@@ -127,7 +127,7 @@ Aspire-dots/
 |---|---|---|
 | `aspire-bg` | Selector de fondos y aplicación de la paleta de Loom. Backend por defecto: `swaybg` | `~/.config/aspire-bg/` |
 | `aspire-clip` | Historial de portapapeles con vista previa (lee `cliphist`) | — |
-| `aspire-menu` | Menú global del dotfile | `~/.config/rofi-menu/menu.toml` |
+| `aspire-menu` | Menú global del dotfile | `~/.dots/aspire/aspire-menu/menu.toml` |
 | `aspire-themes` | Selector de temas con vista previa | — |
 | `aspire-tui` | Menú de terminal para lanzar las apps y utilidades | — |
 | `loom` / `loom-gui` | Editor de paletas: extrae, edita y aplica colores (CLI y GUI) | `~/.config/loom/` |

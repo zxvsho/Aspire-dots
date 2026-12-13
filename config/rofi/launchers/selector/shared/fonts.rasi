@@ -1,0 +1,6 @@
+/**
+ * Fuente de los menús dmenu de Rofi.
+ * La regla se genera desde Style → Font y se comparte con todos los temas.
+ */
+
+@import "~/.config/rofi/fonts/font.rasi"

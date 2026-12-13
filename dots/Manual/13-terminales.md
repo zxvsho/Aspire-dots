@@ -174,6 +174,6 @@ sección "Cambiar el diseño de las ventanas".
 
 - `man kitty`, `man foot`, `man foot.ini`, `man mango`
 - `mango -p` (valida TOML de Mango)
-- `~/.config/mango/bind.toml` (binds activos; `bind.conf` es legacy)
+- `~/.config/mango/bind.toml` (binds activos)
 - `~/.config/kitty/kitty.conf` + `~/.config/kitty/theme.conf`
 - `~/.config/foot/foot.ini` + `~/.config/foot/foot-opacity.ini`

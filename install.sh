@@ -11,6 +11,7 @@
 #   ./install.sh --version v0.2  usa una versión concreta de los binarios
 #   ./install.sh --prune-apps    borra apps locales que ya no están en el repo
 #   ./install.sh --skip-path     no toca ~/.local/bin ni el PATH
+#   ./install.sh --with-acer-battery / --without-acer-battery
 #   ./install.sh --dry-run       muestra lo que haría sin ejecutar
 # ============================================================================
 
@@ -27,6 +28,7 @@ SKIP_BUILD=0
 SKIP_PATH=0
 FROM_SOURCE=0
 PRUNE_APPS=0
+ACER_BATTERY=ask
 ASPIRE_BACKUP_DIR=""
 
 usage() {
@@ -39,6 +41,8 @@ usage() {
   printf '  --version TAG    Versión del release a descargar (por defecto: latest)\n'
   printf '  --prune-apps     Borra apps/binarios locales que ya no están en el repo\n'
   printf '  --skip-path      No enlaza binarios ni modifica el PATH\n'
+  printf '  --with-acer-battery     Instala el controlador opcional de carga Acer\n'
+  printf '  --without-acer-battery  Omite el controlador y oculta el acceso en Aspire Menu\n'
   printf '  --dry-run        Muestra las acciones sin ejecutarlas\n'
   printf '  -h, --help       Muestra esta ayuda\n'
 }
@@ -57,6 +61,8 @@ while (($#)); do
       ;;
     --prune-apps)    PRUNE_APPS=1 ;;
     --skip-path)     SKIP_PATH=1 ;;
+    --with-acer-battery) ACER_BATTERY=yes ;;
+    --without-acer-battery) ACER_BATTERY=no ;;
     --dry-run)       DRY_RUN=1 ;;
     -h|--help)       usage; exit 0 ;;
     *) aspire_err "Opción desconocida: $1"; usage >&2; exit 2 ;;
@@ -105,11 +111,35 @@ if [[ "$SKIP_PACKAGES" == 0 ]]; then
 
   # Activar iwd como backend de red (impala) y desactivar NetworkManager.
   if command -v systemctl >/dev/null 2>&1; then
-    sudo systemctl enable --now iwd >/dev/null 2>&1 || true
-    sudo systemctl disable --now NetworkManager >/dev/null 2>&1 || true
+    aspire_run sudo systemctl enable --now iwd >/dev/null 2>&1 || true
+    aspire_run sudo systemctl disable --now NetworkManager >/dev/null 2>&1 || true
   fi
 else
   aspire_info "Instalación de paquetes omitida"
+fi
+
+# El hardware compatible se ofrece como opción, nunca se instala por defecto.
+acer_battery_opt_out="${XDG_STATE_HOME:-$HOME/.local/state}/aspire/hide-acer-battery"
+if [[ "$ACER_BATTERY" == ask && "$DRY_RUN" == 0 && -t 0 ]] && aspire_has_acer_battery_wmi; then
+  printf '¿Instalar el controlador del límite de carga Acer (80 %)? [s/N] ' >&2
+  read -r answer || answer=
+  case "$answer" in
+    s|S|si|sí|SI|SÍ) ACER_BATTERY=yes ;;
+    *) ACER_BATTERY=no ;;
+  esac
+fi
+if [[ "$ACER_BATTERY" == yes ]]; then
+  if DRY_RUN="$DRY_RUN" bash "$REPO_DIR/dots/scripts/acer-battery/install.sh" "$SKIP_PACKAGES"; then
+    aspire_run rm -f -- "$acer_battery_opt_out" ||
+      aspire_fail "No se pudo habilitar el acceso al límite de carga en Aspire Menu."
+  else
+    aspire_fail "No se pudo completar la instalación del controlador de carga Acer."
+  fi
+elif [[ "$ACER_BATTERY" == no ]]; then
+  if ! aspire_run mkdir -p -- "${acer_battery_opt_out%/*}" ||
+     ! aspire_run touch -- "$acer_battery_opt_out"; then
+    aspire_fail "No se pudo guardar la preferencia del límite de carga en Aspire Menu."
+  fi
 fi
 
 # ---------------------------------------------------------------------------

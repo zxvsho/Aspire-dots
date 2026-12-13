@@ -7,7 +7,7 @@ EXCLUDE_LIST="$FONTS_DIR/exclude.list"
 
 THEME_DIR="$HOME/.config/theme"
 FONT_CONF="$THEME_DIR/font.conf"
-ROFI_FONT="$HOME/.config/rofi/font.rasi"
+ROFI_FONT="$HOME/.config/rofi/fonts/font.rasi"
 
 FOOT_CONF="$HOME/.config/foot/foot.ini"
 GHOSTTY_CONF="$HOME/.config/ghostty/config"
@@ -17,7 +17,7 @@ RIO_CONF="$HOME/.config/rio/config.toml"
 MAKO_CONF="$HOME/.config/mako/config"
 ROFI_CONF="$HOME/.config/rofi/config.rasi"
 
-ROFI_THEME_SELECTOR="$HOME/.config/rofi/launchers/selector_menu/style.rasi"
+ROFI_THEME_SELECTOR="$HOME/.config/rofi/launchers/selector/style.rasi"
 
 mkdir -p "$THEME_DIR"
 touch "$EXCLUDE_LIST"
@@ -56,7 +56,7 @@ lista=$(printf "%s\n" "${familias[@]}" | sort -u)
 # ─── 2. Elegir familia ──────────────────────────────────
 familia=$(echo "$lista" | rofi -dmenu -i -p "Elige fuente (Nerd Font):" -theme "$ROFI_THEME_SELECTOR")
 
-if [[ -z "$familia" ]]; then bash "$HOME/.dots/aspire/aspire-menu/rofi_style_selector.sh"; exit 0; fi
+if [[ -z "$familia" ]]; then exit 0; fi
 
 font_mono="$familia"
 font_ui="$familia Propo"
@@ -190,15 +190,5 @@ if [[ -d "$HOME/.config/waybar" ]]; then
 WBEOF
     pkill -SIGUSR2 waybar 2>/dev/null
 fi
-
-for style_dir in ~/.config/rofi/powermenu/type1/style*/shared; do
-    if [[ -d "$style_dir" ]]; then
-        cat > "$style_dir/fonts.rasi" << FONTSEOF
-* {
-    font: "${FONT_UI} 10";
-}
-FONTSEOF
-    fi
-done
 
 notify-send "Fuente actualizada" "${familia} (Mono + Propo)" 2>/dev/null
