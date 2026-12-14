@@ -8,7 +8,7 @@
 | Texto, candado y cursor | `foreground` |
 | Borde del campo, botones enfocados y teclas F | `selected` |
 | Texto seleccionado | `selectedtext` |
-| Degradado del logo | `active` → `selected` |
+| Degradado del logo | `active` → `foreground` → `selected` |
 
 Para configurar la sincronización, ejecuta desde la cuenta cuyo tema
 quieres mostrar:

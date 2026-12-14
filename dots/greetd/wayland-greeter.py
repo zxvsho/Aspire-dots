@@ -243,14 +243,21 @@ class Login(Gtk.Application):
         self.caret_color = tuple(channel / 255 for channel in rgb(self.palette["foreground"]))
         self.logo_colors = LOGO_COLORS
         if palette:
-            start = rgb(palette["active"])
-            end = rgb(palette["selected"])
+            # active → foreground → selected: si active y selected coinciden
+            # (habitual en varios temas), el tramo central evita un degradado
+            # plano que haría invisible la animación.
+            anchors = [rgb(palette[name]) for name in ("active", "foreground", "selected")]
             steps = len(LOGO_COLORS) - 1
-            self.logo_colors = tuple(
-                tuple(round((low + (high - low) * step / steps) * 257)
-                      for low, high in zip(start, end, strict=True))
-                for step in range(steps + 1)
-            )
+            ramp = []
+            for step in range(steps + 1):
+                position = step / steps * (len(anchors) - 1)
+                index = min(int(position), len(anchors) - 2)
+                t = position - index
+                low, high = anchors[index], anchors[index + 1]
+                ramp.append(tuple(round((a + (b - a) * t) * 257)
+                                 for a, b in zip(low, high, strict=True)))
+            if len(set(ramp)) > 1:
+                self.logo_colors = tuple(ramp)
         logo = ASSETS / "aspire-logo.txt"
         if not logo.is_file():
             logo = ASSETS.parent / "assets" / "aspire-logo.txt"
