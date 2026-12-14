@@ -15,7 +15,6 @@ ttf-ms-fonts
 oh-my-posh-bin
 
 # Launchers
-sherlock-launcher-bin
 fsel-bin
 
 # Archivos
@@ -32,11 +31,6 @@ tubetui-bin
 peaclock
 lavat-git
 fetch-git
-
-# Mensajería / juegos
-vesktop
-anytype-bin
-steam-tui
 
 # MTP
 jmtpfs
