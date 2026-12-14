@@ -21,11 +21,13 @@ const LOGO: &str = r#"
 
 const TAGLINE: &str = "dotfiles · mangowm · aspire";
 const BATTERY_LIMIT: &str = "Límite de carga de batería";
+const CAMERA: &str = "Cámara (bloquear)";
 
 const ITEMS: &[&str] = &[
     "Apps",
     "Settings",
     BATTERY_LIMIT,
+    CAMERA,
     "Style",
     "Utils",
     "System",
@@ -101,15 +103,14 @@ fn main() -> io::Result<()> {
                             state.select(Some((i + 1) % ITEMS.len()));
                         }
                         KeyCode::Enter => {
-                            if state
-                                .selected()
-                                .is_some_and(|index| ITEMS[index] == BATTERY_LIMIT)
-                            {
-                                status = match open_battery_limit() {
-                                    Ok(()) => String::new(),
-                                    Err(error) => format!("Límite de carga: {error}"),
-                                };
-                            }
+                            let selected = state.selected().map(|index| ITEMS[index]);
+                            status = match selected {
+                                Some(BATTERY_LIMIT) => {
+                                    applet("battery-limit.sh", "Límite de carga")
+                                }
+                                Some(CAMERA) => applet("camera.sh", "Cámara"),
+                                _ => status,
+                            };
                         }
                         KeyCode::Char('q') | KeyCode::Esc => break,
                         _ => {}
@@ -124,22 +125,22 @@ fn main() -> io::Result<()> {
     Ok(())
 }
 
-fn open_battery_limit() -> io::Result<()> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("No se encuentra el directorio personal"))?;
-    let status = Command::new("bash")
-        .arg(home.join(".dots/scripts/rofi/applets/battery-limit.sh"))
+fn applet(script: &str, label: &str) -> String {
+    let home = std::env::var_os("HOME").map(PathBuf::from);
+    let Some(home) = home else {
+        return format!("{label}: no se encuentra el directorio personal");
+    };
+    let path = home.join(".dots/scripts/rofi/applets").join(script);
+    match Command::new("bash")
+        .arg(path)
         .stdin(Stdio::null())
         .stdout(Stdio::null())
         .stderr(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(
-            "El selector de batería terminó con un error",
-        ))
+        .status()
+    {
+        Ok(status) if status.success() => String::new(),
+        Ok(_) => format!("{label}: el selector terminó con un error"),
+        Err(error) => format!("{label}: {error}"),
     }
 }
 
