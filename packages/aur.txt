@@ -32,7 +32,6 @@ lavat-git
 
 # Mensajería / juegos
 vesktop
-hydra-launcher-bin
 anytype-bin
 steam-tui
 
