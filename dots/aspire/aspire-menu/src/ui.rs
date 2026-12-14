@@ -416,9 +416,9 @@ fn draw_list(
             Align::Center,
         );
 
-        // Indicador: ● activo, › submenú (o root), vacío si no.
+        // Indicador: • activo, › submenú (o root), vacío si no.
         let mark = if item.is_active {
-            "●"
+            "•"
         } else if item.is_submenu || at_root {
             "›"
         } else {
