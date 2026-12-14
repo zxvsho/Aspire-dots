@@ -56,20 +56,23 @@ ttf-iosevka-nerd
 # Compositor, barra y tema
 mangowm
 waybar
-matugen
 nwg-look
 gtk3
 gtk4
 gtk4-layer-shell
 gdk-pixbuf2
 
-# Terminales
+# Terminales (principal: kitty; secundaria: foot)
+kitty
 rio
 foot
 
 # Launchers
 fuzzel
 rofi
+
+# Navegador
+chromium
 
 # Notificaciones y sesión
 mako
@@ -114,6 +117,7 @@ ffmpegthumbnailer
 
 # Red
 iwd
+impala
 
 # Música
 mpd

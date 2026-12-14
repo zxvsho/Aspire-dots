@@ -22,7 +22,6 @@ fsel-bin
 zen-browser-bin
 
 # Multimedia
-limusic-bin
 cliamp-bin
 tubetui-bin
 
@@ -37,6 +36,3 @@ steam-tui
 
 # MTP
 jmtpfs
-
-# Red TUI
-impala
