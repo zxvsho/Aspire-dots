@@ -1,38 +1,31 @@
 /* aspire — Waybar theme: simple-bar (estilo inspirado en Omarchy)
- * Barra con fondo sólido del tema, texto e iconos en el color de acento
- * para notar claramente el cambio de tema.
+ * Los módulos usan el acento de la paleta; las alertas conservan sus colores.
  */
 
 @import url("file:///home/miguel/.config/theme-engine/current/colors.css");
 
 /* — Variables base desde theme-engine — */
-@define-color bg            @background;
 @define-color fg            @foreground;
 @define-color accent        @selected;
-@define-color accenttext    @selectedtext;
-@define-color surface       @background-alt;
-@define-color muted         @color8;
+/* Texto de los módulos: el color de texto del tema (claro), no el acento,
+   para que contraste bien sobre el fondo de la barra. */
+@define-color bar-text     @foreground;
 @define-color warning       @color5;
-@define-color ok            @color2;
 
-/* — Fondo de la barra: acento con opacidad baja (GTK no soporta alpha en @define-color,
-   se usa directamente en window#waybar) — */
-
-/* — Base: fondo sólido del tema, texto en acento — */
+/* — Base: el fondo de la ventana queda visible detrás de los módulos — */
 * {
-    background-color: @background;
-    color: @fg;
+    background-color: transparent;
+    color: @bar-text;
 
     border: none;
     border-radius: 0;
     min-height: 0;
-    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-family: "Aspire UI", "JetBrainsMono Nerd Font", monospace;
     font-size: 12px;
 }
 
 window#waybar {
     background-color: @background;
-    color: @fg;
 }
 
 .modules-left {
@@ -50,9 +43,9 @@ window#waybar {
     margin: 0 1.5px;
     min-width: 9px;
     background-color: transparent;
-    color: @fg;
+    color: @bar-text;
     opacity: 0.4;
-    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-family: "Aspire UI", "JetBrainsMono Nerd Font", monospace;
     font-size: 12px;
     font-weight: bold;
 }
@@ -63,12 +56,10 @@ window#waybar {
 
 #workspaces button:hover {
     background-color: alpha(@accent, 0.2);
-    color: @fg;
     opacity: 1;
 }
 
 #workspaces button.active {
-    color: @fg;
     opacity: 1;
 }
 
@@ -82,19 +73,17 @@ window#waybar {
     margin: 0 7.5px;
     font-size: 14px;
     font-weight: bold;
-    color: @fg;
 }
 
 /* — Separador retro fino — */
 #custom-sep {
-    color: @muted;
+    opacity: 0.6;
     margin: 0 3px;
     font-size: 12px;
 }
 
 /* — Día de la semana (Inglés) — */
 #custom-weekday {
-    color: @fg;
     font-weight: bold;
     margin-right: 5px;
 }
@@ -105,7 +94,6 @@ window#waybar {
 #privacy {
     margin: 0 6px;
     padding: 0;
-    color: @fg;
 }
 
 #privacy-item {
@@ -119,30 +107,22 @@ window#waybar {
 #mpris {
     font-weight: bold;
     margin: 0 7.5px;
-    color: @fg;
 }
 
 /* — Reloj — */
 #clock {
     font-weight: bold;
     margin-left: 0;
-    color: @fg;
 }
 
 /* — System Tray — */
 #tray {
     font-weight: bold;
     margin-right: 20px;
-    color: @fg;
 }
 
 #tray > .passive {
-    color: @fg;
     opacity: 0.5;
-}
-
-#tray > .active {
-    color: @fg;
 }
 
 #tray > .needs-update {
@@ -153,11 +133,9 @@ window#waybar {
 #network {
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
 }
 
 #network.disconnected {
-    color: @fg;
     opacity: 0.3;
 }
 
@@ -165,11 +143,9 @@ window#waybar {
 #bluetooth {
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
 }
 
 #bluetooth.connected {
-    color: @fg;
     opacity: 1;
 }
 
@@ -177,11 +153,9 @@ window#waybar {
 #pulseaudio {
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
 }
 
 #pulseaudio.muted {
-    color: @fg;
     opacity: 0.4;
 }
 
@@ -189,7 +163,6 @@ window#waybar {
 #backlight {
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
 }
 
 /* — CPU — */
@@ -197,7 +170,6 @@ window#waybar {
     min-width: 12px;
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
 }
 
 /* — Batería — */
@@ -205,11 +177,6 @@ window#waybar {
     min-width: 12px;
     font-weight: bold;
     margin: 0 10px;
-    color: @fg;
-}
-
-#battery.charging {
-    color: @fg;
 }
 
 #battery.warning {
@@ -231,7 +198,7 @@ tooltip {
     background-color: @background;
     color: @fg;
     border: none;
-    font-family: "JetBrainsMono Nerd Font", monospace;
+    font-family: "Aspire UI", "JetBrainsMono Nerd Font", monospace;
     font-size: 11px;
 }
 
