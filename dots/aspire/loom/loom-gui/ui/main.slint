@@ -523,7 +523,6 @@ export component MainWindow inherits Window {
                              hex: hex;
                              swatch-color: root.recent[index];
                              text-color: self.swatch-color.red * 0.2126 + self.swatch-color.green * 0.7152 + self.swatch-color.blue * 0.0722 > 0.55 ? black : white;
-                             selected: root.selected-hex == hex;
                              clicked => { root.ui-action(750 + index); }
                          }
                      }

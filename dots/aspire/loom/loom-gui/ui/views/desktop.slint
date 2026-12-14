@@ -100,7 +100,6 @@ export component DesktopView inherits Rectangle {
                 hex: hex;
                 swatch-color: root.recent-colors[index];
                 text-color: self.swatch-color.red * 0.2126 + self.swatch-color.green * 0.7152 + self.swatch-color.blue * 0.0722 > 0.55 ? black : white;
-                selected: root.draft == hex;
                 clicked => { root.draft = hex; }
             }
         }

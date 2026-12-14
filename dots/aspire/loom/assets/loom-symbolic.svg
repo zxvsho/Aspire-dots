@@ -1,4 +1,8 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <path fill="currentColor" fill-rule="evenodd" d="M4 4h120v120H4z M12 12h104v104H12z"/>
-  <path fill="currentColor" fill-rule="evenodd" d="M30 26h24v58h48v24H30z M30 38h24v5H30z M30 54h24v5H30z M30 70h24v5H30z M60 84h6v24h-6z M78 84h6v24h-6z M96 84h6v24h-6z"/>
+  <!-- LOOM simbólico: pantalla retro con una «L» tejida. -->
+  <g fill="currentColor" fill-rule="evenodd">
+    <path d="M4 4h120v120H4zm8 8v104h104V12z"/>
+    <path d="M28 26h27v45h45v27H28zm9 9v6h9v-6zm0 18v6h9v-6zm0 18v6h9v-6zM64 80h9v6h-9zm18 0h9v6h-9z"/>
+    <path d="M70 40h28v6H70zm28 0l6 3-6 3z"/>
+  </g>
 </svg>

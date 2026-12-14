@@ -750,11 +750,26 @@ impl AppState {
         if let Some(&slot) = self.palette.system.slots().get(self.selected_slot) {
             self.overrides.insert(slot.into(), color);
             self.palette.colors.insert(slot.into(), color);
-            self.recent.retain(|old| *old != color);
-            self.recent.insert(0, color);
-            self.recent.truncate(12);
+            self.remember_recent(color);
             self.status = format!("{slot} · {}", color.css_hex());
         }
+    }
+
+    /// La historia no debe llenarse con cada paso de un deslizador: guarda solo
+    /// tonos claramente distintos y conserva la posición de los que ya estaban.
+    fn remember_recent(&mut self, color: Rgb) {
+        let close = |other: &Rgb| {
+            let delta = |a: u8, b: u8| i32::from(a).abs_diff(i32::from(b));
+            delta(other.r, color.r).pow(2)
+                + delta(other.g, color.g).pow(2)
+                + delta(other.b, color.b).pow(2)
+                < 20 * 20
+        };
+        if self.recent.iter().any(close) {
+            return;
+        }
+        self.recent.insert(0, color);
+        self.recent.truncate(12);
     }
 
     fn edit(&self) -> Edit {
@@ -2669,5 +2684,22 @@ mod tests {
         assert_eq!(state.selected_color(), original);
         assert!(state.restore(true));
         assert_eq!(state.selected_color(), Some(replacement));
+    }
+
+    #[test]
+    fn recent_colors_ignore_near_duplicates_and_keep_their_position() {
+        let mut state = AppState::new();
+        state.selected_slot = 0;
+        state.edit_selected(Rgb::new(10, 20, 30));
+        // Un paso de deslizador casi idéntico no debe ocupar otra casilla.
+        state.edit_selected(Rgb::new(11, 21, 31));
+        assert_eq!(state.snapshot().recent, vec![Rgb::new(10, 20, 30)]);
+        state.edit_selected(Rgb::new(200, 100, 50));
+        // Volver a elegir uno existente no reordena la historia.
+        state.edit_selected(Rgb::new(10, 20, 30));
+        assert_eq!(
+            state.snapshot().recent,
+            vec![Rgb::new(200, 100, 50), Rgb::new(10, 20, 30)]
+        );
     }
 }
