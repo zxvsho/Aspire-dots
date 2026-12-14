@@ -1,7 +1,8 @@
 #!/usr/bin/env bash
-# Bloquea la cámara descargando su controlador UVC o la vuelve a habilitar.
-# El bloqueo es por software: mientras uvcvideo no esté cargado, ninguna
-# aplicación puede abrir /dev/video*. La lista negra lo mantiene tras reiniciar.
+# Bloquea la cámara por software o la vuelve a habilitar.
+# Desvincula las interfaces UVC y deja una lista negra del módulo: ninguna
+# aplicación puede abrir la cámara, aunque ya la tuviera abierta, y el bloqueo
+# se conserva tras reiniciar.
 set -u
 
 module=uvcvideo
@@ -9,8 +10,8 @@ blacklist=/etc/modprobe.d/aspire-camera.conf
 config_dir=${XDG_CONFIG_HOME:-$HOME/.config}
 rofi_theme="$config_dir/rofi/extra/camera-block/style.rasi"
 
-loaded() {
-    grep -q "^${module} " /proc/modules
+blocked() {
+    [[ -e "$blacklist" ]]
 }
 
 camera_devices() {
@@ -18,14 +19,12 @@ camera_devices() {
 }
 
 describe() {
-    if loaded; then
-        if camera_devices; then
-            printf '%s\n' 'Cámara disponible'
-        else
-            printf '%s\n' 'Controlador cargado, sin cámara conectada'
-        fi
-    else
+    if blocked; then
         printf '%s\n' 'Cámara bloqueada'
+    elif camera_devices; then
+        printf '%s\n' 'Cámara disponible'
+    else
+        printf '%s\n' 'Cámara no conectada'
     fi
 }
 
@@ -34,31 +33,42 @@ notify() {
     return 0
 }
 
+# Las interfaces de vídeo USB siguen en sysfs aunque uvcvideo las suelte, así
+# que se pueden volver a enlazar al desbloquear.
 apply() {
     local action=$1
     if [[ "$action" == block ]]; then
-        # Una sola autorización: deja la lista negra y descarga el módulo.
+        # Una sola autorización para escribir la lista negra y desvincular.
         pkexec /usr/bin/bash -c '
-            printf "%s\n" "blacklist uvcvideo" > /etc/modprobe.d/aspire-camera.conf &&
-            /usr/bin/modprobe -r uvcvideo
+            printf "%s\n" "blacklist uvcvideo" > /etc/modprobe.d/aspire-camera.conf || exit 1
+            for entry in /sys/bus/usb/devices/*:*/bInterfaceClass; do
+                [[ -r "$entry" && $(cat "$entry") == 0e ]] || continue
+                iface=${entry%/bInterfaceClass}; iface=${iface##*/}
+                [[ -e /sys/bus/usb/drivers/uvcvideo/$iface ]] &&
+                    printf "%s\n" "$iface" > /sys/bus/usb/drivers/uvcvideo/unbind 2>/dev/null
+            done
+            /usr/bin/modprobe -r uvcvideo 2>/dev/null
+            exit 0
         ' || return 1
     else
         pkexec /usr/bin/bash -c '
             rm -f /etc/modprobe.d/aspire-camera.conf
-            /usr/bin/modprobe uvcvideo
+            /usr/bin/modprobe uvcvideo 2>/dev/null
+            for entry in /sys/bus/usb/devices/*:*/bInterfaceClass; do
+                [[ -r "$entry" && $(cat "$entry") == 0e ]] || continue
+                iface=${entry%/bInterfaceClass}; iface=${iface##*/}
+                [[ -d /sys/bus/usb/drivers/uvcvideo ]] || break
+                [[ -e /sys/bus/usb/drivers/uvcvideo/$iface ]] ||
+                    printf "%s\n" "$iface" > /sys/bus/usb/drivers/uvcvideo/bind 2>/dev/null
+            done
+            exit 0
         ' || return 1
     fi
 }
 
 case "${1:-menu}" in
     menu)
-        if loaded && camera_devices; then
-            row=0
-        elif loaded; then
-            row=0
-        else
-            row=1
-        fi
+        if blocked; then row=1; else row=0; fi
         choice=$(printf '%s\n' 'Bloquear cámara' 'Desbloquear cámara' |
             rofi -theme "$rofi_theme" -dmenu -p 'Cámara' -mesg "$(describe)" \
                 -format i -no-custom -selected-row "$row") || exit 0
@@ -76,15 +86,15 @@ case "${1:-menu}" in
         ;;
     status)
         describe
-        loaded && exit 0
-        exit 1
+        blocked && exit 1
+        exit 0
         ;;
     block|unblock)
         apply "$1" || { printf '%s\n' 'No se confirmó el cambio.' >&2; exit 1; }
         describe
         ;;
     toggle)
-        if loaded; then apply block; else apply unblock; fi || exit 1
+        if blocked; then apply unblock; else apply block; fi || exit 1
         describe
         ;;
     *)

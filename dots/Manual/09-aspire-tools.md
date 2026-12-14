@@ -7,10 +7,11 @@ La opción **Límite de carga de batería** abre el selector Rofi. Consulta la
 [guía del límite de batería](16-limite-de-bateria.md) para usarlo, instalar
 el controlador o comprobar DKMS.
 
-La opción **Cámara (bloquear)** abre el menú para descargar el controlador
-`uvcvideo` y dejar la cámara inaccesible para cualquier aplicación, o volver a
-habilitarla. El bloqueo se conserva tras reiniciar mediante
-`/etc/modprobe.d/aspire-camera.conf`; el cambio pide autorización con Polkit.
+La opción **Cámara (bloquear)** abre el menú para desvincular la cámara y
+descargar su controlador `uvcvideo`, dejándola inaccesible para cualquier
+aplicación, o para volver a habilitarla. El bloqueo se conserva tras reiniciar
+mediante `/etc/modprobe.d/aspire-camera.conf`; el cambio pide autorización con
+Polkit.
 
 ## Temas de Waybar — sistema actualmente implementado
 
