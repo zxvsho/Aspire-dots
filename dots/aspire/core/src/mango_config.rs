@@ -1,7 +1,6 @@
 use anyhow::{Context, Result};
 use std::fs;
 use std::path::{Path, PathBuf};
-use std::time::{SystemTime, UNIX_EPOCH};
 
 #[derive(Debug, Clone, Copy)]
 pub struct ColorHex {
@@ -45,18 +44,6 @@ pub(crate) fn active_path() -> Result<PathBuf> {
     Ok(dir.join("config.toml"))
 }
 
-fn backup_path(path: &Path) -> PathBuf {
-    let stamp = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
-    let filename = path
-        .file_name()
-        .and_then(|name| name.to_str())
-        .unwrap_or("config");
-    path.with_file_name(format!("{filename}.bak-{stamp}"))
-}
-
 fn atomic_write(path: &Path, content: &str) -> Result<()> {
     let dir = path.parent().context("la ruta no tiene directorio padre")?;
     let temp = dir.join(format!(
@@ -82,7 +69,7 @@ fn replace_line(text: &str, key: &str, value: &str) -> String {
     out
 }
 
-fn write_conf(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
+fn write_conf(path: &Path, values: &[(&str, u32)]) -> Result<()> {
     let original = fs::read_to_string(path).unwrap_or_default();
     let mut out = original.clone();
     for (key, raw) in values {
@@ -90,12 +77,12 @@ fn write_conf(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
         out = replace_line(&out, key, &value);
     }
     if out != original {
-        write_colors(path, &out, backup)?;
+        atomic_write(path, &out)?;
     }
     Ok(())
 }
 
-fn write_toml(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
+fn write_toml(path: &Path, values: &[(&str, u32)]) -> Result<()> {
     let original =
         fs::read_to_string(path).with_context(|| format!("no se pudo leer {}", path.display()))?;
     let mut doc = original
@@ -139,27 +126,16 @@ fn write_toml(path: &Path, values: &[(&str, u32)], backup: bool) -> Result<()> {
 
     let updated = doc.to_string();
     if original != updated {
-        write_colors(path, &updated, backup)?;
+        atomic_write(path, &updated)?;
     }
     Ok(())
 }
 
-fn write_colors(path: &Path, content: &str, backup: bool) -> Result<()> {
-    if backup && path.exists() {
-        let backup = backup_path(path);
-        if !backup.exists() {
-            fs::copy(path, &backup)
-                .with_context(|| format!("no se pudo hacer backup de {}", path.display()))?;
-        }
-    }
-    atomic_write(path, content)
-}
-
 pub fn apply_mango_colors(values: &[(&str, u32)]) -> Result<()> {
-    apply_colors(values, true)
+    apply_colors(values)
 }
 
-pub(crate) fn apply_colors(values: &[(&str, u32)], backup: bool) -> Result<()> {
+pub(crate) fn apply_colors(values: &[(&str, u32)]) -> Result<()> {
     let path = active_path()?;
     let directory = path.parent().unwrap_or_else(|| Path::new("."));
     if !directory.exists() {
@@ -172,9 +148,9 @@ pub(crate) fn apply_colors(values: &[(&str, u32)], backup: bool) -> Result<()> {
         .map(|s| s.eq_ignore_ascii_case("toml"))
         .unwrap_or(false)
     {
-        write_toml(&path, values, backup)
+        write_toml(&path, values)
     } else {
-        write_conf(&path, values, backup)
+        write_conf(&path, values)
     }
 }
 

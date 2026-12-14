@@ -78,9 +78,17 @@ aspire_sync_repo() {
 
 aspire_install_repo_packages() {
   local file=$1
-  local -a pkgs=()
+  local -a pkgs=() pending=()
   mapfile -t pkgs < <(aspire_read_list "$file")
   ((${#pkgs[@]})) || return 0
+
+  # Pacman ya conoce los instalados: no hace falta volver a pedirlos.
+  mapfile -t pending < <(pacman -T "${pkgs[@]}" 2>/dev/null)
+  if ((${#pending[@]} == 0)); then
+    aspire_info "Paquetes oficiales ya instalados (${#pkgs[@]})."
+    return 0
+  fi
+  pkgs=("${pending[@]}")
 
   aspire_step "Paquetes oficiales (${#pkgs[@]})"
   if aspire_run sudo pacman -S --needed --noconfirm "${pkgs[@]}"; then
@@ -161,9 +169,17 @@ aspire_ensure_aur_helper() {
 
 aspire_install_aur_packages() {
   local file=$1 helper=$2
-  local -a pkgs=()
+  local -a pkgs=() pending=()
   mapfile -t pkgs < <(aspire_read_list "$file")
   ((${#pkgs[@]})) || return 0
+
+  # Los paquetes AUR también quedan en la base local de pacman.
+  mapfile -t pending < <(pacman -T "${pkgs[@]}" 2>/dev/null)
+  if ((${#pending[@]} == 0)); then
+    aspire_info "Paquetes AUR ya instalados (${#pkgs[@]})."
+    return 0
+  fi
+  pkgs=("${pending[@]}")
 
   aspire_step "Paquetes AUR (${#pkgs[@]}) con $helper"
   if aspire_run "$helper" -S --needed --noconfirm "${pkgs[@]}"; then
@@ -445,6 +461,10 @@ aspire_fetch_apps() {
     [[ -f "$bin" ]] || continue
     name="$(basename "$bin")"
     [[ "$filter" == "all" || "$name" == "$filter" ]] || continue
+    if [[ -x "$stage_dir/$name" ]] && cmp -s "$bin" "$stage_dir/$name"; then
+      found=1
+      continue
+    fi
     if install -Dm755 "$bin" "$stage_dir/$name"; then
       aspire_info "Descargado: $stage_dir/$name"
       found=1

@@ -2001,7 +2001,7 @@ fn apply_palette_transaction(
         }
         palette.write_files(engine)?;
         write_tinty_terminals_from_palette(palette)?;
-        crate::mango_config::apply_colors(&mango_configured_colors(palette)?, false)?;
+        crate::mango_config::apply_colors(&mango_configured_colors(palette)?)?;
         palette.apply_mako()?;
         if let Some(journal) = render_templates_deferred(&palette.template_tokens())? {
             transaction.attach_render(journal);

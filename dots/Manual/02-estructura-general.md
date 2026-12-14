@@ -164,9 +164,9 @@ utilidades que llaman los atajos. Los antiguos `config.conf`, `bind.conf`,
 TOML. Si quedaban en `~/.config/mango`, Mango los prefiere sobre los TOML; el
 instalador los aparta a `~/.aspire-backup/mango-conf-*`.
 
-`aspire-core` actualiza los colores de `config.toml` y deja copias de
-seguridad `config.toml.bak-<marca>` antes de escribir. Están ignoradas por
-Git y no son configuración activa.
+`aspire-core` actualiza los colores de `config.toml` en el sitio con una
+escritura atómica: no deja copias `.bak`. El historial queda en Git y en las
+copias de `install.sh`.
 
 Para validar y recargar:
 
@@ -273,7 +273,6 @@ mano.
 | `~/.config/rofi/powermenu_activo` | `style3` | Style → Powermenu |
 | `~/.config/rofi/applets/shared/theme.bash` | `style="$HOME/.config/rofi/applets/style1.rasi"` | Style → Applets |
 | `~/.config/waybar/current` | `simple-bar` | Selector de Waybar |
-| `~/.config/mango/config.toml.bak-*` | copia con marca de tiempo | `aspire-core` antes de escribir colores |
 
 Estos archivos no se editan a mano ni se versionan (salvo los respaldos de
 `theme-engine/colors.*` que sí están en el repositorio).
