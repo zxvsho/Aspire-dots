@@ -75,8 +75,7 @@ impl Default for ThemeColors {
     }
 }
 
-static COLORS: std::sync::Mutex<ThemeColors> =
-    std::sync::Mutex::new(ThemeColors::DEFAULT);
+static COLORS: std::sync::Mutex<ThemeColors> = std::sync::Mutex::new(ThemeColors::DEFAULT);
 
 /// Colores actuales del tema (copia). Baratos de obtener.
 pub fn theme_colors() -> ThemeColors {
@@ -103,8 +102,7 @@ pub fn reload_theme_colors() -> bool {
                 parse_color(&text, "background-alt").unwrap_or(next.background_alt);
             next.foreground = parse_color(&text, "foreground").unwrap_or(next.foreground);
             next.selected = parse_color(&text, "selected").unwrap_or(next.selected);
-            next.selectedtext =
-                parse_color(&text, "selectedtext").unwrap_or(next.selectedtext);
+            next.selectedtext = parse_color(&text, "selectedtext").unwrap_or(next.selectedtext);
             next.active = parse_color(&text, "active").unwrap_or(next.active);
             next.urgent = parse_color(&text, "urgent").unwrap_or(next.urgent);
         }
@@ -125,7 +123,9 @@ pub fn reload_theme_colors() -> bool {
 fn parse_color(text: &str, key: &str) -> Option<Rgba> {
     for line in text.lines() {
         let line = line.trim();
-        let Some(rest) = line.strip_prefix(key) else { continue };
+        let Some(rest) = line.strip_prefix(key) else {
+            continue;
+        };
         let rest = rest.trim_start().strip_prefix(':')?;
         let value = rest.trim().trim_end_matches(';').trim();
         let hex = value.strip_prefix('#')?;

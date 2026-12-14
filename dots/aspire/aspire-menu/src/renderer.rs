@@ -18,14 +18,7 @@ use tiny_skia::{
 ///
 /// `cosmic-text` entrega la cobertura del glifo en el canal alfa; aquí se
 /// compone píxel a píxel sin salir de `tiny-skia`.
-pub fn blend_rect(
-    pixmap: &mut PixmapMut<'_>,
-    x: i32,
-    y: i32,
-    w: u32,
-    h: u32,
-    color: CosmicColor,
-) {
+pub fn blend_rect(pixmap: &mut PixmapMut<'_>, x: i32, y: i32, w: u32, h: u32, color: CosmicColor) {
     let (sr, sg, sb, sa) = color.as_rgba_tuple();
     if sa == 0 || w == 0 || h == 0 {
         return;
@@ -119,7 +112,13 @@ pub fn fill_round_rect(
     let mut paint = Paint::default();
     paint.set_color(color);
     paint.anti_alias = true;
-    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+    pixmap.fill_path(
+        &path,
+        &paint,
+        FillRule::Winding,
+        Transform::identity(),
+        None,
+    );
 }
 
 pub fn stroke_round_rect(
@@ -138,14 +137,7 @@ pub fn stroke_round_rect(
     stroke_path(pixmap, &path, width, color);
 }
 
-pub fn fill_rect(
-    pixmap: &mut PixmapMut<'_>,
-    x: f32,
-    y: f32,
-    w: f32,
-    h: f32,
-    color: Color,
-) {
+pub fn fill_rect(pixmap: &mut PixmapMut<'_>, x: f32, y: f32, w: f32, h: f32, color: Color) {
     let Some(rect) = Rect::from_xywh(x, y, w, h) else {
         return;
     };

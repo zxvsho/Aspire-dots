@@ -36,7 +36,7 @@ if [[ ${1:-} == --departure || ${1:-} == --meslo || ${1:-} == --iosevka ]]; then
             install -Dm644 "$file" "$installed/${file##*/}" || exit 1
         done
         fc-cache -f "$installed" || exit 1
-    elif ! fc-list : family | grep -qi "^$familia"; then
+    elif ! grep -qi "^$familia" <<< "$(fc-list : family)"; then
         notify-send "Fuentes" "Instala $familia (paquete de Nerd Fonts)." 2>/dev/null
         exit 1
     fi

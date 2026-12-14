@@ -9,7 +9,7 @@
 //!   Cada fila: icono 24px, etiqueta, ruta (derecha, 11px, 60% opacidad), indicador.
 
 use cosmic_text::{Align, Weight};
-use tiny_skia::{PixmapMut};
+use tiny_skia::PixmapMut;
 
 use crate::menu::{ActionType, AppState, MenuItem, MenuTree, parent_path};
 use crate::renderer;
@@ -68,7 +68,6 @@ impl UiState {
 
     /// Items visibles según la navegación o la búsqueda activa.
     pub fn visible_items(&mut self) -> Vec<MenuItem> {
-        let q = self.query.to_lowercase();
         if self.query.is_empty() {
             self.app.search_mode = false;
             self.app.search_query.clear();
@@ -417,12 +416,38 @@ fn draw_list(
             Align::Center,
         );
 
-        // Etiqueta.
-        let label_x = icon_x + 24.0 + 10.0;
-        let label_w = row.w - (label_x - row.x) - 60.0;
+        // Indicador: ✓ activo, › submenú (o root), vacío si no.
+        let mark = if item.is_active {
+            "✓"
+        } else if item.is_submenu || at_root {
+            "›"
+        } else {
+            ""
+        };
+        let mark_w = if mark.is_empty() { 0.0 } else { 16.0 };
+
+        // Ruta (solo en modo búsqueda).
+        let path = if query_empty {
+            String::new()
+        } else {
+            parent_path(&state.app, item)
+        };
+        let path_w = if path.is_empty() {
+            0.0
+        } else {
+            text.width(&path, theme::FONT_PATH, Weight::NORMAL)
+        };
+
+        // Etiqueta: reserva el ancho real de la ruta y del indicador y recorta
+        // con puntos suspensivos, para que el texto en negrita de la fila
+        // seleccionada no se cruce con ellos.
+        let label_x = icon_x + 24.0 + 12.0;
+        let right_reserve = 12.0 + mark_w + if path_w > 0.0 { path_w + 12.0 } else { 0.0 };
+        let label_w = (row.w - (label_x - row.x) - right_reserve).max(24.0);
+        let label = text.fit_head(&item.label, theme::FONT_LABEL, weight, label_w);
         text.draw(
             pixmap,
-            &item.label,
+            &label,
             label_x,
             row.y + line_top(row.h, theme::FONT_LABEL),
             theme::FONT_LABEL,
@@ -432,39 +457,21 @@ fn draw_list(
             Align::Left,
         );
 
-        // Ruta (solo en modo búsqueda).
-        if !query_empty {
-            let path = parent_path(&state.app, item);
-            if !path.is_empty() {
-                let path_w = text.width(&path, theme::FONT_PATH, Weight::NORMAL);
-                let ind_w = if item.is_active || (item.is_submenu || at_root) {
-                    16.0
-                } else {
-                    0.0
-                };
-                let path_x = row.right() - 12.0 - ind_w - 10.0 - path_w;
-                text.draw(
-                    pixmap,
-                    &path,
-                    path_x,
-                    row.y + line_top(row.h, theme::FONT_PATH),
-                    theme::FONT_PATH,
-                    Weight::NORMAL,
-                    rgba(with_alpha(colors.foreground, 0.6)),
-                    Some(path_w + 4.0),
-                    Align::Left,
-                );
-            }
+        if !path.is_empty() {
+            let path_x = row.right() - 12.0 - mark_w - 12.0 - path_w;
+            text.draw(
+                pixmap,
+                &path,
+                path_x,
+                row.y + line_top(row.h, theme::FONT_PATH),
+                theme::FONT_PATH,
+                Weight::NORMAL,
+                rgba(with_alpha(colors.foreground, 0.6)),
+                Some(path_w + 4.0),
+                Align::Left,
+            );
         }
 
-        // Indicador: ✓ activo, › submenú (o root), vacío si no.
-        let mark = if item.is_active {
-            "✓"
-        } else if item.is_submenu || at_root {
-            "›"
-        } else {
-            ""
-        };
         if !mark.is_empty() {
             text.draw(
                 pixmap,
@@ -608,11 +615,13 @@ settings_monitors = { type = "spawn", cmd = "echo monitors" }
             ui.push_char(ch);
         }
         assert!(ui.items.is_empty());
-        assert_eq!(ui.height, theme::HEADER_H + theme::ROW_PAD_Y + theme::LIST_BOTTOM_PAD);
+        assert_eq!(
+            ui.height,
+            theme::HEADER_H + theme::ROW_PAD_Y + theme::LIST_BOTTOM_PAD
+        );
 
         // Borrar la búsqueda: vuelve a la altura raíz.
         assert!(ui.clear_query());
         assert_eq!(ui.height, h_root);
     }
-
 }

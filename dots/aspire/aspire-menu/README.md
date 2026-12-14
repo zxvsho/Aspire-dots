@@ -44,7 +44,8 @@ JetBrainsMono Nerd Font que la versión GTK4 retirada — con una huella de recu
 - Sesión Wayland con `zwlr_layer_shell_v1` (MangoWC, Sway, Hyprland…).
   Sin él, el binario sale con un error claro.
 - JetBrainsMono Nerd Font en `/usr/share/fonts/TTF/` (fallback: escaneo del sistema).
-- `menu.toml` en `$ASPIRE_MENU_CONFIG` o `$HOME/.config/rofi-menu/menu.toml`
+- `menu.toml` en `$ASPIRE_MENU_CONFIG` o `~/.dots/aspire/aspire-menu/menu.toml`
+  (compatibilidad: `~/.config/rofi-menu/menu.toml`). Valídalo con `aspire-menu --check`.
   (mismo comportamiento que el menú real).
 
 ## Compilar y desplegar

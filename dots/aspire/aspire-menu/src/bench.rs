@@ -8,11 +8,11 @@ use std::time::Instant;
 
 use tiny_skia::PixmapMut;
 
+use crate::menu::MenuTree;
 use crate::renderer;
 use crate::text::TextEngine;
 use crate::theme;
 use crate::ui::{self, UiState};
-use crate::menu::MenuTree;
 
 pub fn run(frames: u32) {
     let frames = frames.max(1);

@@ -8,7 +8,7 @@
 //! - Búsqueda difusa (fuzzy) con ranking simple.
 //! - Toggle states persistidos en `~/.config/color-engine/active` etc.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::PathBuf;
 
 use serde::{Deserialize, Serialize};
@@ -20,14 +20,18 @@ use serde::{Deserialize, Serialize};
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct MenuTree {
     pub levels: HashMap<String, LevelConfig>,
+    #[serde(default)]
     pub actions: HashMap<String, ActionConfig>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct LevelConfig {
     pub prompt: String,
+    #[serde(default)]
     pub data: String,
+    #[serde(default)]
     pub parent: String,
+    #[serde(default)]
     pub items: Vec<MenuItemConfig>,
 }
 
@@ -36,6 +40,7 @@ pub struct MenuItemConfig {
     #[serde(rename = "type")]
     pub item_type: String,
     pub label: String,
+    #[serde(default)]
     pub icon: String,
     #[serde(default)]
     pub target: String,
@@ -56,19 +61,105 @@ pub struct ActionConfig {
 
 impl MenuTree {
     /// Carga desde `menu.toml`. Con `None` usa `ASPIRE_MENU_CONFIG` o
-    /// `$HOME/.config/rofi-menu/menu.toml` (como el menú real).
+    /// `$HOME/.dots/aspire/aspire-menu/menu.toml`; acepta la ruta antigua como respaldo.
     pub fn load(path: Option<&str>) -> Result<Self, String> {
         let path = path.map(PathBuf::from).unwrap_or_else(|| {
             if let Some(p) = std::env::var_os("ASPIRE_MENU_CONFIG") {
                 return PathBuf::from(p);
             }
-            let home = std::env::var_os("HOME").map(PathBuf::from);
-            home.map(|h| h.join(".config/rofi-menu/menu.toml"))
-                .unwrap_or_else(|| PathBuf::from(".config/rofi-menu/menu.toml"))
+            let home = PathBuf::from(std::env::var_os("HOME").unwrap_or_else(|| ".".into()));
+            let current = home.join(".dots/aspire/aspire-menu/menu.toml");
+            let config = std::env::var_os("XDG_CONFIG_HOME")
+                .map(PathBuf::from)
+                .unwrap_or_else(|| home.join(".config"));
+            let legacy = config.join("rofi-menu/menu.toml");
+            if !current.exists() && legacy.is_file() {
+                legacy
+            } else {
+                current
+            }
         });
         let content = std::fs::read_to_string(&path)
             .map_err(|e| format!("No se pudo leer {}: {}", path.display(), e))?;
-        toml::from_str(&content).map_err(|e| format!("Error parseando {}: {}", path.display(), e))
+        let mut tree: Self =
+            toml::from_str(&content).map_err(|e| format!("{}: {e}", path.display()))?;
+        tree.validate()
+            .map_err(|e| format!("{}: {e}", path.display()))?;
+        if tree.actions.contains_key("tools_battery_limit") && !acer_battery_available() {
+            tree.actions.remove("tools_battery_limit");
+            for level in tree.levels.values_mut() {
+                level.items.retain(|item| {
+                    item.item_type != "action" || item.action != "tools_battery_limit"
+                });
+            }
+        }
+        Ok(tree)
+    }
+
+    fn validate(&self) -> Result<(), String> {
+        if !self.levels.contains_key("root") {
+            return Err("falta el nivel [levels.root]".into());
+        }
+        for (name, action) in &self.actions {
+            match action.action_type.as_str() {
+                "spawn" if !action.cmd.trim().is_empty() => {}
+                "internal" if matches!(action.cmd.trim(), "reload" | "quit") => {}
+                _ => {
+                    return Err(format!(
+                        "actions.{name}: usa spawn con un comando, o internal con reload/quit"
+                    ));
+                }
+            }
+        }
+        for (name, level) in &self.levels {
+            if !level.parent.is_empty() && !self.levels.contains_key(&level.parent) {
+                return Err(format!(
+                    "levels.{name}: no existe el padre «{}»",
+                    level.parent
+                ));
+            }
+            for item in &level.items {
+                let location = format!("levels.{name} → {}", item.label);
+                match item.item_type.as_str() {
+                    "submenu" if !self.levels.contains_key(&item.target) => {
+                        return Err(format!("{location}: no existe [levels.{}]", item.target));
+                    }
+                    "action" if !self.actions.contains_key(&item.action) => {
+                        return Err(format!("{location}: no existe actions.{}", item.action));
+                    }
+                    "submenu" | "action" | "toggle" => {}
+                    other => return Err(format!("{location}: tipo desconocido «{other}»")),
+                }
+            }
+        }
+        let mut visiting = HashSet::new();
+        let mut checked = HashSet::new();
+        for name in self.levels.keys() {
+            self.check_submenus(name, &mut visiting, &mut checked)?;
+        }
+        Ok(())
+    }
+
+    fn check_submenus<'a>(
+        &'a self,
+        name: &'a str,
+        visiting: &mut HashSet<&'a str>,
+        checked: &mut HashSet<&'a str>,
+    ) -> Result<(), String> {
+        if checked.contains(name) {
+            return Ok(());
+        }
+        if !visiting.insert(name) {
+            return Err(format!("levels.{name}: los submenús forman un ciclo"));
+        }
+        for item in &self.levels[name].items {
+            if item.item_type == "submenu" {
+                self.check_submenus(&item.target, visiting, checked)?;
+            }
+        }
+        visiting.remove(name);
+        checked.insert(name);
+        Ok(())
     }
 
     pub fn get_level(&self, name: &str) -> Option<&LevelConfig> {
@@ -78,6 +169,23 @@ impl MenuTree {
     pub fn get_action(&self, name: &str) -> Option<&ActionConfig> {
         self.actions.get(name)
     }
+}
+
+fn acer_battery_available() -> bool {
+    let state = std::env::var_os("XDG_STATE_HOME")
+        .filter(|path| !path.is_empty())
+        .map(PathBuf::from)
+        .or_else(|| std::env::var_os("HOME").map(|home| PathBuf::from(home).join(".local/state")));
+    if state.is_some_and(|dir| dir.join("aspire/hide-acer-battery").exists()) {
+        return false;
+    }
+
+    [
+        "/sys/bus/wmi/drivers/acer-wmi-battery/health_mode",
+        "/sys/module/acer_battery_wmi/drivers/platform:acer_battery_wmi/acer_battery_wmi/acer_battery/health_mode",
+    ]
+    .iter()
+    .any(|path| std::fs::read_to_string(path).is_ok_and(|value| matches!(value.trim(), "0" | "1")))
 }
 
 // -----------------------------------------------------------------------------
@@ -332,7 +440,8 @@ impl AppState {
                 });
 
                 if item.item_type == "submenu" {
-                    let target_prompt = self.tree.get_level(&item.target).map(|l| l.prompt.as_str());
+                    let target_prompt =
+                        self.tree.get_level(&item.target).map(|l| l.prompt.as_str());
                     let child_prefix = if target_prompt == Some(item.label.as_str()) {
                         new_prefix.clone()
                     } else {
@@ -354,8 +463,6 @@ impl AppState {
             &self.filtered_items
         }
     }
-
-
 
     pub fn toggle(&mut self, key: String, on_value: String) {
         self.toggle_states.toggle(key, on_value);

@@ -19,10 +19,10 @@ use smithay_client_toolkit::seat::keyboard::{
 };
 use smithay_client_toolkit::seat::pointer::{PointerEvent, PointerEventKind, PointerHandler};
 use smithay_client_toolkit::seat::{Capability, SeatHandler, SeatState};
+use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shell::wlr_layer::{
     LayerShell, LayerShellHandler, LayerSurface, LayerSurfaceConfigure, SurfaceKind,
 };
-use smithay_client_toolkit::shell::WaylandSurface;
 use smithay_client_toolkit::shm::slot::SlotPool;
 use smithay_client_toolkit::shm::{Shm, ShmHandler};
 use smithay_client_toolkit::{delegate_dispatch2, delegate_registry};
@@ -30,11 +30,11 @@ use tiny_skia::PixmapMut;
 
 use crate::input::{self, Action};
 use crate::layer_shell;
+use crate::menu;
 use crate::renderer;
 use crate::text::TextEngine;
 use crate::theme;
 use crate::ui::{self, Hit, UiState};
-use crate::menu;
 
 const BTN_LEFT: u32 = 0x110;
 
@@ -50,9 +50,10 @@ pub fn run() -> Result<(), String> {
         .map_err(|error| format!("No se pudo leer el registro de Wayland: {error}"))?;
     let qh = event_queue.handle();
 
-    let has_layer_shell = globals
-        .contents()
-        .with_list(|list| list.iter().any(|global| global.interface == "zwlr_layer_shell_v1"));
+    let has_layer_shell = globals.contents().with_list(|list| {
+        list.iter()
+            .any(|global| global.interface == "zwlr_layer_shell_v1")
+    });
     if !has_layer_shell {
         return Err(
             "El compositor no ofrece zwlr_layer_shell_v1 (wlr-layer-shell).\n\
@@ -66,11 +67,10 @@ pub fn run() -> Result<(), String> {
         .map_err(|error| format!("wl_compositor no está disponible: {error}"))?;
     let layer_shell = LayerShell::bind(&globals, &qh)
         .map_err(|error| format!("No se pudo usar zwlr_layer_shell_v1: {error}"))?;
-    let shm = Shm::bind(&globals, &qh)
-        .map_err(|error| format!("wl_shm no está disponible: {error}"))?;
+    let shm =
+        Shm::bind(&globals, &qh).map_err(|error| format!("wl_shm no está disponible: {error}"))?;
 
-    let tree = menu::MenuTree::load(None)
-        .map_err(|e| format!("No pude cargar menu.toml: {e}"))?;
+    let tree = menu::MenuTree::load(None).map_err(|e| format!("No pude cargar menu.toml: {e}"))?;
     // Cargar la paleta una vez al arrancar (el vigilante la refrescará en vivo).
     theme::reload_theme_colors();
     let initial = UiState::new(tree);
@@ -253,7 +253,11 @@ fn wait_for_events(
     // Repetición de tecla: único timeout posible del poll.
     let timeout = app
         .next_timer_deadline()
-        .map(|d| d.saturating_duration_since(Instant::now()).as_millis().min(i32::MAX as u128) as i32)
+        .map(|d| {
+            d.saturating_duration_since(Instant::now())
+                .as_millis()
+                .min(i32::MAX as u128) as i32
+        })
         .unwrap_or(-1);
 
     let Some(guard) = event_queue.prepare_read() else {
@@ -267,7 +271,11 @@ fn wait_for_events(
 
     let wfd = guard.connection_fd().as_raw_fd();
     let mut pfds = [
-        libc::pollfd { fd: wfd, events: libc::POLLIN, revents: 0 },
+        libc::pollfd {
+            fd: wfd,
+            events: libc::POLLIN,
+            revents: 0,
+        },
         libc::pollfd {
             fd: app.color_watch.unwrap_or(-1),
             events: libc::POLLIN | libc::POLLERR | libc::POLLHUP,
@@ -285,7 +293,8 @@ fn wait_for_events(
                 .dispatch_pending(app)
                 .map_err(|error| format!("Error en el bucle de eventos Wayland: {error}"))?;
         }
-        if pfds[1].fd >= 0 && (pfds[1].revents & (libc::POLLIN | libc::POLLERR | libc::POLLHUP)) != 0
+        if pfds[1].fd >= 0
+            && (pfds[1].revents & (libc::POLLIN | libc::POLLERR | libc::POLLHUP)) != 0
         {
             if app.drain_color_watch() {
                 app.dirty = true;
@@ -341,7 +350,9 @@ fn repeat_gap(info: &RepeatInfo) -> Option<Duration> {
     match info {
         RepeatInfo::Disable => None,
         RepeatInfo::Repeat { rate, .. } if rate.get() == 0 => None,
-        RepeatInfo::Repeat { rate, .. } => Some(Duration::from_micros(1_000_000 / rate.get() as u64)),
+        RepeatInfo::Repeat { rate, .. } => {
+            Some(Duration::from_micros(1_000_000 / rate.get() as u64))
+        }
     }
 }
 
@@ -611,7 +622,6 @@ impl App {
             self.dirty = true;
         }
     }
-
 }
 
 impl CompositorHandler for App {
@@ -778,7 +788,8 @@ impl SeatHandler for App {
         }
     }
 
-    fn remove_seat(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _seat: wl_seat::WlSeat) {}
+    fn remove_seat(&mut self, _conn: &Connection, _qh: &QueueHandle<Self>, _seat: wl_seat::WlSeat) {
+    }
 }
 
 impl KeyboardHandler for App {
@@ -898,8 +909,7 @@ impl PointerHandler for App {
             }
 
             match event.kind {
-                PointerEventKind::Enter { .. }
-                | PointerEventKind::Motion { .. } => {
+                PointerEventKind::Enter { .. } | PointerEventKind::Motion { .. } => {
                     self.update_hover(event.position.0, event.position.1);
                 }
                 PointerEventKind::Leave { .. } => {

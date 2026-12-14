@@ -178,13 +178,7 @@ mod tests {
             ctrl: true,
             ..Modifiers::default()
         };
-        assert_eq!(
-            translate(&key(Keysym::u, Some("u")), &ctrl),
-            Action::Clear
-        );
-        assert_eq!(
-            translate(&key(Keysym::a, Some("a")), &ctrl),
-            Action::None
-        );
+        assert_eq!(translate(&key(Keysym::u, Some("u")), &ctrl), Action::Clear);
+        assert_eq!(translate(&key(Keysym::a, Some("a")), &ctrl), Action::None);
     }
 }

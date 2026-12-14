@@ -1,13 +1,11 @@
 //! Carga de fuentes y dibujo de texto con `cosmic-text`.
 //!
-//! Igual que el `aspire-menu` real, todo el texto usa "JetBrainsMono Nerd Font":
-//! así las etiquetas y los iconos PUA rinden con la misma fuente. Para que el
-//! arranque sea rápido no se escanea fontconfig; se cargan unas pocas rutas
-//! conocidas y se registra la primera familia Nerd Font encontrada.
+//! Carga la fuente global si está configurada y usa JetBrainsMono Nerd Font
+//! como alternativa para conservar los iconos del menú.
 
 use cosmic_text::{
-    Align, Attrs, Buffer, Color as CosmicColor, Family, FontSystem, Metrics, Shaping,
-    SwashCache, Weight,
+    Align, Attrs, Buffer, Color as CosmicColor, Family, FontSystem, Metrics, Shaping, SwashCache,
+    Weight, Wrap,
 };
 use tiny_skia::PixmapMut;
 
@@ -22,6 +20,13 @@ pub struct TextEngine {
 impl TextEngine {
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
+        if let Some(family) = aspire_graph::text::TextEngine::load_global_font(&mut db) {
+            db.set_sans_serif_family(family);
+            return Self {
+                font_system: FontSystem::new_with_locale_and_db("es-ES".to_string(), db),
+                cache: SwashCache::new(),
+            };
+        }
         let mut loaded = 0usize;
 
         for path in theme::FONT_CANDIDATES {
@@ -48,9 +53,9 @@ impl TextEngine {
         let family = db
             .faces()
             .find_map(|face| {
-                face.families.iter().find_map(|(name, _)| {
-                    (name == theme::FONT_FAMILY).then(|| name.clone())
-                })
+                face.families
+                    .iter()
+                    .find_map(|(name, _)| (name == theme::FONT_FAMILY).then(|| name.clone()))
             })
             .unwrap_or_else(|| {
                 db.faces()
@@ -69,10 +74,12 @@ impl TextEngine {
     }
 
     fn attrs(weight: Weight) -> Attrs<'static> {
-        Attrs::new().family(Family::Name(theme::FONT_FAMILY)).weight(weight)
+        Attrs::new().family(Family::SansSerif).weight(weight)
     }
 
     /// Dibuja una línea de texto. `y` es el borde superior de la caja de línea.
+    /// No parte el texto en varias líneas: el ancho disponible se gestiona
+    /// recortando antes con `fit_head`/`fit_tail`.
     #[allow(clippy::too_many_arguments)]
     pub fn draw(
         &mut self,
@@ -92,6 +99,7 @@ impl TextEngine {
 
         let metrics = Metrics::new(size, size * 1.3);
         let mut buffer = Buffer::new(&mut self.font_system, metrics);
+        buffer.set_wrap(Wrap::None);
         buffer.set_size(max_width, None);
 
         let attrs = Self::attrs(weight);
@@ -124,6 +132,26 @@ impl TextEngine {
         buffer.shape_until_scroll(&mut self.font_system, false);
 
         buffer.layout_runs().next().map_or(0.0, |run| run.line_w)
+    }
+
+    /// Recorta el final del texto para que quepa, mostrando el inicio.
+    pub fn fit_head(&mut self, text: &str, size: f32, weight: Weight, max_width: f32) -> String {
+        if max_width <= 0.0 {
+            return String::new();
+        }
+        if self.width(text, size, weight) <= max_width {
+            return text.to_string();
+        }
+
+        let chars: Vec<char> = text.chars().collect();
+        for end in (1..chars.len()).rev() {
+            let mut candidate: String = chars[..end].iter().collect();
+            candidate.push('…');
+            if self.width(&candidate, size, weight) <= max_width {
+                return candidate;
+            }
+        }
+        "…".to_string()
     }
 
     /// Recorta el inicio del texto para que quepa, mostrando el final.
