@@ -18,6 +18,9 @@ oh-my-posh-bin
 sherlock-launcher-bin
 fsel-bin
 
+# Archivos
+favnyr-bin
+
 # Navegador
 zen-browser-bin
 
@@ -28,6 +31,7 @@ tubetui-bin
 # Utilidades
 peaclock
 lavat-git
+fetch-git
 
 # Mensajería / juegos
 vesktop

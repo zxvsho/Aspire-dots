@@ -57,6 +57,7 @@ ttf-iosevka-nerd
 mangowm
 waybar
 nwg-look
+papirus-icon-theme
 gtk3
 gtk4
 gtk4-layer-shell
