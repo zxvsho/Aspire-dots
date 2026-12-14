@@ -1,0 +1,20 @@
+# Campos que muestra fetch, en orden.
+os
+host
+kernel
+uptime
+packages
+shell
+display
+wm
+terminal
+cpu
+gpu
+memory
+disk
+battery
+ip
+
+# Apariencia
+separator=─
+shading_mode=ascii

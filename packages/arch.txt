@@ -98,8 +98,9 @@ fastfetch
 zsh-autosuggestions
 zsh-syntax-highlighting
 
-# Fondos (backend por defecto de aspire-bg)
+# Fondos: backend por defecto y selector de carpetas
 swaybg
+zenity
 
 # Utilidades
 android-tools

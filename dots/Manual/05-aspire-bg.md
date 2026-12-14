@@ -1,8 +1,8 @@
 # Aspire BG: selector de fondos y temas
 
 Aspire BG es el selector de fondos de pantalla del entorno Aspire. Permite
-aplicar imágenes o vídeos, mantener asignaciones distintas por monitor y navegar
-por una vista de carrusel. También puede crear o aplicar esquemas Tinty y
+aplicar imágenes o vídeos, mantener asignaciones distintas por monitor y explorar
+los fondos en cuatro vistas. También puede crear o aplicar esquemas Tinty y
 reaplicar la paleta activa. El componente de interfaz usa Relm4 0.11 sobre
 GTK4 y layer-shell para Wayland.
 
@@ -12,20 +12,14 @@ Ejecuta `aspire-bg` o ábrelo desde Aspire Menu. La aplicación conserva su
 configuración entre ejecuciones y, al aplicar un fondo, permanece abierta en la
 cuadrícula local.
 
-La aplicación tiene dos fuentes de fondos:
-
-- **Local**: archivos de una carpeta elegida con el botón **Folder**. El
-  selector de carpetas lo proporciona `aspire-files`.
-- **Wallhaven**: búsqueda en línea, disponible solo si Aspire BG se compiló
-  con la característica `wallhaven`.
-
-La búsqueda de texto está en Wallhaven; el modo local muestra una selección
-de la carpeta y permite cambiarla, ordenarla y actualizarla desde la barra.
+Aspire BG trabaja con archivos locales. En **Options → Folder**, Zenity abre
+el selector centrado y flotante en Mango. El selector muestra una muestra de
+la carpeta; puedes ordenarla o actualizarla desde la barra.
 
 ## Modo local
 
-La cuadrícula muestra hasta 40 fondos de la carpeta configurada, en tres
-columnas. Acepta imágenes PNG, JPEG, WebP, BMP y GIF, además de vídeos MP4,
+La selección muestra hasta 40 fondos de la carpeta configurada. Acepta
+imágenes PNG, JPEG, WebP, BMP y GIF, además de vídeos MP4,
 M4V, WebM, MKV, MOV, AVI y OGV. La vista previa se carga en segundo plano y se
 guarda en `~/.cache/aspire-bg/`.
 
@@ -35,8 +29,9 @@ envía una notificación de escritorio. La paleta permanece sin cambios.
 
 La barra contiene:
 
-- **Colores**: Aspire BG permite crear y aplicar esquemas Tinty.
-- **Carousel**: cambia a la vista de carrusel.
+- **View**: recorre **Grid** (tres columnas), **Compact** (cinco columnas),
+  **Focus** (un fondo grande sin recortar) y **Carousel** (el fondo y sus
+  vecinos). La última vista se guarda en `preview_mode`.
 - **Refresh**: vuelve a leer la carpeta y genera otra selección cuando el
   orden es aleatorio.
 - **Random**: aplica al instante un elemento aleatorio de la selección visible.
@@ -50,9 +45,8 @@ En **Options** se encuentran:
 - **Sort by**: `Random`, `Last modified`, `Date added` o `Oldest first`.
 - **Subfolders**: incluye subdirectorios.
 - **Hidden files**: incluye entradas ocultas.
-- **Folder**: abre un selector de carpetas GTK integrado.
+- **Folder**: abre el selector en la carpeta actual.
 - **Exit**: cierra la aplicación.
-- **Wallhaven**: abre el modo en línea si está compilado con esa característica.
 
 La carpeta, el backend, los ajustes, el orden y las opciones de exploración se
 guardan en `~/.config/aspire-bg/config.ini`.
@@ -61,9 +55,10 @@ guardan en `~/.config/aspire-bg/config.ini`.
 
 La selección aleatoria usa muestreo de la carpeta y muestra como máximo 40
 elementos. Los otros órdenes muestran hasta 40 archivos según su fecha de
-modificación o creación. **Refresh** vuelve a hacer esa selección; no vuelve a
-mostrar la carpeta completa de una sola vez. **Random** aplica uno de los
-elementos que ya están visibles.
+modificación o creación. Fuera del carrusel, **Refresh** da prioridad a los fondos que no estaban
+en la selección anterior y aplica el orden elegido dentro de cada grupo. Si no hay suficientes fondos nuevos,
+rellena las plazas con fondos de la selección anterior. **Random** aplica uno
+de los elementos que ya están visibles.
 
 ## Monitores y motores de fondo
 
@@ -88,51 +83,22 @@ por salida en esta implementación y mostrarán un error si se solicitan.
 Para fondos en movimiento se necesita `mpvpaper` o `gslapper`. Tener instalado
 `mpv` por sí solo no añade un backend de fondos animados. La vista previa de
 vídeos utiliza `ffmpeg`; si no está disponible, los fondos de vídeo pueden no
-tener miniatura animada. Los GIF se muestran como animaciones cuando el
-decodificador del sistema los admite.
+tener miniatura animada. La reproducción de la miniatura se limita al vídeo
+seleccionado.
 
 ## Carrusel
 
 **Carousel** muestra una imagen principal centrada y hasta cuatro imágenes
 vecinas. La ventana se expande a la pantalla para centrar esta vista. La
-selección actual puede cambiarse con las flechas o la rueda del ratón.
+selección actual puede cambiarse con las flechas o la rueda del ratón. En
+esta vista la barra de controles permanece oculta.
 
 - Haz clic en la imagen central para aplicar el fondo seleccionado.
 - Haz clic en una imagen lateral para seleccionarla y aplicarla.
 - `Ctrl+D` vuelve a cargar la selección del carrusel.
-- `Ctrl+S` regresa a la cuadrícula.
+- `Ctrl+S` avanza a la siguiente vista local.
 
-Al aplicar un fondo desde el carrusel, Aspire BG vuelve a la cuadrícula y
-permanece abierta. El modo de carrusel se guarda en la configuración y puede
-ser el modo inicial de la siguiente ejecución.
-
-## Wallhaven
-
-Wallhaven requiere compilar con `--features wallhaven`. Al abrirlo por primera
-vez, se carga la búsqueda **Hot**. El modo utiliza por defecto las categorías
-General y Anime, la clasificación apta para todos los públicos, proporción
-16:9 y resolución mínima 1920×1080. No hay interruptores de categorías o
-clasificación en la interfaz; usa el campo de búsqueda para consultar otros
-tags.
-
-El selector de orden ofrece **Hot**, **Toplist**, **Uploads**, **Random** y
-**Views**. **Refresh** inicia una búsqueda nueva con orden aleatorio dentro de
-la consulta actual. **More** carga la página siguiente cuando la API informa
-que hay más resultados. La búsqueda se envía tras una breve pausa al dejar de
-escribir.
-
-Haz clic en un resultado para descargar el archivo completo y aplicarlo. Los
-archivos descargados se guardan en
-`~/.config/aspire-bg/wallhaven/`; las miniaturas se guardan en
-`~/.cache/aspire-bg/`. La caché de miniaturas de Wallhaven se limita a 200
-archivos o 50 MB.
-
-`Esc` o **Exit** cierra Aspire BG desde Wallhaven; no regresa a la cuadrícula
-local. Para volver al modo local, vuelve a abrir la aplicación.
-
-La configuración específica de Wallhaven se guarda en la sección
-`[wallhaven]` del INI. La referencia de integración y parámetros de consulta
-está en [07 — API de Wallhaven para Loom](07-theme-engine.md).
+Al aplicar un fondo desde el carrusel, Aspire BG se cierra y recuerda esa vista.
 
 ## Teclado
 
@@ -141,14 +107,13 @@ está en [07 — API de Wallhaven para Loom](07-theme-engine.md).
 | Flechas | Mover el foco por la selección |
 | `Enter` | Aplicar el fondo enfocado en el modo local |
 | `Ctrl+R` | Actualizar la selección local |
-| `Ctrl+S` | Alternar cuadrícula/carrusel |
+| `Ctrl+S` | Recorrer Grid, Compact, Focus y Carousel |
 | `Ctrl+D` | Actualizar la selección del carrusel |
-| `Ctrl+Z` | Ocultar o mostrar la barra del modo local |
+| `Ctrl+Z` | Ocultar o mostrar la barra fuera del carrusel |
 | `Esc` | Cerrar Aspire BG |
 
 Las flechas funcionan aunque el puntero no esté encima de una miniatura.
-`Ctrl+S`, `Ctrl+D` y `Ctrl+Z` actúan en los modos locales indicados;
-Wallhaven tiene sus propios controles en la barra.
+`Ctrl+D` actualiza la selección en carrusel.
 
 ## Paleta de colores
 
@@ -166,8 +131,7 @@ aspire-bg --apply-colors
 
 - Configuración: `~/.config/aspire-bg/config.ini`.
 - Se puede usar otra ubicación del INI definiendo `ASPIRE_BG_CONFIG`.
-- Caché local y miniaturas de Wallhaven: `~/.cache/aspire-bg/`.
-- Descargas completas de Wallhaven: `~/.config/aspire-bg/wallhaven/`.
+- Caché de miniaturas: `~/.cache/aspire-bg/`.
 - Si no existe el INI de Aspire BG pero sí el de Waypaper, se importa una vez
   la configuración anterior. El antiguo `post_command` que ejecutaba
   `cambio_color.sh` se vacía durante esa migración; la gestión de colores
@@ -218,7 +182,6 @@ aspire-bg --version
 
 | Problema | Qué comprobar |
 |---|---|
-| No aparece Wallhaven | La instalación debe compilarse con `--features wallhaven`. |
 | No aparece un backend | Instala su ejecutable y vuelve a abrir Options; la lista se detecta en `PATH`. |
 | `mpv` está instalado pero no aparece | Para fondos de vídeo se necesita `mpvpaper` (o `gslapper`), no solo `mpv`. |
 | No hay miniatura de vídeo | Comprueba que `ffmpeg` esté instalado y que el formato se pueda decodificar. |

@@ -2,10 +2,7 @@ name     = "Retro 82"
 system   = "base24"
 tinty_id = "retro-82"
 
-# Fondo por defecto: se elige SIEMPRE de wallpapers/ dentro de la carpeta
-# del tema (assets/themes/retro-82/wallpapers/). Si se borra esta línea,
-# el motor escoge uno al azar de esa misma carpeta.
-default_wallpaper = "18-last-signal.jpg"
+wallpaper = "random"
 
 # Opcionales: descomenta y rellena cuando decidas.
 # font  = { family = "NOMBRE DE LA FAMILIA", source = "global" }   # bundled | global | system

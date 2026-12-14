@@ -1,36 +1,30 @@
-#![allow(unused)]
 use aspire_core::colors::{self, RgbColor};
 use aspire_core::theme_engine::{self, Engine};
 use gdk_pixbuf::prelude::PixbufAnimationExtManual;
 use gtk::gdk::{Key, ModifierType};
+use gtk::gio;
 use gtk::glib::{self, Propagation};
 use gtk::prelude::*;
-#[allow(deprecated)]
 use gtk::{
     Application, ApplicationWindow, Box as GtkBox, Button, CheckButton, ContentFit, CssProvider,
-    Dialog, DropDown, Entry, FlowBox, Label, Orientation, Picture, PolicyType, ResponseType,
-    ScrolledWindow,
+    DropDown, FlowBox, Label, Orientation, Picture, PolicyType, ScrolledWindow,
 };
 use gtk4_layer_shell::{KeyboardMode, Layer, LayerShell};
 use relm4::{ComponentParts, ComponentSender, RelmApp, SimpleComponent};
 use std::cell::{Cell, RefCell};
-#[cfg(feature = "wallhaven")]
-use std::collections::HashSet;
-use std::collections::{HashMap, VecDeque};
+use std::collections::{HashMap, HashSet};
 use std::hash::{DefaultHasher, Hash, Hasher};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::rc::Rc;
-#[cfg(feature = "wallhaven")]
-use std::sync::atomic::AtomicUsize;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
-const WIN_W: i32 = 1000;
-const WIN_H: i32 = 640;
-const THUMB_PX: i32 = 720;
-const TILE_W: i32 = 300;
-const TILE_H: i32 = 168;
+const WIN_W: i32 = 1080;
+const WIN_H: i32 = 700;
+const THUMB_PX: i32 = 960;
+const TILE_W: i32 = 328;
+const TILE_H: i32 = 185;
 const TILE_BORDER_PX: i32 = 2;
 const CAROUSEL_BORDER_PX: i32 = 2;
 const BACKENDS: [&str; 10] = [
@@ -46,51 +40,42 @@ const BACKENDS: [&str; 10] = [
     "linux-wallpaperengine",
 ];
 const FILLS: [&str; 5] = ["fill", "stretch", "fit", "center", "tile"];
-#[cfg(feature = "wallhaven")]
-const WALLHAVEN_CATEGORIES: &str = "011";
+const SORT_MODES: [&str; 4] = ["random", "modified", "created", "oldest"];
+const FOLDER_PICKER_TITLE: &str = "Aspire Background — Seleccionar carpeta de fondos";
 
-#[cfg(feature = "wallhaven")]
-mod wallhaven;
-
-#[derive(Clone)]
-struct WallhavenConfig {
-    api_key: String,
-    purity: String,
-    categories: String,
-    atleast: String,
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+enum PreviewMode {
+    #[default]
+    Grid,
+    Compact,
+    Focus,
+    Carousel,
 }
 
-#[allow(deprecated)]
-fn move_wallhaven_selection(ui: &Ui, delta: isize, by_row: bool) {
-    let (Some(grid), Some(scroll)) = (
-        ui.wallhaven_grid.borrow().as_ref().cloned(),
-        ui.wallhaven_scroll.borrow().as_ref().cloned(),
-    ) else {
-        return;
-    };
-    let mut count = 0_usize;
-    while grid.child_at_index(count as i32).is_some() {
-        count += 1;
-    }
-    if count == 0 {
-        return;
-    }
-    let step = if by_row { delta * 3 } else { delta };
-    let next = (ui.wallhaven_index.get() as isize + step).rem_euclid(count as isize) as usize;
-    ui.wallhaven_index.set(next);
-    if let Some(child) = grid.child_at_index(next as i32) {
-        grid.select_child(&child);
-        let alloc = child.allocation();
-        let view_h = scroll.allocation().height();
-        if alloc.height() > 0 && view_h > 0 {
-            let adj = scroll.vadjustment();
-            let target = (alloc.y() + alloc.height() / 2 - view_h / 2) as f64;
-            let max = (adj.upper() - adj.page_size()).max(0.0);
-            adj.set_value(target.clamp(0.0, max));
+impl PreviewMode {
+    const ALL: [Self; 4] = [Self::Grid, Self::Compact, Self::Focus, Self::Carousel];
+
+    fn key(self) -> &'static str {
+        match self {
+            Self::Grid => "grid",
+            Self::Compact => "compact",
+            Self::Focus => "focus",
+            Self::Carousel => "carousel",
         }
     }
-}
 
+    fn columns(self) -> u32 {
+        match self {
+            Self::Grid | Self::Carousel => 3,
+            Self::Compact => 5,
+            Self::Focus => 1,
+        }
+    }
+
+    fn is_gallery(self) -> bool {
+        matches!(self, Self::Grid | Self::Compact)
+    }
+}
 #[derive(Clone)]
 struct BgConfig {
     folder: String,
@@ -103,11 +88,10 @@ struct BgConfig {
     subfolders: bool,
     show_hidden: bool,
     zen_mode: bool,
-    carousel_mode: bool,
+    preview_mode: PreviewMode,
     color: String,
     wallpaper: String,
     post_command: String,
-    wallhaven: WallhavenConfig,
 }
 
 fn home() -> String {
@@ -165,21 +149,16 @@ fn load_config() -> BgConfig {
         subfolders: false,
         show_hidden: false,
         zen_mode: false,
-        carousel_mode: false,
+        preview_mode: PreviewMode::Grid,
         color: "#000000".to_string(),
         wallpaper: String::new(),
         post_command: String::new(),
-        wallhaven: WallhavenConfig {
-            api_key: String::new(),
-            purity: "100".to_string(),
-            categories: "011".to_string(),
-            atleast: "1920x1080".to_string(),
-        },
     };
     let Ok(text) = std::fs::read_to_string(ini_path()) else {
         return cfg;
     };
     let mut section = String::new();
+    let mut preview_mode = None;
     for line in text.lines() {
         let line = line.trim();
         if line.starts_with('[') && line.ends_with(']') {
@@ -191,15 +170,7 @@ fn load_config() -> BgConfig {
         };
         let k = k.trim();
         let v = v.trim();
-        if section == "wallhaven" {
-            match k {
-                "api_key" => cfg.wallhaven.api_key = v.to_string(),
-                "purity" => cfg.wallhaven.purity = "100".to_string(),
-                "categories" => cfg.wallhaven.categories = "011".to_string(),
-                "atleast" => cfg.wallhaven.atleast = v.to_string(),
-                _ => {}
-            }
-        } else {
+        if section.is_empty() || section == "settings" {
             match k {
                 "folder" => cfg.folder = shellexpand_home(v),
                 "backend" => cfg.backend = v.to_string(),
@@ -214,7 +185,16 @@ fn load_config() -> BgConfig {
                 "subfolders" => cfg.subfolders = v.eq_ignore_ascii_case("true"),
                 "show_hidden" => cfg.show_hidden = v.eq_ignore_ascii_case("true"),
                 "zen_mode" => cfg.zen_mode = v.eq_ignore_ascii_case("true"),
-                "carousel_mode" => cfg.carousel_mode = v.eq_ignore_ascii_case("true"),
+                "carousel_mode" => {
+                    cfg.preview_mode = if v.eq_ignore_ascii_case("true") {
+                        PreviewMode::Carousel
+                    } else {
+                        PreviewMode::Grid
+                    };
+                }
+                "preview_mode" => {
+                    preview_mode = PreviewMode::ALL.into_iter().find(|mode| mode.key() == v);
+                }
                 "color" => cfg.color = v.to_string(),
                 "wallpaper" => cfg.wallpaper = shellexpand_home(v),
                 "post_command" => cfg.post_command = v.to_string(),
@@ -222,6 +202,7 @@ fn load_config() -> BgConfig {
             }
         }
     }
+    cfg.preview_mode = preview_mode.unwrap_or(cfg.preview_mode);
     cfg
 }
 
@@ -297,6 +278,12 @@ fn decode_monitor_wallpapers(value: &str) -> Option<HashMap<String, String>> {
 
 /// Reescribe las claves conocidas preservando el resto del ini.
 fn save_config(cfg: &BgConfig) {
+    if let Err(error) = write_config(cfg, false) {
+        eprintln!("aspire-bg: cannot save {}: {error}", ini_path());
+    }
+}
+
+fn write_config(cfg: &BgConfig, save_wallpaper: bool) -> Result<(), String> {
     let settings_keys = [
         "folder",
         "backend",
@@ -308,6 +295,7 @@ fn save_config(cfg: &BgConfig) {
         "subfolders",
         "show_hidden",
         "zen_mode",
+        "preview_mode",
         "carousel_mode",
         "color",
         "wallpaper",
@@ -324,28 +312,24 @@ fn save_config(cfg: &BgConfig) {
         (if cfg.subfolders { "True" } else { "False" }).to_string(),
         (if cfg.show_hidden { "True" } else { "False" }).to_string(),
         (if cfg.zen_mode { "True" } else { "False" }).to_string(),
-        (if cfg.carousel_mode { "True" } else { "False" }).to_string(),
+        cfg.preview_mode.key().to_string(),
+        (if cfg.preview_mode == PreviewMode::Carousel {
+            "True"
+        } else {
+            "False"
+        })
+        .to_string(),
         cfg.color.clone(),
         cfg.wallpaper.clone(),
         cfg.post_command.clone(),
     ];
-    let wh_keys = ["api_key", "purity", "categories", "atleast"];
-    let wh_vals = [
-        cfg.wallhaven.api_key.clone(),
-        cfg.wallhaven.purity.clone(),
-        cfg.wallhaven.categories.clone(),
-        cfg.wallhaven.atleast.clone(),
-    ];
-
     let mut lines: Vec<String> = std::fs::read_to_string(ini_path())
         .map(|t| t.lines().map(|l| l.to_string()).collect())
         .unwrap_or_default();
 
     let mut seen_settings = vec![false; settings_keys.len()];
-    let mut seen_wh = vec![false; wh_keys.len()];
     let mut section = String::new();
     let mut settings_header: Option<usize> = None;
-    let mut wh_header: Option<usize> = None;
 
     for (i, line) in lines.iter_mut().enumerate() {
         let t = line.trim();
@@ -353,8 +337,6 @@ fn save_config(cfg: &BgConfig) {
             section = t[1..t.len() - 1].trim().to_lowercase();
             if section == "settings" {
                 settings_header = Some(i);
-            } else if section == "wallhaven" {
-                wh_header = Some(i);
             }
             continue;
         }
@@ -364,13 +346,10 @@ fn save_config(cfg: &BgConfig) {
         let k = k.trim();
         if section.is_empty() || section == "settings" {
             if let Some(idx) = settings_keys.iter().position(|x| *x == k) {
-                *line = format!("{} = {}", settings_keys[idx], settings_vals[idx]);
+                if save_wallpaper || !matches!(k, "wallpaper" | "monitor_wallpapers") {
+                    *line = format!("{} = {}", settings_keys[idx], settings_vals[idx]);
+                }
                 seen_settings[idx] = true;
-            }
-        } else if section == "wallhaven" {
-            if let Some(idx) = wh_keys.iter().position(|x| *x == k) {
-                *line = format!("{} = {}", wh_keys[idx], wh_vals[idx]);
-                seen_wh[idx] = true;
             }
         }
     }
@@ -407,47 +386,16 @@ fn save_config(cfg: &BgConfig) {
         }
     }
 
-    // Asegura [wallhaven] si faltan claves.
-    let missing_wh: Vec<usize> = (0..wh_keys.len()).filter(|&i| !seen_wh[i]).collect();
-    if !missing_wh.is_empty() {
-        if wh_header.is_none()
-            && !lines
-                .iter()
-                .any(|l| l.trim().eq_ignore_ascii_case("[wallhaven]"))
-        {
-            lines.push("[wallhaven]".to_string());
-        }
-        if wh_header.is_none() {
-            wh_header = lines
-                .iter()
-                .rposition(|l| l.trim().eq_ignore_ascii_case("[wallhaven]"));
-        }
-        if let Some(hi) = wh_header {
-            for &i in missing_wh.iter().rev() {
-                lines.insert(hi + 1, format!("{} = {}", wh_keys[i], wh_vals[i]));
-            }
-        } else {
-            lines.push("[wallhaven]".to_string());
-            for (i, k) in wh_keys.iter().enumerate() {
-                if !seen_wh[i] {
-                    lines.push(format!("{} = {}", k, wh_vals[i]));
-                }
-            }
-        }
-    }
-
     let mut out = lines.join("\n");
     if !out.ends_with('\n') {
         out.push('\n');
     }
-    let _ = std::fs::write(ini_path(), out);
-
-    let state = format!("{}/.config/color-engine", home());
-    let _ = std::fs::create_dir_all(&state);
-    let _ = std::fs::write(
-        format!("{state}/last-wallpaper"),
-        format!("{}\n", cfg.wallpaper),
-    );
+    let path = PathBuf::from(ini_path());
+    let path = path.canonicalize().unwrap_or(path);
+    if let Some(parent) = path.parent().filter(|path| !path.as_os_str().is_empty()) {
+        std::fs::create_dir_all(parent).map_err(|error| error.to_string())?;
+    }
+    glib::file_set_contents(path, out.as_bytes()).map_err(|error| error.to_string())
 }
 
 fn is_image(name: &str) -> bool {
@@ -487,31 +435,52 @@ fn is_video(path: &str) -> bool {
 }
 
 fn walk_images(folder: &str, recursive: bool, hidden: bool) -> Vec<String> {
-    let mut v = Vec::new();
-    let mut stack = vec![folder.to_string()];
+    let mut images = Vec::new();
+    for_each_wallpaper(folder, recursive, hidden, |path| {
+        images.push(path.to_string_lossy().into_owned());
+    });
+    images
+}
+
+fn for_each_wallpaper(folder: &str, recursive: bool, hidden: bool, mut visit: impl FnMut(PathBuf)) {
+    use std::os::unix::fs::MetadataExt;
+
+    let mut stack = vec![PathBuf::from(folder)];
+    let mut visited = HashSet::new();
     while let Some(dir) = stack.pop() {
+        if recursive {
+            let Ok(metadata) = dir.metadata() else {
+                continue;
+            };
+            if !visited.insert((metadata.dev(), metadata.ino())) {
+                continue;
+            }
+        }
         let Ok(rd) = std::fs::read_dir(&dir) else {
             continue;
         };
         for e in rd.flatten() {
-            let p = e.path();
-            let name = p
-                .file_name()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_default();
-            if !hidden && name.starts_with('.') {
+            let name = e.file_name();
+            if !hidden && name.to_string_lossy().starts_with('.') {
                 continue;
             }
-            if p.is_dir() {
+            let Ok(file_type) = e.file_type() else {
+                continue;
+            };
+            let path = e.path();
+            let is_dir =
+                file_type.is_dir() || (recursive && file_type.is_symlink() && path.is_dir());
+            if is_dir {
                 if recursive {
-                    stack.push(p.to_string_lossy().into_owned());
+                    stack.push(path);
                 }
-            } else if p.is_file() && is_image(&name) {
-                v.push(p.to_string_lossy().into_owned());
+            } else if is_image(&name.to_string_lossy())
+                && (file_type.is_file() || (file_type.is_symlink() && path.is_file()))
+            {
+                visit(path);
             }
         }
     }
-    v
 }
 
 fn sample_images(
@@ -520,13 +489,16 @@ fn sample_images(
     hidden: bool,
     sort_mode: &str,
     n: usize,
+    previous: &[String],
 ) -> Vec<String> {
     if n == 0 {
         return Vec::new();
     }
+    let previous: std::collections::HashSet<_> = previous.iter().map(String::as_str).collect();
     if sort_mode == "random" {
         // Reservoir sampling: O(N), memoria O(n).
         let mut reservoir: Vec<String> = Vec::with_capacity(n);
+        let mut fallback = Vec::new();
         let mut count: u64 = 0;
         let mut seed = SystemTime::now()
             .duration_since(UNIX_EPOCH)
@@ -539,84 +511,68 @@ fn sample_images(
             seed ^= seed << 17;
             seed
         };
-        let mut stack = vec![folder.to_string()];
-        while let Some(dir) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&dir) else {
-                continue;
-            };
-            for e in rd.flatten() {
-                let p = e.path();
-                let name = p
-                    .file_name()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if !hidden && name.starts_with('.') {
-                    continue;
-                }
-                if p.is_dir() {
-                    if recursive {
-                        stack.push(p.to_string_lossy().into_owned());
-                    }
-                } else if p.is_file() && is_image(&name) {
-                    count += 1;
-                    if reservoir.len() < n {
-                        reservoir.push(p.to_string_lossy().into_owned());
-                    } else {
-                        let j = (rnd() % count) as usize;
-                        if j < n {
-                            reservoir[j] = p.to_string_lossy().into_owned();
-                        }
-                    }
+        for_each_wallpaper(folder, recursive, hidden, |path| {
+            let path = path.to_string_lossy().into_owned();
+            if previous.contains(path.as_str()) {
+                fallback.push(path);
+                return;
+            }
+            count += 1;
+            if reservoir.len() < n {
+                reservoir.push(path);
+            } else {
+                let index = (rnd() % count) as usize;
+                if index < n {
+                    reservoir[index] = path;
                 }
             }
+        });
+        if previous.is_empty() {
+            return reservoir;
         }
-        let _ = count;
-        reservoir
+        let mut selection = order_images(reservoir, "random");
+        selection.extend(
+            order_images(fallback, "random")
+                .into_iter()
+                .take(n - selection.len()),
+        );
+        selection
     } else {
-        // Top-n por mtime/created con heap acotado (sin Vec completo).
-        use std::cmp::Reverse;
         use std::collections::BinaryHeap;
-        let mut heap: BinaryHeap<Reverse<(SystemTime, String)>> = BinaryHeap::new();
-        let mut stack = vec![folder.to_string()];
-        while let Some(dir) = stack.pop() {
-            let Ok(rd) = std::fs::read_dir(&dir) else {
-                continue;
+
+        let mut heap = BinaryHeap::new();
+        for_each_wallpaper(folder, recursive, hidden, |path| {
+            let Ok(metadata) = path.metadata() else {
+                return;
             };
-            for e in rd.flatten() {
-                let p = e.path();
-                let name = p
-                    .file_name()
-                    .map(|s| s.to_string_lossy().into_owned())
-                    .unwrap_or_default();
-                if !hidden && name.starts_with('.') {
-                    continue;
-                }
-                if p.is_dir() {
-                    if recursive {
-                        stack.push(p.to_string_lossy().into_owned());
-                    }
-                } else if p.is_file() && is_image(&name) {
-                    let key = std::fs::metadata(&p).ok().and_then(|m| {
-                        if sort_mode == "created" {
-                            m.created().ok().or_else(|| m.modified().ok())
-                        } else {
-                            m.modified().ok()
-                        }
-                    });
-                    if let Some(k) = key {
-                        heap.push(Reverse((k, p.to_string_lossy().into_owned())));
-                        if heap.len() > n {
-                            heap.pop();
-                        }
-                    }
-                }
+            let date = if sort_mode == "created" {
+                metadata.created().or_else(|_| metadata.modified())
+            } else {
+                metadata.modified()
+            };
+            let Ok(date) = date else { return };
+            let timestamp = match date.duration_since(UNIX_EPOCH) {
+                Ok(duration) => duration.as_nanos() as i128,
+                Err(error) => -(error.duration().as_nanos() as i128),
+            };
+            let key = if sort_mode == "oldest" {
+                timestamp
+            } else {
+                -timestamp
+            };
+            heap.push((
+                previous.contains(path.to_string_lossy().as_ref()),
+                key,
+                path,
+            ));
+            if heap.len() > n {
+                heap.pop();
             }
-        }
-        let mut v: Vec<_> = heap.into_sorted_vec();
-        if sort_mode != "oldest" {
-            v.reverse();
-        }
-        v.into_iter().map(|Reverse((_, p))| p).collect()
+        });
+        heap.into_sorted_vec()
+            .into_iter()
+            .map(|(_, _, path)| path.to_string_lossy().into_owned())
+            .collect()
     }
 }
 
@@ -746,7 +702,9 @@ fn set_wallpaper(cfg: &BgConfig, path: &str) -> Result<(), String> {
     if targets.is_empty() {
         return Err("No wallpapers are assigned to connected monitors".to_string());
     }
-    if is_video(path) && !matches!(cfg.backend.as_str(), "mpvpaper" | "gslapper") {
+    if !matches!(cfg.backend.as_str(), "mpvpaper" | "gslapper")
+        && targets.iter().any(|(_, path)| is_video(path))
+    {
         return Err(format!(
             "{} cannot play video files; choose mpvpaper or gslapper",
             cfg.backend
@@ -965,14 +923,26 @@ fn record_wallpaper_assignment(
     }
 }
 
-fn can_load_more(page: u32, last_page: u32, loading: bool) -> bool {
-    !loading && page < last_page
-}
-
 fn apply_wallpaper(cfg: &mut BgConfig, path: &str, no_post: bool) -> Result<(), String> {
+    let absolute = Path::new(path)
+        .canonicalize()
+        .map_err(|error| format!("{path}: {error}"))?;
+    let path = absolute
+        .to_str()
+        .filter(|_| {
+            absolute.is_file() || (cfg.backend == "linux-wallpaperengine" && absolute.is_dir())
+        })
+        .ok_or_else(|| format!("Invalid wallpaper: {}", absolute.display()))?;
+    let saved = load_config();
     let mut next_cfg = cfg.clone();
+    next_cfg.wallpaper = saved.wallpaper;
+    next_cfg.monitor_wallpapers = saved.monitor_wallpapers;
     record_wallpaper(&mut next_cfg, path, &monitor_list());
     set_wallpaper(&next_cfg, path)?;
+    write_config(&next_cfg, true).map_err(|error| format!("Cannot save the wallpaper: {error}"))?;
+    if let Err(error) = aspire_core::state::save_last_wallpaper(&absolute) {
+        eprintln!("aspire-bg: cannot update the shared wallpaper record: {error:#}");
+    }
     if !no_post && !next_cfg.post_command.is_empty() {
         let cmd = next_cfg
             .post_command
@@ -985,7 +955,6 @@ fn apply_wallpaper(cfg: &mut BgConfig, path: &str, no_post: bool) -> Result<(), 
             .stderr(std::process::Stdio::null())
             .spawn();
     }
-    save_config(&next_cfg);
     *cfg = next_cfg;
     Ok(())
 }
@@ -993,7 +962,10 @@ fn apply_wallpaper(cfg: &mut BgConfig, path: &str, no_post: bool) -> Result<(), 
 /// Reaplica el fondo actual (sin tocar la paleta) tras cambiar
 /// motor de fondos, monitor o ajuste.
 fn reapply_wallpaper(ui: &Ui) {
-    let cfg = ui.config.borrow().clone();
+    let saved = load_config();
+    let mut cfg = ui.config.borrow_mut();
+    cfg.wallpaper = saved.wallpaper;
+    cfg.monitor_wallpapers = saved.monitor_wallpapers;
     let wallpaper = selected_wallpaper(&cfg).to_string();
     if wallpaper.is_empty() || !Path::new(&wallpaper).is_file() {
         return;
@@ -1027,174 +999,146 @@ fn pick_next(images: &[String], current: &str) -> Option<String> {
     }
 }
 
-fn cache_path(path: &str) -> Option<String> {
+fn cache_path(path: &str, video: bool) -> Option<PathBuf> {
     let md = std::fs::metadata(path).ok()?;
-    let mtime = md
-        .modified()
-        .ok()
-        .and_then(|t| t.duration_since(UNIX_EPOCH).ok())
-        .map(|d| d.as_secs())
-        .unwrap_or(0);
+    let mtime = md.modified().ok();
     let mut h = DefaultHasher::new();
     path.hash(&mut h);
     mtime.hash(&mut h);
     md.len().hash(&mut h);
     THUMB_PX.hash(&mut h);
-    Some(format!(
+    2_u8.hash(&mut h); // Cache format version.
+    Some(PathBuf::from(format!(
         "{}/.cache/aspire-bg/{:016x}.{}",
         home(),
         h.finish(),
-        if is_video(path) { "gif" } else { "png" }
-    ))
+        if video { "gif" } else { "png" }
+    )))
 }
 
-fn load_cached_thumb(path: &str) -> Option<gtk::gdk::Texture> {
-    let cp = cache_path(path)?;
-    if !std::path::Path::new(&cp).is_file() {
-        return None;
-    }
-    let px = gdk_pixbuf::Pixbuf::from_file(&cp).ok()?;
-    Some(gtk::gdk::Texture::for_pixbuf(&px))
+struct Thumbnail {
+    width: i32,
+    height: i32,
+    stride: usize,
+    format: gtk::gdk::MemoryFormat,
+    pixels: glib::Bytes,
+    animation: Option<PathBuf>,
 }
 
-/// Guarda en caché como PNG (el JPEG no admite alfa y fallaba en esos).
-fn save_png_cache(path: &str, px: &gdk_pixbuf::Pixbuf) -> Option<()> {
-    let cp = cache_path(path)?;
-    if std::path::Path::new(&cp).is_file() {
-        return Some(());
-    }
-    let _ = std::fs::create_dir_all(format!("{}/.cache/aspire-bg", home()));
-    px.savev(&cp, "png", &[]).ok()?;
-    Some(())
+fn generate_video_preview(path: &str, cache: &Path) -> Option<()> {
+    let parent = cache.parent()?;
+    std::fs::create_dir_all(parent).ok()?;
+    let (file, temp) = gtk::gio::File::new_tmp(Some("aspire-bg-XXXXXX")).ok()?;
+    let temp_path = file.path()?;
+    drop(temp);
+    let result = std::process::Command::new("ffmpeg")
+        .args([
+            "-nostdin",
+            "-hide_banner",
+            "-loglevel",
+            "error",
+            "-i",
+            path,
+            "-t",
+            "1.5",
+            "-an",
+            "-vf",
+            "fps=8,scale=320:320:force_original_aspect_ratio=decrease",
+            "-loop",
+            "0",
+            "-f",
+            "gif",
+            "-y",
+        ])
+        .arg(&temp_path)
+        .output();
+    // The source and cache can be on different filesystems; publish via GIO.
+    let published = match result {
+        Ok(output) if output.status.success() => file
+            .move_(
+                &gtk::gio::File::for_path(cache),
+                gtk::gio::FileCopyFlags::OVERWRITE,
+                gtk::gio::Cancellable::NONE,
+                None,
+            )
+            .is_ok(),
+        Ok(output) => {
+            eprintln!(
+                "aspire-bg: video preview failed for {path}: {}",
+                String::from_utf8_lossy(&output.stderr).trim()
+            );
+            false
+        }
+        Err(error) => {
+            eprintln!("aspire-bg: cannot run ffmpeg for {path}: {error}");
+            false
+        }
+    };
+    let _ = std::fs::remove_file(temp_path);
+    published.then_some(())
 }
 
-fn decode_pixbuf(bytes: &[u8]) -> Option<gdk_pixbuf::Pixbuf> {
-    let loader = gdk_pixbuf::PixbufLoader::new();
-    loader.write(bytes).ok()?;
-    loader.close().ok()?;
-    let px = loader.pixbuf()?;
-    let (w, h) = (px.width() as f64, px.height() as f64);
-    if w <= 0.0 || h <= 0.0 {
-        return None;
-    }
-    let scale = (THUMB_PX as f64 / w).min(THUMB_PX as f64 / h).min(1.0);
-    px.scale_simple(
-        (w * scale) as i32,
-        (h * scale) as i32,
-        gdk_pixbuf::InterpType::Bilinear,
-    )
-}
-
-fn basename(path: &str) -> String {
-    std::path::Path::new(path)
-        .file_name()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.to_string())
+fn read_thumbnail(path: &str) -> Option<Thumbnail> {
+    let video = is_video(path);
+    let cache = cache_path(path, video)?;
+    let pixbuf = if let Ok(pixbuf) = gdk_pixbuf::Pixbuf::from_file(&cache) {
+        pixbuf
+    } else if video {
+        generate_video_preview(path, &cache)?;
+        gdk_pixbuf::Pixbuf::from_file(&cache).ok()?
+    } else {
+        let pixbuf = gdk_pixbuf::Pixbuf::from_file_at_scale(path, THUMB_PX, THUMB_PX, true)
+            .ok()?
+            .apply_embedded_orientation()?;
+        if let Some(parent) = cache.parent() {
+            if std::fs::create_dir_all(parent).is_ok() {
+                let _ = pixbuf.savev(&cache, "png", &[]);
+            }
+        }
+        pixbuf
+    };
+    Some(Thumbnail {
+        width: pixbuf.width(),
+        height: pixbuf.height(),
+        stride: pixbuf.rowstride() as usize,
+        format: if pixbuf.has_alpha() {
+            gtk::gdk::MemoryFormat::R8g8b8a8
+        } else {
+            gtk::gdk::MemoryFormat::R8g8b8
+        },
+        pixels: pixbuf.read_pixel_bytes(),
+        animation: video.then_some(cache),
+    })
 }
 
 struct State {
-    all: Vec<String>,
-    all_loaded: bool,
     shown: Vec<String>,
-    base_shown: Vec<String>,
     current: usize,
     thumbs: HashMap<String, gtk::gdk::Texture>,
     pictures: HashMap<String, Picture>,
-    video_previews: HashMap<String, gdk_pixbuf::PixbufAnimation>,
-    video_preview_src: Option<glib::SourceId>,
-    thumb_gen: u64,
-    search_gen: u64,
-    search_pending: bool,
-    search_rx: Option<std::sync::mpsc::Receiver<SearchMsg>>,
-    search_drainer_active: bool,
-    sample_gen: u64,
-    sample_pending: bool,
-    sample_rx: Option<std::sync::mpsc::Receiver<SampleMsg>>,
-    sample_drainer_active: bool,
-    index_ready: bool,
-}
-
-enum SampleMsg {
-    Sample { gen: u64, shown: Vec<String> },
-}
-
-enum SearchMsg {
-    Result {
-        gen: u64,
-        all: Option<Vec<String>>,
-        index: Option<Vec<(String, String)>>,
-        shown: Vec<String>,
-    },
-}
-
-#[cfg(feature = "wallhaven")]
-#[derive(Clone)]
-enum WhEvent {
-    Results {
-        gen: u64,
-        page: u32,
-        last_page: u32,
-        items: Vec<wallhaven::WhItem>,
-        seed: Option<String>,
-    },
-    Thumb {
-        gen: u64,
-        id: String,
-        width: i32,
-        height: i32,
-        stride: usize,
-        bytes: Vec<u8>,
-    },
-    Error {
-        gen: u64,
-        msg: String,
-    },
-    DownloadDone {
-        path: String,
-    },
-    DownloadError {
-        msg: String,
-    },
-}
-
-#[cfg(feature = "wallhaven")]
-struct WhState {
-    categories: String,
-    sort: String,
-    purity: String,
-    seed: Option<String>,
-    page: u32,
-    last_page: u32,
-    items: Vec<wallhaven::WhItem>,
-    seen: HashSet<String>,
-    downloading: HashSet<String>,
-    thumbs: HashMap<String, gtk::gdk::Texture>,
-    pictures: HashMap<String, Picture>,
-    gen: u64,
-    pending: Arc<AtomicUsize>,
-    tx: Option<std::sync::mpsc::Sender<WhEvent>>,
-    rx: Option<std::sync::mpsc::Receiver<WhEvent>>,
-    drainer_active: bool,
-    search_src: Rc<RefCell<Option<glib::SourceId>>>,
-    opened: bool,
-    loading_page: bool,
+    video_previews: HashMap<String, PathBuf>,
+    video_preview: Option<(String, glib::SourceId)>,
+    thumbnail_task: Option<glib::JoinHandle<()>>,
+    sample_task: Option<glib::JoinHandle<()>>,
 }
 
 #[derive(Clone)]
 struct Ui {
     window: ApplicationWindow,
     card: GtkBox,
-    bar: GtkBox,
     provider: CssProvider,
     grid: FlowBox,
     scroll: ScrolledWindow,
+    gallery_status: Label,
     local_display: gtk::Stack,
+    preview_box: GtkBox,
+    carousel_frame: gtk::Overlay,
     carousel_picture: Picture,
-    carousel_side_pictures: Vec<Picture>,
+    carousel_sides: Vec<(gtk::Overlay, Picture)>,
+    preview_caption: Label,
     view_toggle: Button,
-    wallhaven_grid: Rc<RefCell<Option<FlowBox>>>,
-    wallhaven_scroll: Rc<RefCell<Option<ScrolledWindow>>>,
-    wallhaven_index: Rc<Cell<usize>>,
+    folder_picker_open: Rc<Cell<bool>>,
+    backends: Rc<Vec<String>>,
     backend_drop: DropDown,
     monitor_drop: DropDown,
     fill_drop: DropDown,
@@ -1206,12 +1150,7 @@ struct Ui {
     /// Si viene de `--create-tinty-theme`: sistema base16/base24.
     theme_system: Option<String>,
     busy: Arc<AtomicBool>,
-    search_index: Arc<Mutex<Arc<Vec<(String, String)>>>>,
-    index_ready: Arc<AtomicBool>,
-    index_building: Arc<AtomicBool>,
-    pending_query: Arc<Mutex<Option<String>>>,
-    view_stack: Rc<RefCell<Option<gtk::Stack>>>,
-    toolbar_stack: Rc<RefCell<Option<gtk::Stack>>>,
+    bar: GtkBox,
 }
 
 struct BgAppInit {
@@ -1227,7 +1166,7 @@ enum BgMsg {
     Refresh,
     ChooseFolder,
     MoveSelection { delta: isize, by_row: bool },
-    ToggleCarousel,
+    CyclePreview,
 }
 
 struct BgApp {
@@ -1268,15 +1207,18 @@ impl SimpleComponent for BgApp {
             BgMsg::Close => self.ui.window.close(),
             BgMsg::ApplyCurrent => apply_current(&self.ui),
             BgMsg::ApplyRandom => apply_random(&self.ui),
-            BgMsg::Refresh => refresh(&self.ui),
+            BgMsg::Refresh => {
+                let prefer_new = self.ui.config.borrow().preview_mode != PreviewMode::Carousel;
+                resample(&self.ui, prefer_new);
+            }
             BgMsg::ChooseFolder => choose_folder(&self.ui),
             BgMsg::MoveSelection { delta, by_row } => {
                 move_selection(&self.ui, delta, by_row);
             }
-            BgMsg::ToggleCarousel => {
-                let carousel =
-                    self.ui.local_display.visible_child_name().as_deref() != Some("carousel");
-                set_carousel_mode(&self.ui, carousel);
+            BgMsg::CyclePreview => {
+                let current = self.ui.config.borrow().preview_mode;
+                let next = (current as usize + 1) % PreviewMode::ALL.len();
+                set_preview_mode(&self.ui, PreviewMode::ALL[next]);
             }
         }
     }
@@ -1374,24 +1316,20 @@ fn selected_wallpaper(cfg: &BgConfig) -> &str {
 }
 
 /// Cambiar el fondo conserva la paleta; crear un esquema Tinty es explícito.
-fn start_color_job(ui: &Ui, path: String, quit_on_ok: bool) {
-    if let Some(system) = ui.theme_system.clone() {
-        run_color_job(
-            ui,
-            move || {
-                let scheme = theme_engine::create_tinty_scheme(Path::new(&path), &system)
-                    .map_err(|e| format!("crear tema tinty: {e:#}"))?;
-                theme_engine::apply_tinty_scheme(&scheme)
-                    .map_err(|e| format!("apply Tinty theme: {e:#}"))?;
-                theme_engine::set_active_engine(Engine::Tinty)
-                    .map_err(|e| format!("activar tinty: {e:#}"))?;
-                Ok(format!("Theme created and applied: {scheme}"))
-            },
-            true,
-        );
-        return;
-    }
-    set_status(ui, "Wallpaper applied · Tinty keeps the current colors");
+fn start_color_job(ui: &Ui, path: String, system: String) {
+    run_color_job(
+        ui,
+        move || {
+            let scheme = theme_engine::create_tinty_scheme(Path::new(&path), &system)
+                .map_err(|e| format!("crear tema tinty: {e:#}"))?;
+            theme_engine::apply_tinty_scheme(&scheme)
+                .map_err(|e| format!("apply Tinty theme: {e:#}"))?;
+            theme_engine::set_active_engine(Engine::Tinty)
+                .map_err(|e| format!("activar tinty: {e:#}"))?;
+            Ok(format!("Theme created and applied: {scheme}"))
+        },
+        true,
+    );
 }
 
 fn build_css() -> String {
@@ -1404,12 +1342,10 @@ fn build_css() -> String {
     let carousel_border = CAROUSEL_BORDER_PX;
     format!(
         r#"
-.bg-window {{ background-color: transparent; border: none; font-family: "JetBrainsMono Nerd Font"; }}
+.bg-window {{ background-color: transparent; border: none; font-family: "Aspire UI", "JetBrainsMono Nerd Font"; }}
 .bg-card {{ background-color: {bg}; border: 1px solid {sel}; border-radius: 0; }}
 .bg-card.bg-carousel-mode {{ background-color: transparent; border: none; }}
 .bg-bar {{ min-height: 34px; border-bottom: 1px solid {alt}; padding: 1px 14px; background: transparent; }}
-.bg-entry {{ background: transparent; border: none; box-shadow: none; outline: none; color: {fg}; font-size: 16px; }}
-.bg-entry placeholder {{ color: {fg}; opacity: 0.9; }}
 .bg-btn {{ background: {alt}; border: 1px solid {alt}; border-radius: 0; color: {fg}; padding: 1px 10px; }}
 menubutton.bg-options-button {{ background: transparent; border: none; box-shadow: none; padding: 0; }}
 menubutton.bg-options-button > button {{ background: {alt}; border: 1px solid {sel}; border-radius: 0; color: {fg}; padding: 1px 10px; box-shadow: none; }}
@@ -1417,21 +1353,19 @@ menubutton.bg-options-button > button:hover {{ background: {sel}; border-color: 
 .bg-toolbar-btn {{ background: {alt}; border: 1px solid {sel}; border-radius: 0; color: {fg}; padding: 1px 10px; }}
 .bg-toolbar-btn:hover {{ background: {sel}; border-color: {sel}; color: {bg}; }}
 .bg-btn:hover {{ border-color: {sel}; }}
-.bg-flat-button {{ background: transparent; border: none; box-shadow: none; color: {sel}; padding: 2px 6px; font-size: 12px; }}
-.bg-flat-button:hover {{ background: {alt}; }}
-.bg-engine-indicator {{ color: {sel}; background: transparent; font-size: 11px; padding: 3px 8px; }}
-.bg-status {{ color: {fg}; font-size: 12px; opacity: 0.75; }}
-.bg-engine {{ color: {sel}; font-size: 11px; padding: 2px 8px; border: 1px solid {alt}; }}
+.bg-status {{ color: {fg}; font-size: 12px; opacity: 0.85; }}
 .bg-opt {{ background: transparent; border-bottom: 1px solid {alt}; padding: 6px 20px; }}
 .bg-optlabel {{ color: {fg}; font-size: 12px; opacity: 0.7; }}
 .bg-grid {{ background: transparent; padding: 12px; }}
 .bg-tile {{ background: transparent; border: {tile_border}px solid transparent; border-radius: 0; padding: 4px; box-shadow: none; outline: none; }}
 .bg-grid flowboxchild, .bg-grid flowboxchild:focus, .bg-grid flowboxchild:selected {{ outline: none; box-shadow: none; background: transparent; }}
-.bg-grid child:selected .bg-tile, .bg-grid flowboxchild:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border: {tile_border}px solid {sel} !important; box-shadow: none; outline: none; }}
-.bg-current {{ background: {alt}; border: {tile_border}px solid {sel}; box-shadow: none; outline: none; }}
+.bg-grid flowboxchild:selected .bg-tile, .bg-grid flowboxchild:focus .bg-tile {{ background: {alt}; border-color: {sel}; }}
+.bg-current {{ border-color: {alt}; }}
 .bg-thumb {{ background: transparent; }}
 .bg-carousel-side {{ opacity: 0.68; }}
 .bg-carousel-center {{ border: {carousel_border}px solid {sel}; }}
+.bg-focus-preview {{ background: {bg}; border: {carousel_border}px solid {sel}; border-radius: 10px; }}
+.bg-preview-caption {{ background: {bg}; padding: 4px 10px; }}
 "#
     )
 }
@@ -1455,124 +1389,112 @@ fn make_tile(tex: Option<&gtk::gdk::Texture>, is_current: bool) -> (GtkBox, Pict
 }
 
 fn rebuild_grid(ui: &Ui) {
+    let config = ui.config.borrow();
+    let wallpaper = selected_wallpaper(&config);
+    let compact = config.preview_mode == PreviewMode::Compact;
+    let mut state = ui.state.borrow_mut();
+    ui.gallery_status.set_visible(state.shown.is_empty());
+    ui.gallery_status.set_text(if state.sample_task.is_some() {
+        "Loading wallpapers…"
+    } else {
+        "No wallpapers. Choose another folder in Options."
+    });
     while let Some(child) = ui.grid.first_child() {
         ui.grid.remove(&child);
     }
-    // Sin motores instalados se pide instalar uno en vez de cuadrícula.
-    if available_backends().is_empty() {
-        let label = Label::new(Some("No wallpaper engine found. Install swaybg."));
-        label.add_css_class("bg-name");
-        label.set_margin_top(40);
-        label.set_margin_bottom(40);
-        ui.grid.append(&label);
-        return;
-    }
-    let (shown, thumbs, wallpaper) = {
-        let st = ui.state.borrow();
-        (
-            st.shown.clone(),
-            st.thumbs.clone(),
-            selected_wallpaper(&ui.config.borrow()).to_string(),
-        )
-    };
-    {
-        let mut st = ui.state.borrow_mut();
-        st.pictures.clear();
-        st.video_previews.clear();
-        for path in &shown {
-            let (tile, picture) = make_tile(thumbs.get(path), path == &wallpaper);
-            tile.set_hexpand(true);
-            ui.grid.append(&tile);
-            st.pictures.insert(path.clone(), picture);
+    state.pictures.clear();
+    let State {
+        shown,
+        thumbs,
+        pictures,
+        ..
+    } = &mut *state;
+    for path in shown {
+        let (tile, picture) = make_tile(thumbs.get(path), path == wallpaper);
+        if compact {
+            picture.set_size_request(188, 106);
         }
-        if st.current >= shown.len() {
-            st.current = 0;
-        }
+        ui.grid.append(&tile);
+        pictures.insert(path.clone(), picture);
     }
-    let current_index = ui.state.borrow().current as i32;
-    if let Some(child) = ui.grid.child_at_index(current_index) {
+    if state.current >= state.shown.len() {
+        state.current = 0;
+    }
+    if let Some(child) = ui.grid.child_at_index(state.current as i32) {
         ui.grid.select_child(&child);
         scroll_to_child(ui, &child);
     }
+    drop(state);
+    drop(config);
     update_video_preview(ui);
 }
 
-fn update_video_preview(ui: &Ui) {
-    if let Some(source) = ui.state.borrow_mut().video_preview_src.take() {
-        source.remove();
-    }
-    let (current, shown, thumbs, animation, picture, thumb) = {
-        let state = ui.state.borrow();
-        let current = state.shown.get(state.current).cloned();
-        let shown = state.shown.clone();
-        let thumbs = state.thumbs.clone();
-        let animation = current
-            .as_ref()
-            .and_then(|path| state.video_previews.get(path))
-            .cloned();
-        let picture = current
-            .as_ref()
-            .and_then(|path| state.pictures.get(path))
-            .cloned();
-        let thumb = current
-            .as_ref()
-            .and_then(|path| state.thumbs.get(path))
-            .cloned();
-        (current, shown, thumbs, animation, picture, thumb)
-    };
-    let Some(path) = current else {
-        ui.carousel_picture
-            .set_paintable(None::<&gtk::gdk::Paintable>);
-        for side in &ui.carousel_side_pictures {
-            side.set_paintable(None::<&gtk::gdk::Paintable>);
-        }
+fn update_carousel_neighbors(ui: &Ui) {
+    if ui.config.borrow().preview_mode != PreviewMode::Carousel {
         return;
-    };
-    let current_index = ui.state.borrow().current;
-    for (side, offset) in ui.carousel_side_pictures.iter().zip([-2_isize, -1, 1, 2]) {
-        let index = (current_index as isize + offset).rem_euclid(shown.len() as isize) as usize;
-        let texture = shown.get(index).and_then(|side_path| thumbs.get(side_path));
-        if let Some(texture) = texture {
-            side.set_paintable(Some(texture));
+    }
+    let state = ui.state.borrow();
+    let count = state.shown.len() as isize;
+    for ((_, side), offset) in ui.carousel_sides.iter().zip([-2_isize, -1, 1, 2]) {
+        let texture = if count > 0 {
+            let index = (state.current as isize + offset).rem_euclid(count) as usize;
+            state.thumbs.get(&state.shown[index])
         } else {
-            side.set_paintable(None::<&gtk::gdk::Paintable>);
+            None
+        };
+        side.set_paintable(texture);
+    }
+}
+
+fn update_video_preview(ui: &Ui) {
+    update_carousel_neighbors(ui);
+    let mut state = ui.state.borrow_mut();
+    if let Some((path, source)) = state.video_preview.take() {
+        source.remove();
+        if let Some(picture) = state.pictures.get(&path) {
+            picture.set_paintable(state.thumbs.get(&path));
         }
     }
-    if let Some(texture) = thumb.as_ref() {
-        ui.carousel_picture.set_paintable(Some(texture));
-    } else {
+    let Some(path) = state.shown.get(state.current).cloned() else {
         ui.carousel_picture
-            .set_paintable(None::<&gtk::gdk::Paintable>);
-    }
-    let (Some(animation), Some(picture)) = (animation, picture) else {
+            .set_paintable(None::<&gtk::gdk::Texture>);
+        ui.preview_caption.set_text(&ui.gallery_status.text());
         return;
     };
-    if !is_video(&path) {
-        return;
-    }
-    let iter = animation.iter(Some(SystemTime::now()));
-    let first_frame = gtk::gdk::Texture::for_pixbuf(&iter.pixbuf());
-    picture.set_paintable(Some(&first_frame));
-    ui.carousel_picture.set_paintable(Some(&first_frame));
-    let tick_iter = iter.clone();
-    let tick_picture = picture.clone();
-    let tick_carousel = ui.carousel_picture.clone();
-    let tick_ui = ui.clone();
-    let source = glib::timeout_add_local(Duration::from_millis(40), move || {
-        let still_selected = {
-            let state = tick_ui.state.borrow();
-            state.shown.get(state.current).is_some_and(|p| p == &path)
+    let name = Path::new(&path)
+        .file_name()
+        .unwrap_or_default()
+        .to_string_lossy();
+    ui.preview_caption.set_text(&format!(
+        "{} / {}  ·  {name}",
+        state.current + 1,
+        state.shown.len()
+    ));
+    let picture = if ui.config.borrow().preview_mode.is_gallery() {
+        let Some(tile) = state.pictures.get(&path) else {
+            return;
         };
-        if !still_selected {
-            return glib::ControlFlow::Break;
+        tile.clone()
+    } else {
+        ui.carousel_picture.clone()
+    };
+    picture.set_paintable(state.thumbs.get(&path));
+    let Some(animation) = state
+        .video_previews
+        .get(&path)
+        .and_then(|cache| gdk_pixbuf::PixbufAnimation::from_file(cache).ok())
+    else {
+        return;
+    };
+    let iter = animation.iter(Some(SystemTime::now()));
+    picture.set_paintable(Some(&gtk::gdk::Texture::for_pixbuf(&iter.pixbuf())));
+    let source = glib::timeout_add_local(Duration::from_millis(40), move || {
+        if iter.advance(SystemTime::now()) {
+            picture.set_paintable(Some(&gtk::gdk::Texture::for_pixbuf(&iter.pixbuf())));
         }
-        tick_iter.advance(SystemTime::now());
-        let frame = gtk::gdk::Texture::for_pixbuf(&tick_iter.pixbuf());
-        tick_picture.set_paintable(Some(&frame));
-        tick_carousel.set_paintable(Some(&frame));
         glib::ControlFlow::Continue
     });
-    ui.state.borrow_mut().video_preview_src = Some(source);
+    state.video_preview = Some((path, source));
 }
 
 #[allow(deprecated)]
@@ -1590,8 +1512,12 @@ fn scroll_to_child(ui: &Ui, child: &gtk::FlowBoxChild) {
 
 #[allow(deprecated)]
 fn move_selection(ui: &Ui, delta: isize, by_row: bool) {
-    const GRID_COLUMNS: isize = 3;
-    let step = if by_row { delta * GRID_COLUMNS } else { delta };
+    let mode = ui.config.borrow().preview_mode;
+    let step = if by_row {
+        delta * mode.columns() as isize
+    } else {
+        delta
+    };
     let next = {
         let mut st = ui.state.borrow_mut();
         let n = st.shown.len() as isize;
@@ -1603,33 +1529,45 @@ fn move_selection(ui: &Ui, delta: isize, by_row: bool) {
     };
     if let Some(child) = ui.grid.child_at_index(next) {
         ui.grid.select_child(&child);
-        scroll_to_child(ui, &child);
+        if mode.is_gallery() {
+            scroll_to_child(ui, &child);
+        }
     }
 }
 
 fn apply_current(ui: &Ui) {
     let path = {
-        let st = ui.state.borrow();
-        match st.shown.get(st.current).cloned() {
-            Some(p) => p,
-            None => return,
-        }
+        let state = ui.state.borrow();
+        state.shown.get(state.current).cloned()
     };
-    let was_carousel = ui.local_display.visible_child_name().as_deref() == Some("carousel");
-    if let Err(e) = apply_wallpaper(&mut ui.config.borrow_mut(), &path, false) {
-        set_status(ui, &format!("Error applying wallpaper: {e}"));
+    if let Some(path) = path {
+        apply_selection(ui, path);
+    }
+}
+
+fn apply_selection(ui: &Ui, path: String) {
+    if ui.theme_system.is_some() && is_video(&path) {
+        notify(
+            "Choose an image",
+            "A video cannot be used to create a color theme.",
+            false,
+        );
         return;
     }
-    if was_carousel {
-        // En carousel, al aplicar un fondo se cierra la app (no se vuelve a la grilla).
-        notify_wallpaper_changed();
-        ui.window.close();
+    if ui.busy.load(Ordering::Acquire) {
+        return;
+    }
+    if let Err(e) = apply_wallpaper(&mut ui.config.borrow_mut(), &path, false) {
+        notify("Cannot apply wallpaper", &e, true);
         return;
     }
     notify_wallpaper_changed();
-    rebuild_grid(ui);
-    if !is_video(&path) {
-        start_color_job(ui, path, false);
+    if let Some(system) = ui.theme_system.clone() {
+        start_color_job(ui, path, system);
+    } else if ui.config.borrow().preview_mode == PreviewMode::Carousel {
+        ui.window.close();
+    } else {
+        rebuild_grid(ui);
     }
 }
 
@@ -1642,22 +1580,8 @@ fn apply_random(ui: &Ui) {
         )
     };
     if let Some(path) = pick_random(&images, &wallpaper) {
-        let was_carousel = ui.local_display.visible_child_name().as_deref() == Some("carousel");
-        if let Err(e) = apply_wallpaper(&mut ui.config.borrow_mut(), &path, false) {
-            set_status(ui, &format!("Error applying wallpaper: {e}"));
-            return;
-        }
-        if was_carousel {
-            notify_wallpaper_changed();
-            ui.window.close();
-            return;
-        }
-        notify_wallpaper_changed();
-        rebuild_grid(ui);
-        if !is_video(&path) {
-            start_color_job(ui, path, false);
-        }
-    } else if ui.state.borrow().sample_pending {
+        apply_selection(ui, path);
+    } else if ui.state.borrow().sample_task.is_some() {
         notify(
             "Wallpapers loading",
             "Please wait for the wallpaper list to load.",
@@ -1668,487 +1592,197 @@ fn apply_random(ui: &Ui) {
     }
 }
 
-fn pick_batch(all: &[String], n: usize) -> Vec<String> {
-    if all.is_empty() || n == 0 {
-        return Vec::new();
+fn resample(ui: &Ui, refresh: bool) {
+    if refresh && ui.state.borrow().sample_task.is_some() {
+        return;
     }
-    let mut idx: Vec<usize> = (0..all.len()).collect();
-    let mut seed = SystemTime::now()
-        .duration_since(UNIX_EPOCH)
-        .map(|d| d.subsec_nanos() as u64)
-        .unwrap_or(0x9e3779b9)
-        ^ (std::process::id() as u64);
-    let mut rnd = || {
-        seed ^= seed << 13;
-        seed ^= seed >> 7;
-        seed ^= seed << 17;
-        seed
-    };
-    for i in (1..idx.len()).rev() {
-        let j = (rnd() as usize) % (i + 1);
-        idx.swap(i, j);
-    }
-    idx.truncate(n.min(idx.len()));
-    idx.iter().map(|&i| all[i].clone()).collect()
-}
-
-fn launch_sample(ui: &Ui) {
     let cfg = ui.config.borrow().clone();
-    let gen = {
-        let mut st = ui.state.borrow_mut();
-        st.sample_gen = st.sample_gen.wrapping_add(1);
-        st.sample_gen
-    };
-    let (tx, rx) = std::sync::mpsc::channel();
-    {
-        let mut st = ui.state.borrow_mut();
-        st.sample_rx = Some(rx);
-        st.sample_pending = true;
-        st.sample_drainer_active = false;
-    }
-    let folder = cfg.folder.clone();
-    let recursive = cfg.subfolders;
-    let hidden = cfg.show_hidden;
-    let sort_mode = cfg.sort_mode.clone();
-    std::thread::spawn(move || {
-        let shown = sample_images(&folder, recursive, hidden, &sort_mode, 40);
-        let _ = tx.send(SampleMsg::Sample { gen, shown });
-    });
-    let ui2 = ui.clone();
-    if !ui.state.borrow().sample_drainer_active {
-        ui.state.borrow_mut().sample_drainer_active = true;
-        glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-            let msg = {
-                let st = ui2.state.borrow();
-                st.sample_rx.as_ref().and_then(|rx| rx.try_recv().ok())
-            };
-            if let Some(SampleMsg::Sample { gen, shown }) = msg {
-                let cur = ui2.state.borrow().sample_gen;
-                if gen == cur {
-                    {
-                        let mut st = ui2.state.borrow_mut();
-                        st.shown = shown.clone();
-                        st.base_shown = shown.clone();
-                        st.current = 0;
-                        st.thumbs.clear();
-                        st.pictures.clear();
-                        st.video_previews.clear();
-                        st.thumb_gen = st.thumb_gen.wrapping_add(1);
-                    }
-                    rebuild_grid(&ui2);
-                    let g = ui2.state.borrow().thumb_gen;
-                    let sh = ui2.state.borrow().shown.clone();
-                    load_thumbs(&ui2, sh, g);
-                }
-                ui2.state.borrow_mut().sample_pending = false;
-            }
-            if ui2.state.borrow().sample_pending {
-                glib::ControlFlow::Continue
-            } else {
-                ui2.state.borrow_mut().sample_rx = None;
-                ui2.state.borrow_mut().sample_drainer_active = false;
-                glib::ControlFlow::Break
-            }
-        });
-    }
-}
-
-fn resample(ui: &Ui) {
-    {
-        let mut st = ui.state.borrow_mut();
-        st.all.clear();
-        st.all_loaded = false;
-        st.index_ready = false;
-        st.shown.clear();
-        st.base_shown.clear();
-        st.thumbs.clear();
-        st.pictures.clear();
-        st.video_previews.clear();
-        st.current = 0;
-        st.thumb_gen = st.thumb_gen.wrapping_add(1);
-        st.sample_gen = st.sample_gen.wrapping_add(1);
-        st.sample_pending = true;
-    }
-    *ui.search_index.lock().unwrap() = Arc::new(Vec::new());
-    ui.index_ready
-        .store(false, std::sync::atomic::Ordering::Release);
-    rebuild_grid(ui);
-    launch_sample(ui);
-}
-
-fn rescan(ui: &Ui) {
-    resample(ui);
-}
-
-fn refresh(ui: &Ui) {
-    // Re-read folder and re-apply current mode (new random 30 if Random)
-    resample(ui);
-}
-
-fn load_thumbs(ui: &Ui, paths: Vec<String>, gen: u64) {
-    // Hilo efímero: solo I/O de disco. La decodificación y la UI ocurren
-    // en el hilo principal, y solo si la generación sigue vigente.
-    let queue: Arc<Mutex<VecDeque<(String, Vec<u8>)>>> = Arc::new(Mutex::new(VecDeque::new()));
-    let done = Arc::new(std::sync::atomic::AtomicBool::new(false));
-    {
-        let q = queue.clone();
-        let d = done.clone();
-        std::thread::spawn(move || {
-            for path in paths {
-                let cached = cache_path(&path);
-                if cached
-                    .as_ref()
-                    .is_some_and(|cp| std::path::Path::new(cp).is_file())
-                {
-                    q.lock().unwrap().push_back((path, Vec::new()));
-                } else if is_video(&path) {
-                    let Some(thumb_path) = cached else {
-                        eprintln!("aspire-bg: cannot create video preview path for {path}");
-                        continue;
-                    };
-                    if let Some(parent) = Path::new(&thumb_path).parent() {
-                        if let Err(error) = std::fs::create_dir_all(parent) {
-                            eprintln!("aspire-bg: cannot create video preview cache: {error}");
-                            continue;
-                        }
-                    }
-                    let scale = format!(
-                        "fps=8,scale={THUMB_PX}:{THUMB_PX}:force_original_aspect_ratio=decrease"
-                    );
-                    let result = std::process::Command::new("ffmpeg")
-                        .args([
-                            "-hide_banner",
-                            "-loglevel",
-                            "error",
-                            "-ss",
-                            "0.5",
-                            "-i",
-                            &path,
-                            "-t",
-                            "1.5",
-                            "-an",
-                            "-vf",
-                            &scale,
-                            "-loop",
-                            "0",
-                            "-y",
-                            &thumb_path,
-                        ])
-                        .output();
-                    match result {
-                        Ok(output) if output.status.success() => {
-                            q.lock().unwrap().push_back((path, Vec::new()));
-                        }
-                        Ok(output) => {
-                            let detail = String::from_utf8_lossy(&output.stderr);
-                            eprintln!(
-                                "aspire-bg: video preview failed for {path}: {}",
-                                detail.trim()
-                            );
-                        }
-                        Err(error) => {
-                            eprintln!("aspire-bg: cannot run ffmpeg for {path}: {error}");
-                        }
-                    }
-                } else if let Ok(bytes) = std::fs::read(&path) {
-                    q.lock().unwrap().push_back((path, bytes));
-                }
-            }
-            d.store(true, std::sync::atomic::Ordering::Release);
-        });
-    }
-    let ui_t = ui.clone();
-    let q2 = queue.clone();
-    let d2 = done.clone();
-    glib::idle_add_local(move || {
-        if ui_t.state.borrow().thumb_gen != gen {
-            return glib::ControlFlow::Break;
+    let previous = {
+        let mut state = ui.state.borrow_mut();
+        for task in [state.sample_task.take(), state.thumbnail_task.take()]
+            .into_iter()
+            .flatten()
+        {
+            task.abort();
         }
-        for _ in 0..2 {
-            let next = q2.lock().unwrap().pop_front();
-            let Some((path, bytes)) = next else { break };
-            let animation = if bytes.is_empty() && is_video(&path) {
-                cache_path(&path)
-                    .and_then(|cache| gdk_pixbuf::PixbufAnimation::from_file(cache).ok())
-            } else {
-                None
-            };
-            let tex = if bytes.is_empty() {
-                load_cached_thumb(&path)
-            } else {
-                decode_pixbuf(&bytes).map(|px| {
-                    let _ = save_png_cache(&path, &px);
-                    gtk::gdk::Texture::for_pixbuf(&px)
-                })
-            };
-            if let Some(tex) = tex {
-                let mut st = ui_t.state.borrow_mut();
-                if st.thumb_gen == gen {
-                    st.thumbs.insert(path.clone(), tex.clone());
-                    if let Some(animation) = animation {
-                        st.video_previews.insert(path.clone(), animation);
-                    }
-                    if let Some(pic) = st.pictures.get(&path) {
-                        pic.set_paintable(Some(&tex));
-                    }
-                }
-                drop(st);
-                update_video_preview(&ui_t);
-            }
-        }
-        if d2.load(std::sync::atomic::Ordering::Acquire) && q2.lock().unwrap().is_empty() {
-            glib::ControlFlow::Break
+        let shown = std::mem::take(&mut state.shown);
+        state.thumbs.clear();
+        state.video_previews.clear();
+        state.current = 0;
+        if refresh {
+            shown
         } else {
-            glib::ControlFlow::Continue
+            Vec::new()
+        }
+    };
+    let (tx, rx) = relm4::channel();
+    std::thread::spawn(move || {
+        let shown = sample_images(
+            &cfg.folder,
+            cfg.subfolders,
+            cfg.show_hidden,
+            &cfg.sort_mode,
+            40,
+            &previous,
+        );
+        let _ = tx.send(shown);
+    });
+    let view = ui.clone();
+    let task = glib::spawn_future_local(async move {
+        let shown = rx.recv().await;
+        view.state.borrow_mut().sample_task.take();
+        if let Some(shown) = shown {
+            view.state.borrow_mut().shown = shown.clone();
+            rebuild_grid(&view);
+            load_thumbs(&view, shown);
+        } else {
+            rebuild_grid(&view);
         }
     });
+    ui.state.borrow_mut().sample_task = Some(task);
+    rebuild_grid(ui);
+}
+
+fn load_thumbs(ui: &Ui, mut paths: Vec<String>) {
+    // Un vídeo sin caché puede necesitar ffmpeg. Muestra las fotos primero.
+    paths.sort_by_key(|path| is_video(path));
+    let (tx, rx) = relm4::channel();
+    std::thread::spawn(move || {
+        for path in paths {
+            let thumbnail = read_thumbnail(&path);
+            if tx.send((path, thumbnail)).is_err() {
+                break;
+            }
+        }
+    });
+    let view = ui.clone();
+    let task = glib::spawn_future_local(async move {
+        while let Some((path, thumbnail)) = rx.recv().await {
+            let Some(thumb) = thumbnail else { continue };
+            let texture = gtk::gdk::MemoryTexture::new(
+                thumb.width,
+                thumb.height,
+                thumb.format,
+                &thumb.pixels,
+                thumb.stride,
+            )
+            .upcast::<gtk::gdk::Texture>();
+            let mut state = view.state.borrow_mut();
+            state.thumbs.insert(path.clone(), texture.clone());
+            if let Some(animation) = thumb.animation {
+                state.video_previews.insert(path.clone(), animation);
+            }
+            if let Some(picture) = state.pictures.get(&path) {
+                picture.set_paintable(Some(&texture));
+            }
+            let selected = state.shown.get(state.current) == Some(&path);
+            drop(state);
+            if selected {
+                update_video_preview(&view);
+            } else {
+                update_carousel_neighbors(&view);
+            }
+        }
+        view.state.borrow_mut().thumbnail_task.take();
+    });
+    ui.state.borrow_mut().thumbnail_task = Some(task);
 }
 
 fn drop_index(list: &[&str], value: &str) -> u32 {
     list.iter().position(|s| *s == value).unwrap_or(0) as u32
 }
 
-#[allow(deprecated)]
-fn show_help(parent: &ApplicationWindow) {
-    let dlg = Dialog::builder()
-        .transient_for(parent)
-        .modal(true)
-        .title("Aspire Background shortcuts")
-        .build();
-    let label = Label::new(Some(
-        "        Arrow keys — move through wallpapers in every mode\n\
-         Enter — apply wallpaper\n\
-         Random — apply a random wallpaper   Ctrl+R — refresh the grid\n\
-         Ctrl+S — toggle grid/carousel (saved for next launch)\n\
-         Ctrl+D — refresh wallpapers in Carousel\n\
-         Ctrl+Z — hide or show controls in grid mode\n\
-         Esc — exit   ? — help\n\
-         Search is available in Wallhaven mode\n\
-         Change the color engine in aspire-menu › Style › Engine",
-    ));
-    label.set_margin_top(16);
-    label.set_margin_bottom(8);
-    label.set_margin_start(20);
-    label.set_margin_end(20);
-    label.set_xalign(0.0);
-    dlg.content_area().append(&label);
-    dlg.add_button("Cerrar", ResponseType::Close);
-    dlg.connect_response(|d, _| d.destroy());
-    dlg.present();
-}
-
 fn set_zen(ui: &Ui, zen: bool) {
-    if let Some(toolbar) = ui.toolbar_stack.borrow().as_ref() {
-        let is_carousel = ui.local_display.visible_child_name().as_deref() == Some("carousel");
-        toolbar.set_visible(!zen && !is_carousel);
-    }
+    ui.bar.set_visible(!zen);
     ui.config.borrow_mut().zen_mode = zen;
     save_config(&ui.config.borrow());
 }
 
-fn set_carousel_mode(ui: &Ui, enabled: bool) {
+fn set_preview_mode(ui: &Ui, mode: PreviewMode) {
+    let previous = ui.config.borrow().preview_mode;
+    ui.config.borrow_mut().preview_mode = mode;
+    if previous != mode {
+        save_config(&ui.config.borrow());
+    }
+    let carousel = mode == PreviewMode::Carousel;
+    let (width, height) = if carousel {
+        (1000, 640)
+    } else {
+        (WIN_W, WIN_H)
+    };
+    ui.window.set_size_request(width, -1);
+    ui.card.set_size_request(width, height);
     for edge in [
         gtk4_layer_shell::Edge::Top,
         gtk4_layer_shell::Edge::Bottom,
         gtk4_layer_shell::Edge::Left,
         gtk4_layer_shell::Edge::Right,
     ] {
-        ui.window.set_anchor(edge, enabled);
+        ui.window.set_anchor(edge, carousel);
     }
-    if enabled {
-        ui.local_display.set_visible_child_name("carousel");
-        ui.card.add_css_class("bg-carousel-mode");
-        ui.carousel_picture.grab_focus();
+    ui.card.set_css_classes(if carousel {
+        &["bg-card", "bg-carousel-mode"]
     } else {
+        &["bg-card"]
+    });
+    ui.bar
+        .set_visible(!carousel && !ui.config.borrow().zen_mode);
+    ui.view_toggle.set_label(match mode {
+        PreviewMode::Grid => "View: Grid",
+        PreviewMode::Compact => "View: Compact",
+        PreviewMode::Focus => "View: Focus",
+        PreviewMode::Carousel => "View: Carousel",
+    });
+    if mode.is_gallery() {
+        ui.grid.set_min_children_per_line(1);
+        ui.grid.set_max_children_per_line(mode.columns());
+        ui.grid.set_min_children_per_line(mode.columns());
         ui.local_display.set_visible_child_name("grid");
-        ui.card.remove_css_class("bg-carousel-mode");
         ui.grid.grab_focus();
-    }
-    if ui.config.borrow().carousel_mode != enabled {
-        ui.config.borrow_mut().carousel_mode = enabled;
-        save_config(&ui.config.borrow());
-    }
-    if let Some(toolbar) = ui.toolbar_stack.borrow().as_ref() {
-        toolbar.set_visible(!enabled && !ui.config.borrow().zen_mode);
+        if mode != previous {
+            rebuild_grid(ui);
+            return;
+        }
+    } else {
+        let (width, height, fit) = if carousel {
+            (520, 400, ContentFit::Cover)
+        } else {
+            (1000, 560, ContentFit::Contain)
+        };
+        ui.preview_box.set_valign(if carousel {
+            gtk::Align::Fill
+        } else {
+            gtk::Align::Center
+        });
+        ui.preview_caption.set_visible(!carousel);
+        ui.carousel_frame.set_css_classes(if carousel {
+            &["bg-carousel-center"]
+        } else {
+            &["bg-focus-preview"]
+        });
+        ui.carousel_frame.set_size_request(width, height);
+        ui.carousel_picture.set_content_fit(fit);
+        for (frame, _) in &ui.carousel_sides {
+            frame.set_visible(carousel);
+        }
+        ui.local_display.set_visible_child_name("preview");
+        ui.carousel_picture.grab_focus();
     }
     update_video_preview(ui);
-}
-
-fn start_search(ui: &Ui, query: String) {
-    let q = query.to_lowercase();
-    let gen = {
-        let mut st = ui.state.borrow_mut();
-        st.search_gen = st.search_gen.wrapping_add(1);
-        st.search_gen
-    };
-    if q.is_empty() {
-        *ui.pending_query.lock().unwrap() = None;
-        let base = ui.state.borrow().base_shown.clone();
-        {
-            let mut st = ui.state.borrow_mut();
-            st.shown = base.clone();
-            st.current = 0;
-            st.thumbs.clear();
-            st.pictures.clear();
-            st.video_previews.clear();
-            st.thumb_gen = st.thumb_gen.wrapping_add(1);
-        }
-        rebuild_grid(ui);
-        let g = ui.state.borrow().thumb_gen;
-        let sh = ui.state.borrow().shown.clone();
-        load_thumbs(ui, sh, g);
-        set_status(ui, "");
-        return;
-    }
-    if !ui.index_ready.load(std::sync::atomic::Ordering::Acquire)
-        && ui.index_building.load(std::sync::atomic::Ordering::Acquire)
-    {
-        *ui.pending_query.lock().unwrap() = Some(q.clone());
-        return;
-    }
-    let index_ready = ui.index_ready.load(std::sync::atomic::Ordering::Acquire);
-    let index_clone: Option<Vec<(String, String)>> = if index_ready {
-        let v: Vec<(String, String)> = (*ui.search_index.lock().unwrap()).to_vec();
-        Some(v)
-    } else {
-        ui.index_building
-            .store(true, std::sync::atomic::Ordering::Release);
-        None
-    };
-    let cfg = ui.config.borrow().clone();
-    let (tx, rx) = std::sync::mpsc::channel();
-    {
-        let mut st = ui.state.borrow_mut();
-        st.search_rx = Some(rx);
-        st.search_pending = true;
-        st.search_drainer_active = false;
-    }
-    std::thread::spawn(move || {
-        if let Some(index) = index_clone {
-            let shown: Vec<String> = index
-                .iter()
-                .filter(|(_, name)| name.contains(&q))
-                .take(30)
-                .map(|(p, _)| p.clone())
-                .collect();
-            let _ = tx.send(SearchMsg::Result {
-                gen,
-                all: None,
-                index: None,
-                shown,
-            });
-        } else {
-            let all = walk_images(&cfg.folder, cfg.subfolders, cfg.show_hidden);
-            let index: Vec<(String, String)> = all
-                .iter()
-                .map(|p| (p.clone(), basename(p).to_lowercase()))
-                .collect();
-            let shown: Vec<String> = index
-                .iter()
-                .filter(|(_, name)| name.contains(&q))
-                .take(30)
-                .map(|(p, _)| p.clone())
-                .collect();
-            let _ = tx.send(SearchMsg::Result {
-                gen,
-                all: Some(all),
-                index: Some(index),
-                shown,
-            });
-        }
-    });
-    // drainer
-    let ui2 = ui.clone();
-    if !ui.state.borrow().search_drainer_active {
-        ui.state.borrow_mut().search_drainer_active = true;
-        glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-            let msg = {
-                let st = ui2.state.borrow();
-                st.search_rx.as_ref().and_then(|rx| rx.try_recv().ok())
-            };
-            if let Some(SearchMsg::Result {
-                gen,
-                all,
-                index,
-                shown,
-            }) = msg
-            {
-                let cur = ui2.state.borrow().search_gen;
-                {
-                    let mut st = ui2.state.borrow_mut();
-                    if let Some(a) = all {
-                        st.all = a;
-                        st.all_loaded = true;
-                    }
-                    if let Some(idx) = index {
-                        *ui2.search_index.lock().unwrap() = Arc::new(idx);
-                        ui2.index_ready
-                            .store(true, std::sync::atomic::Ordering::Release);
-                        st.index_ready = true;
-                        ui2.index_building
-                            .store(false, std::sync::atomic::Ordering::Release);
-                    }
-                }
-                let pending = if ui2.index_ready.load(std::sync::atomic::Ordering::Acquire) {
-                    ui2.pending_query.lock().unwrap().take()
-                } else {
-                    None
-                };
-                if let Some(q) = pending {
-                    let ui3 = ui2.clone();
-                    glib::idle_add_local_once(move || {
-                        start_search(&ui3, q);
-                    });
-                }
-                if gen == cur {
-                    {
-                        let mut st = ui2.state.borrow_mut();
-                        st.shown = shown.clone();
-                        st.current = 0;
-                        st.thumbs.clear();
-                        st.pictures.clear();
-                        st.video_previews.clear();
-                        st.thumb_gen = st.thumb_gen.wrapping_add(1);
-                    }
-                    rebuild_grid(&ui2);
-                    let g = ui2.state.borrow().thumb_gen;
-                    let sh = ui2.state.borrow().shown.clone();
-                    load_thumbs(&ui2, sh, g);
-                    set_status(&ui2, "");
-                }
-                ui2.state.borrow_mut().search_pending = false;
-            }
-            if ui2.state.borrow().search_pending {
-                glib::ControlFlow::Continue
-            } else {
-                ui2.state.borrow_mut().search_rx = None;
-                ui2.state.borrow_mut().search_drainer_active = false;
-                glib::ControlFlow::Break
-            }
-        });
-    }
 }
 
 fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
     {
         let ui_s = ui.clone();
         ui.grid.connect_selected_children_changed(move |_| {
-            // Actualizar clase visual del tile seleccionado.
-            let mut child = ui_s.grid.first_child();
-            while let Some(c) = child {
-                if let Some(tile) = c.first_child() {
-                    tile.remove_css_class("bg-current");
-                }
-                child = c.next_sibling();
+            // During a rebuild, selection changes are handled after all tiles are in place.
+            let Ok(mut state) = ui_s.state.try_borrow_mut() else {
+                return;
+            };
+            if let Some(child) = ui_s.grid.selected_children().first() {
+                state.current = child.index() as usize;
             }
-            if let Some(first) = ui_s.grid.selected_children().first() {
-                if let Some(tile) = first.first_child() {
-                    tile.add_css_class("bg-current");
-                }
-                if let Ok(mut st) = ui_s.state.try_borrow_mut() {
-                    st.current = first.index() as usize;
-                }
-            }
+            drop(state);
             update_video_preview(&ui_s);
         });
     }
@@ -2162,8 +1796,8 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
     {
         let ui_o = ui.clone();
         ui.backend_drop.connect_selected_notify(move |d| {
-            let avail = available_backends();
-            let v = avail
+            let v = ui_o
+                .backends
                 .get(d.selected() as usize)
                 .map(|s| s.as_str())
                 .unwrap_or("swaybg");
@@ -2186,9 +1820,8 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
     }
     {
         let ui_o = ui.clone();
-        let fills: Vec<&str> = FILLS.to_vec();
         ui.fill_drop.connect_selected_notify(move |d| {
-            let v = fills.get(d.selected() as usize).unwrap_or(&"fill");
+            let v = FILLS.get(d.selected() as usize).unwrap_or(&"fill");
             ui_o.config.borrow_mut().fill = v.to_string();
             save_config(&ui_o.config.borrow());
             reapply_wallpaper(&ui_o);
@@ -2196,15 +1829,14 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
     }
     {
         let ui_o = ui.clone();
-        let sort_modes = ["random", "modified", "created", "oldest"];
         ui.sort_drop.connect_selected_notify(move |d| {
-            let v = sort_modes
+            let v = SORT_MODES
                 .get(d.selected() as usize)
                 .copied()
                 .unwrap_or("random");
             ui_o.config.borrow_mut().sort_mode = v.to_string();
             save_config(&ui_o.config.borrow());
-            resample(&ui_o);
+            resample(&ui_o, false);
         });
     }
     {
@@ -2212,7 +1844,7 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
         ui.sub_check.connect_toggled(move |c| {
             ui_o.config.borrow_mut().subfolders = c.is_active();
             save_config(&ui_o.config.borrow());
-            resample(&ui_o);
+            resample(&ui_o, false);
         });
     }
     {
@@ -2220,7 +1852,7 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
         ui.hidden_check.connect_toggled(move |c| {
             ui_o.config.borrow_mut().show_hidden = c.is_active();
             save_config(&ui_o.config.borrow());
-            resample(&ui_o);
+            resample(&ui_o, false);
         });
     }
     let key = gtk::EventControllerKey::new();
@@ -2229,58 +1861,25 @@ fn connect_signals(ui: &Ui, sender: ComponentSender<BgApp>) {
         let ui_k = ui.clone();
         let sender = sender.clone();
         key.connect_key_pressed(move |_, keyval, _, state| {
-            let wh_mode = ui_k
-                .view_stack
-                .borrow()
-                .as_ref()
-                .map(|s| s.visible_child_name().as_deref() == Some("wallhaven"))
-                .unwrap_or(false);
-            if !wh_mode && state.contains(ModifierType::CONTROL_MASK) && keyval == Key::s {
-                sender.input(BgMsg::ToggleCarousel);
+            let mode = ui_k.config.borrow().preview_mode;
+            if state.contains(ModifierType::CONTROL_MASK) && keyval == Key::s {
+                sender.input(BgMsg::CyclePreview);
                 return Propagation::Stop;
             }
-            if !wh_mode
-                && ui_k.local_display.visible_child_name().as_deref() == Some("carousel")
+            if mode == PreviewMode::Carousel
                 && state.contains(ModifierType::CONTROL_MASK)
                 && keyval == Key::d
             {
                 sender.input(BgMsg::Refresh);
                 return Propagation::Stop;
             }
-            if !wh_mode
-                && ui_k.local_display.visible_child_name().as_deref() != Some("carousel")
+            if mode != PreviewMode::Carousel
                 && state.contains(ModifierType::CONTROL_MASK)
                 && keyval == Key::z
             {
                 let zen = !ui_k.config.borrow().zen_mode;
                 set_zen(&ui_k, zen);
                 return Propagation::Stop;
-            }
-            if wh_mode {
-                if keyval == Key::Escape {
-                    sender.input(BgMsg::Close);
-                    return Propagation::Stop;
-                }
-                match keyval {
-                    Key::Left => {
-                        move_wallhaven_selection(&ui_k, -1, false);
-                        return Propagation::Stop;
-                    }
-                    Key::Right => {
-                        move_wallhaven_selection(&ui_k, 1, false);
-                        return Propagation::Stop;
-                    }
-                    Key::Up => {
-                        move_wallhaven_selection(&ui_k, -1, true);
-                        return Propagation::Stop;
-                    }
-                    Key::Down => {
-                        move_wallhaven_selection(&ui_k, 1, true);
-                        return Propagation::Stop;
-                    }
-                    _ => {}
-                }
-                return Propagation::Proceed;
             }
             // Refresh: Ctrl+R
             if state.contains(ModifierType::CONTROL_MASK) && keyval == Key::r {
@@ -2349,99 +1948,73 @@ fn monitor_list() -> Vec<String> {
     v
 }
 
-fn scroll_edge(ui: &Ui, top: bool) {
-    let adj = ui.scroll.vadjustment();
-    adj.set_value(if top {
-        adj.lower()
-    } else {
-        adj.upper() - adj.page_size()
-    });
-    let n = ui.state.borrow().shown.len() as i32;
-    if n > 0 {
-        let idx = if top { 0 } else { n - 1 };
-        ui.state.borrow_mut().current = idx as usize;
-        if let Some(child) = ui.grid.child_at_index(idx) {
-            ui.grid.select_child(&child);
-        }
-    }
-}
-
 fn choose_folder(ui: &Ui) {
-    let folder = ui.config.borrow().folder.clone();
-    ui.window.set_visible(false);
-    while glib::MainContext::default().pending() {
-        glib::MainContext::default().iteration(true);
+    if ui.folder_picker_open.get() {
+        return;
     }
-    let bin_name = format!("{}", "zenity");
-    let mut command = std::process::Command::new(&bin_name);
-    command
-        .args(["--file-selection", "--directory", "--filename", &folder, "--width=900", "--height=600"])
-        .stdout(std::process::Stdio::piped())
-        .stderr(std::process::Stdio::piped());
-    let child = match command.spawn() {
-        Ok(child) => child,
+    let mut folder = ui.config.borrow().folder.clone();
+    if !Path::new(&folder).is_dir() {
+        folder = home();
+    }
+    // A trailing slash makes Zenity open the directory rather than its parent.
+    let start = format!("{}/", folder.trim_end_matches('/'));
+    let launcher = gio::SubprocessLauncher::new(
+        gio::SubprocessFlags::STDOUT_PIPE | gio::SubprocessFlags::STDERR_PIPE,
+    );
+    // Use Zenity's own window so Mango can match its title and app ID.
+    launcher.setenv("GTK_USE_PORTAL", "0", true);
+    launcher.setenv("GDK_DEBUG", "no-portals", true);
+    let args = [
+        "zenity",
+        "--file-selection",
+        "--directory",
+        "--title",
+        FOLDER_PICKER_TITLE,
+        "--filename",
+        &start,
+        "--width=900",
+        "--height=600",
+    ];
+    let args = args.map(std::ffi::OsStr::new);
+    let picker = match launcher.spawn(&args) {
+        Ok(picker) => picker,
         Err(error) => {
-            ui.window.set_visible(true);
-            while glib::MainContext::default().pending() { glib::MainContext::default().iteration(true); }
-            set_status(ui, &format!("Error: could not open zenity: {error}"));
+            notify("Cannot open the folder picker", &error.to_string(), true);
             return;
         }
     };
-
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let result = child.wait_with_output();
-        let _ = tx.send(result);
-    });
+    ui.folder_picker_open.set(true);
+    // A layer-shell overlay would otherwise cover Zenity's floating window.
+    let hold = ui.window.application().map(|app| app.hold());
+    ui.window.set_visible(false);
     let ui = ui.clone();
-    glib::timeout_add_local(Duration::from_millis(100), move || match rx.try_recv() {
-        Ok(Ok(output)) if output.status.success() => {
-            let folder = String::from_utf8_lossy(&output.stdout).trim().to_string();
-            if folder.is_empty() {
-                // cancelado: no mostrar error
-            } else if !Path::new(&folder).is_dir() {
-                let detail = String::from_utf8_lossy(&output.stderr);
-                let detail = detail.trim();
-                let message = if detail.is_empty() {
-                    "Error: zenity did not return a valid folder".to_string()
+    let process = picker.clone();
+    picker.communicate_utf8_async(None, gio::Cancellable::NONE, move |result| {
+        ui.folder_picker_open.set(false);
+        match result {
+            Ok((stdout, _)) if process.is_successful() => {
+                let selected = stdout.as_deref().unwrap_or_default().trim_end_matches('\n');
+                if Path::new(selected).is_dir() {
+                    ui.config.borrow_mut().folder = selected.to_owned();
+                    save_config(&ui.config.borrow());
+                    resample(&ui, false);
                 } else {
-                    format!("Error: zenity: {detail}")
-                };
-                set_status(&ui, &message);
-            } else {
-                eprintln!("aspire-bg: selected folder = {}", folder);
-                ui.config.borrow_mut().folder = folder.clone();
-                save_config(&ui.config.borrow());
-                eprintln!("aspire-bg: config folder now = {}", ui.config.borrow().folder);
-                resample(&ui);
-                set_status(&ui, &format!("Carpeta: {}", folder));
+                    notify(
+                        "Cannot open the folder",
+                        "Zenity returned an invalid folder.",
+                        true,
+                    );
+                }
             }
-            ui.window.set_visible(true);
-            while glib::MainContext::default().pending() { glib::MainContext::default().iteration(true); }
-            glib::ControlFlow::Break
-        }
-        Ok(Ok(output)) => {
-            let detail = String::from_utf8_lossy(&output.stderr);
-            if !detail.trim().is_empty() {
-                set_status(&ui, &format!("Error: zenity: {}", detail.trim()));
+            Ok(_) if process.has_exited() && process.exit_status() == 1 => {}
+            Ok((_, stderr)) => {
+                let detail = stderr.as_deref().unwrap_or_default().trim();
+                notify("Folder picker failed", detail, true);
             }
-            ui.window.set_visible(true);
-            while glib::MainContext::default().pending() { glib::MainContext::default().iteration(true); }
-            glib::ControlFlow::Break
+            Err(error) => notify("Folder picker failed", &error.to_string(), true),
         }
-        Ok(Err(error)) => {
-            set_status(&ui, &format!("Error: zenity: {error}"));
-            ui.window.set_visible(true);
-            while glib::MainContext::default().pending() { glib::MainContext::default().iteration(true); }
-            glib::ControlFlow::Break
-        }
-        Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-        Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-            set_status(&ui, "Error: zenity folder selector disconnected");
-            ui.window.set_visible(true);
-            while glib::MainContext::default().pending() { glib::MainContext::default().iteration(true); }
-            glib::ControlFlow::Break
-        }
+        ui.window.present();
+        drop(hold);
     });
 }
 
@@ -2451,6 +2024,15 @@ fn opt_row(label: &str) -> (GtkBox, Label) {
     l.add_css_class("bg-optlabel");
     b.append(&l);
     (b, l)
+}
+
+fn preview_frame(picture: &Picture) -> gtk::Overlay {
+    let frame = gtk::Overlay::new();
+    frame.set_valign(gtk::Align::Center);
+    frame.set_overflow(gtk::Overflow::Hidden);
+    // Overlay children do not contribute their image's natural size.
+    frame.add_overlay(picture);
+    frame
 }
 
 #[allow(clippy::too_many_lines)]
@@ -2469,14 +2051,6 @@ fn build_ui(
     window.set_namespace(Some("aspire-bg"));
     window.set_keyboard_mode(KeyboardMode::Exclusive);
     window.set_exclusive_zone(0);
-    for edge in [
-        gtk4_layer_shell::Edge::Top,
-        gtk4_layer_shell::Edge::Bottom,
-        gtk4_layer_shell::Edge::Left,
-        gtk4_layer_shell::Edge::Right,
-    ] {
-        window.set_anchor(edge, config.carousel_mode);
-    }
 
     let card = GtkBox::new(Orientation::Vertical, 0);
     card.add_css_class("bg-card");
@@ -2488,10 +2062,6 @@ fn build_ui(
 
     let bar = GtkBox::new(Orientation::Horizontal, 10);
     bar.add_css_class("bg-bar");
-    let engine_name = "Tinty";
-    let engine_label = Label::new(Some(engine_name));
-    engine_label.add_css_class("bg-engine-indicator");
-    engine_label.set_valign(gtk::Align::Center);
     let btn_random = Button::with_label("Random");
     btn_random.add_css_class("bg-toolbar-btn");
     btn_random.set_valign(gtk::Align::Center);
@@ -2500,14 +2070,14 @@ fn build_ui(
     btn_reshuffle.add_css_class("bg-toolbar-btn");
     btn_reshuffle.set_valign(gtk::Align::Center);
     btn_reshuffle.set_tooltip_text(Some("Refresh wallpapers (Ctrl+R)"));
-    let view_toggle = Button::with_label("Carousel");
+    let view_toggle = Button::new();
     view_toggle.add_css_class("bg-toolbar-btn");
     view_toggle.set_valign(gtk::Align::Center);
-    view_toggle.set_tooltip_text(Some("Switch grid/carousel (Ctrl+S)"));
+    view_toggle.set_tooltip_text(Some("Cycle Grid, Compact, Focus and Carousel (Ctrl+S)"));
     let btn_folder = Button::with_label("Folder");
     btn_folder.add_css_class("bg-btn");
     btn_folder.set_valign(gtk::Align::Center);
-    btn_folder.set_tooltip_text(Some("Choose folder with aspire-files"));
+    btn_folder.set_tooltip_text(Some("Choose the wallpaper folder"));
     let btn_options = gtk::MenuButton::new();
     btn_options.set_label("Options");
     btn_options.add_css_class("bg-options-button");
@@ -2520,7 +2090,6 @@ fn build_ui(
     toolbar_actions.append(&view_toggle);
     toolbar_actions.append(&btn_reshuffle);
     toolbar_actions.append(&btn_random);
-    bar.append(&engine_label);
     bar.append(&toolbar_spacer_left);
     bar.append(&toolbar_actions);
     bar.append(&toolbar_spacer_right);
@@ -2528,15 +2097,14 @@ fn build_ui(
 
     let (b_backend, _) = opt_row("Wallpaper engine:");
     // Solo motores instalados; si no hay ninguno se avisa en la cuadrícula.
-    let avail = available_backends();
+    let backends = Rc::new(available_backends());
     let backend_drop =
-        DropDown::from_strings(&avail.iter().map(|s| s.as_str()).collect::<Vec<_>>());
+        DropDown::from_strings(&backends.iter().map(|s| s.as_str()).collect::<Vec<_>>());
     let (b_monitor, _) = opt_row("Monitor:");
     let mons = monitor_list();
     let monitor_drop = DropDown::from_strings(&mons.iter().map(|s| s.as_str()).collect::<Vec<_>>());
     let (b_fill, _) = opt_row("Fit:");
     let fill_drop = DropDown::from_strings(&FILLS);
-    let (_b_sort, _) = opt_row("Sort:");
     let sort_drop =
         DropDown::from_strings(&["Random", "Last modified", "Date added", "Oldest first"]);
     let sub_check = CheckButton::with_label("Subfolders");
@@ -2555,8 +2123,6 @@ fn build_ui(
     let grid = FlowBox::new();
     grid.add_css_class("bg-grid");
     grid.set_homogeneous(true);
-    grid.set_min_children_per_line(3);
-    grid.set_max_children_per_line(3);
     grid.set_column_spacing(12);
     grid.set_row_spacing(12);
     grid.set_selection_mode(gtk::SelectionMode::Single);
@@ -2564,56 +2130,64 @@ fn build_ui(
     grid.set_focusable(true);
     scroll.set_child(Some(&grid));
 
-    // Stack: página local + página Wallhaven (misma ventana, layer-shell).
+    // La cuadrícula y la vista grande comparten la selección local.
     let local_display = gtk::Stack::new();
     local_display.set_vexpand(true);
     local_display.set_hexpand(true);
-    local_display.add_named(&scroll, Some("grid"));
+    let gallery = gtk::Overlay::new();
+    gallery.set_child(Some(&scroll));
+    let gallery_status = Label::new(None);
+    gallery_status.add_css_class("bg-status");
+    gallery_status.set_halign(gtk::Align::Center);
+    gallery_status.set_valign(gtk::Align::Center);
+    gallery_status.set_can_target(false);
+    gallery.add_overlay(&gallery_status);
+    local_display.add_named(&gallery, Some("grid"));
     let carousel_box = GtkBox::new(Orientation::Vertical, 10);
     carousel_box.set_halign(gtk::Align::Center);
-    carousel_box.set_valign(gtk::Align::Fill);
+    carousel_box.set_valign(gtk::Align::Center);
     carousel_box.set_hexpand(true);
     carousel_box.set_vexpand(true);
     let carousel_row = GtkBox::new(Orientation::Horizontal, 10);
     carousel_row.set_halign(gtk::Align::Center);
     carousel_row.set_valign(gtk::Align::Center);
     carousel_row.set_hexpand(true);
-    let carousel_side_pictures: Vec<Picture> = [80, 130, 130, 80]
+    let carousel_sides: Vec<_> = [80, 130, 130, 80]
         .into_iter()
         .map(|width| {
             let picture = Picture::new();
             picture.set_content_fit(ContentFit::Cover);
             picture.set_can_shrink(true);
             let height = if width >= 130 { 260 } else { 180 };
-            picture.set_size_request(width, height);
             picture.add_css_class("bg-carousel-side");
-            carousel_row.append(&picture);
-            picture
+            let frame = preview_frame(&picture);
+            frame.set_size_request(width, height);
+            carousel_row.append(&frame);
+            (frame, picture)
         })
         .collect();
     let carousel_picture = Picture::new();
-    carousel_picture.set_content_fit(ContentFit::Cover);
+    carousel_picture.set_content_fit(ContentFit::Contain);
     carousel_picture.set_can_shrink(true);
-    carousel_picture.set_size_request(520, 400);
     carousel_picture.set_focusable(true);
-    carousel_picture.add_css_class("bg-carousel-center");
-    carousel_row.insert_child_after(&carousel_picture, carousel_side_pictures.get(1));
+    let carousel_frame = preview_frame(&carousel_picture);
+    carousel_frame.add_css_class("bg-carousel-center");
+    carousel_row.insert_child_after(
+        &carousel_frame,
+        carousel_sides.get(1).map(|(frame, _)| frame),
+    );
     carousel_box.append(&carousel_row);
-    local_display.add_named(&carousel_box, Some("carousel"));
-
-    let view_stack = gtk::Stack::new();
-    view_stack.set_vexpand(true);
-    view_stack.set_hexpand(true);
-    view_stack.add_named(&local_display, Some("local"));
-
-    let local_toolbar = GtkBox::new(Orientation::Vertical, 0);
-    local_toolbar.append(&bar);
-    let toolbar_stack = gtk::Stack::new();
-    toolbar_stack.set_hexpand(true);
-    toolbar_stack.add_named(&local_toolbar, Some("local"));
-    toolbar_stack.set_visible_child_name("local");
-
-    view_stack.set_visible_child_name("local");
+    let preview_caption = Label::new(None);
+    preview_caption.add_css_class("bg-status");
+    preview_caption.add_css_class("bg-preview-caption");
+    preview_caption.set_halign(gtk::Align::Center);
+    preview_caption.set_ellipsize(gtk::pango::EllipsizeMode::Middle);
+    preview_caption.set_max_width_chars(75);
+    preview_caption.set_margin_bottom(12);
+    carousel_box.append(&preview_caption);
+    local_display.add_named(&carousel_box, Some("preview"));
+    local_display.set_hhomogeneous(false);
+    local_display.set_vhomogeneous(false);
 
     let opt_popover = gtk::Popover::new();
     let opt_box = GtkBox::new(Orientation::Vertical, 6);
@@ -2633,18 +2207,11 @@ fn build_ui(
     let btn_exit = Button::with_label("Exit");
     btn_exit.add_css_class("bg-btn");
     opt_box.append(&btn_exit);
-    #[cfg(feature = "wallhaven")]
-    let btn_wh = {
-        let button = Button::with_label("Wallhaven");
-        button.add_css_class("bg-btn");
-        opt_box.append(&button);
-        button
-    };
     opt_popover.set_child(Some(&opt_box));
     btn_options.set_popover(Some(&opt_popover));
 
-    card.append(&toolbar_stack);
-    card.append(&view_stack);
+    card.append(&bar);
+    card.append(&local_display);
     let root = gtk::Overlay::new();
     root.set_hexpand(true);
     root.set_vexpand(true);
@@ -2664,7 +2231,10 @@ fn build_ui(
         "{}/.config/theme-engine/current",
         std::env::var("HOME").unwrap_or_default()
     ));
-    if let Ok(monitor) = theme_dir.monitor_directory(gtk::gio::FileMonitorFlags::NONE, gtk::gio::Cancellable::NONE) {
+    if let Ok(monitor) = theme_dir.monitor_directory(
+        gtk::gio::FileMonitorFlags::NONE,
+        gtk::gio::Cancellable::NONE,
+    ) {
         let p = provider.clone();
         monitor.connect_changed(move |_, _, _, _| {
             p.load_from_string(&build_css());
@@ -2675,94 +2245,67 @@ fn build_ui(
     let ui = Ui {
         window: window.clone(),
         card: card.clone(),
-        bar: bar.clone(),
         provider: provider.clone(),
         grid: grid.clone(),
         scroll: scroll.clone(),
+        gallery_status,
         local_display: local_display.clone(),
+        preview_box: carousel_box,
+        carousel_frame,
         carousel_picture: carousel_picture.clone(),
-        carousel_side_pictures: carousel_side_pictures.clone(),
+        carousel_sides: carousel_sides.clone(),
+        preview_caption,
         view_toggle: view_toggle.clone(),
+        folder_picker_open: Rc::new(Cell::new(false)),
+        backends,
         backend_drop: backend_drop.clone(),
         monitor_drop: monitor_drop.clone(),
         fill_drop: fill_drop.clone(),
         sort_drop: sort_drop.clone(),
         sub_check: sub_check.clone(),
         hidden_check: hidden_check.clone(),
-        wallhaven_grid: Rc::new(RefCell::new(None)),
-        wallhaven_scroll: Rc::new(RefCell::new(None)),
-        wallhaven_index: Rc::new(Cell::new(0)),
         state: Rc::new(RefCell::new(State {
-            all: Vec::new(),
-            all_loaded: false,
             shown: Vec::new(),
-            base_shown: Vec::new(),
             current: 0,
             thumbs: HashMap::new(),
             pictures: HashMap::new(),
             video_previews: HashMap::new(),
-            video_preview_src: None,
-            thumb_gen: 0,
-            search_gen: 0,
-            search_pending: false,
-            search_rx: None,
-            search_drainer_active: false,
-            sample_gen: 1,
-            sample_pending: true,
-            sample_rx: None,
-            sample_drainer_active: false,
-            index_ready: false,
+            video_preview: None,
+            thumbnail_task: None,
+            sample_task: None,
         })),
         config: Rc::new(RefCell::new(config)),
         theme_system: theme_system.clone(),
         busy: Arc::new(AtomicBool::new(false)),
-        search_index: Arc::new(Mutex::new(Arc::new(Vec::new()))),
-        index_ready: Arc::new(AtomicBool::new(false)),
-        index_building: Arc::new(AtomicBool::new(false)),
-        pending_query: Arc::new(Mutex::new(None)),
-        view_stack: Rc::new(RefCell::new(Some(view_stack.clone()))),
-        toolbar_stack: Rc::new(RefCell::new(Some(toolbar_stack.clone()))),
+        bar: bar.clone(),
     };
-
-    #[cfg(feature = "wallhaven")]
-    setup_wallhaven(&ui, &view_stack, &toolbar_stack, &btn_wh);
 
     // Sincroniza los controles con la config (sin disparar rescans).
     // Si el motor guardado no está instalado, cae al primero disponible.
     {
-        let avail = available_backends();
         let mut cfg = ui.config.borrow_mut();
-        if !avail.iter().any(|b| *b == cfg.backend) {
-            if let Some(first) = avail.first() {
+        if !ui.backends.contains(&cfg.backend) {
+            if let Some(first) = ui.backends.first() {
                 cfg.backend = first.clone();
+                save_config(&cfg);
             }
         }
     }
-    save_config(&ui.config.borrow());
     backend_drop.set_selected({
-        let avail = available_backends();
-        avail
+        ui.backends
             .iter()
             .position(|b| *b == ui.config.borrow().backend)
             .unwrap_or(0) as u32
     });
     monitor_drop.set_selected({
-        let mons = monitor_list();
         mons.iter()
             .position(|m| *m == ui.config.borrow().monitors)
             .unwrap_or(0) as u32
     });
     fill_drop.set_selected(drop_index(&FILLS, &ui.config.borrow().fill));
-    sort_drop.set_selected(match ui.config.borrow().sort_mode.as_str() {
-        "modified" => 1,
-        "created" => 2,
-        "oldest" => 3,
-        _ => 0,
-    });
+    sort_drop.set_selected(drop_index(&SORT_MODES, &ui.config.borrow().sort_mode));
     sub_check.set_active(ui.config.borrow().subfolders);
     hidden_check.set_active(ui.config.borrow().show_hidden);
-    // NOTA: set_selected/set_active disparan los handlers de arriba; el
-    // rescan resultante es inofensivo (misma carpeta y orden).
     {
         let sender = sender.clone();
         btn_random.connect_clicked(move |_| sender.input(BgMsg::ApplyRandom));
@@ -2773,7 +2316,10 @@ fn build_ui(
     }
     {
         let sender = sender.clone();
-        btn_folder.connect_clicked(move |_| sender.input(BgMsg::ChooseFolder));
+        btn_folder.connect_clicked(move |_| {
+            opt_popover.popdown();
+            sender.input(BgMsg::ChooseFolder);
+        });
     }
     {
         let sender = sender.clone();
@@ -2804,10 +2350,10 @@ fn build_ui(
     {
         let sender = sender.clone();
         view_toggle.connect_clicked(move |_| {
-            sender.input(BgMsg::ToggleCarousel);
+            sender.input(BgMsg::CyclePreview);
         });
     }
-    for (picture, offset) in carousel_side_pictures.iter().zip([-2_isize, -1, 1, 2]) {
+    for ((_, picture), offset) in carousel_sides.iter().zip([-2_isize, -1, 1, 2]) {
         let click = gtk::GestureClick::new();
         let sender = sender.clone();
         click.connect_released(move |_, _, _, _| {
@@ -2819,28 +2365,9 @@ fn build_ui(
         });
         picture.add_controller(click);
     }
-    rebuild_grid(&ui);
-    // La cuadrícula se rellena después del primer frame. Si se hace antes,
-    // el layout/dibujo de las miniaturas retrasa la aparición de la ventana.
-    {
-        let ui_tick = ui.clone();
-        let ticks = std::cell::Cell::new(0u8);
-        ui.window.add_tick_callback(move |_, _| {
-            ticks.set(ticks.get() + 1);
-            if ticks.get() < 2 {
-                return glib::ControlFlow::Continue;
-            }
-            if ui_tick.state.borrow().shown.is_empty() {
-                launch_sample(&ui_tick);
-            }
-            glib::ControlFlow::Break
-        });
-    }
-    if ui.config.borrow().carousel_mode {
-        set_carousel_mode(&ui, true);
-    } else if ui.config.borrow().zen_mode {
-        toolbar_stack.set_visible(false);
-    }
+    let mode = ui.config.borrow().preview_mode;
+    set_preview_mode(&ui, mode);
+    resample(&ui, false);
     if let Some(system) = &ui.theme_system {
         window.set_title(Some(&format!("Aspire Background — theme {system}")));
         set_status(
@@ -2849,673 +2376,15 @@ fn build_ui(
         );
     }
     window.set_default_size(WIN_W, WIN_H);
-    let initial_focus = if ui.config.borrow().carousel_mode {
-        carousel_picture.clone().upcast::<gtk::Widget>()
-    } else {
+    let initial_focus = if mode.is_gallery() {
         grid.clone().upcast::<gtk::Widget>()
+    } else {
+        carousel_picture.clone().upcast::<gtk::Widget>()
     };
     glib::idle_add_local_once(move || {
         initial_focus.grab_focus();
     });
     ui
-}
-
-#[cfg(feature = "wallhaven")]
-fn setup_wallhaven(ui: &Ui, view_stack: &gtk::Stack, toolbar_stack: &gtk::Stack, btn_wh: &Button) {
-    use crate::wallhaven;
-    // widgets
-    let wh_scroll = ScrolledWindow::new();
-    wh_scroll.set_policy(PolicyType::Never, PolicyType::Automatic);
-    wh_scroll.set_has_frame(false);
-    wh_scroll.set_vexpand(true);
-    wh_scroll.set_hexpand(true);
-    let wh_grid = FlowBox::new();
-    wh_grid.add_css_class("bg-grid");
-    wh_grid.set_homogeneous(true);
-    wh_grid.set_min_children_per_line(3);
-    wh_grid.set_max_children_per_line(3);
-    wh_grid.set_column_spacing(12);
-    wh_grid.set_row_spacing(12);
-    wh_grid.set_selection_mode(gtk::SelectionMode::Single);
-    wh_grid.set_activate_on_single_click(true);
-    wh_grid.set_focusable(true);
-    wh_scroll.set_child(Some(&wh_grid));
-    *ui.wallhaven_grid.borrow_mut() = Some(wh_grid.clone());
-    *ui.wallhaven_scroll.borrow_mut() = Some(wh_scroll.clone());
-    {
-        let current = ui.wallhaven_index.clone();
-        wh_grid.connect_selected_children_changed(move |grid| {
-            if let Some(child) = grid.selected_children().first() {
-                current.set(child.index() as usize);
-            }
-        });
-    }
-
-    let wh_top = GtkBox::new(Orientation::Horizontal, 8);
-    let wh_entry = Entry::new();
-    wh_entry.set_placeholder_text(Some("Search Wallhaven..."));
-    wh_entry.add_css_class("bg-entry");
-    wh_entry.set_hexpand(true);
-    let wh_sort = DropDown::from_strings(&["Hot", "Toplist", "Uploads", "Random", "Views"]);
-    wh_sort.set_selected(0);
-    let btn_refresh = Button::with_label("Refresh");
-    btn_refresh.add_css_class("bg-btn");
-    btn_refresh.set_tooltip_text(Some("Show a different random batch"));
-    let btn_more = Button::with_label("More");
-    btn_more.add_css_class("bg-btn");
-    btn_more.set_sensitive(false);
-    let btn_exit = Button::with_label("Exit");
-    btn_exit.add_css_class("bg-btn");
-    wh_top.append(&wh_entry);
-    wh_top.append(&wh_sort);
-    wh_top.append(&btn_refresh);
-    wh_top.append(&btn_more);
-    wh_top.append(&btn_exit);
-
-    let wh_status = Label::new(None);
-    wh_status.add_css_class("bg-status");
-    wh_status.set_visible(false);
-    wh_status.set_xalign(0.0);
-
-    let wh_toolbar = GtkBox::new(Orientation::Vertical, 0);
-    wh_toolbar.append(&wh_top);
-    toolbar_stack.add_named(&wh_toolbar, Some("wallhaven"));
-
-    let wh_box = GtkBox::new(Orientation::Vertical, 0);
-    wh_status.set_margin_top(0);
-    wh_status.set_margin_bottom(0);
-    wh_box.append(&wh_status);
-    wh_box.append(&wh_scroll);
-    view_stack.add_named(&wh_box, Some("wallhaven"));
-
-    let cfg0 = ui.config.borrow().clone();
-    let wh_state = Rc::new(RefCell::new(WhState {
-        categories: "011".to_string(),
-        sort: "Hot".to_string(),
-        purity: "100".to_string(),
-        seed: None,
-        page: 0,
-        last_page: 1,
-        items: Vec::new(),
-        seen: HashSet::new(),
-        downloading: HashSet::new(),
-        thumbs: HashMap::new(),
-        pictures: HashMap::new(),
-        gen: 0,
-        pending: Arc::new(AtomicUsize::new(0)),
-        tx: None,
-        rx: None,
-        drainer_active: false,
-        search_src: Rc::new(RefCell::new(None)),
-        opened: false,
-        loading_page: false,
-    }));
-    {
-        let sort_map = ["Hot", "Toplist", "Uploads", "Random", "Views"];
-        let s = sort_map
-            .get(wh_sort.selected() as usize)
-            .copied()
-            .unwrap_or("Hot");
-        wh_state.borrow_mut().sort = s.to_string();
-    }
-
-    // drainer
-    let start_drainer = {
-        let ui = ui.clone();
-        let wh_state = wh_state.clone();
-        let wh_grid = wh_grid.clone();
-        let wh_status = wh_status.clone();
-        let btn_more = btn_more.clone();
-        Rc::new(move || {
-            let mut st = wh_state.borrow_mut();
-            if st.drainer_active {
-                return;
-            }
-            st.drainer_active = true;
-            drop(st);
-            let ui = ui.clone();
-            let wh_state = wh_state.clone();
-            let wh_grid = wh_grid.clone();
-            let wh_status = wh_status.clone();
-            let btn_more = btn_more.clone();
-            glib::timeout_add_local(Duration::from_millis(50), move || {
-                let has_rx = wh_state.borrow().rx.is_some();
-                if !has_rx {
-                    wh_state.borrow_mut().drainer_active = false;
-                    return glib::ControlFlow::Break;
-                }
-                loop {
-                    let recv = {
-                        let st = wh_state.borrow();
-                        st.rx.as_ref().map(|r| r.try_recv())
-                    };
-                    match recv {
-                        Some(Ok(ev)) => {
-                            // handle ev below by binding
-                            let ev = ev;
-                            match ev {
-                                WhEvent::Results {
-                                    gen,
-                                    page,
-                                    last_page,
-                                    items,
-                                    seed,
-                                } => {
-                                    let mut st = wh_state.borrow_mut();
-                                    if st.gen != gen {
-                                        continue;
-                                    }
-                                    if page == 1 {
-                                        st.items.clear();
-                                        st.seen.clear();
-                                        st.thumbs.clear();
-                                        st.pictures.clear();
-                                    }
-                                    for it in items {
-                                        if st.seen.insert(it.id.clone()) {
-                                            st.items.push(it);
-                                        }
-                                    }
-                                    st.page = page;
-                                    st.last_page = last_page;
-                                    if page == 1 {
-                                        st.seed = seed.clone();
-                                    }
-                                    // rebuild grid
-                                    while let Some(c) = wh_grid.first_child() {
-                                        wh_grid.remove(&c);
-                                    }
-                                    st.pictures.clear();
-                                    ui.wallhaven_index.set(0);
-                                    let items_clone: Vec<_> = st.items.clone();
-                                    for it in &items_clone {
-                                        let tex = st.thumbs.get(&it.id);
-                                        let (tile, pic) = make_tile(tex, false);
-                                        tile.set_hexpand(true);
-                                        wh_grid.append(&tile);
-                                        st.pictures.insert(it.id.clone(), pic);
-                                    }
-                                    if let Some(first) = wh_grid.child_at_index(0) {
-                                        wh_grid.select_child(&first);
-                                    }
-                                    st.loading_page = false;
-                                    let can_more = can_load_more(st.page, st.last_page, false);
-                                    btn_more.set_sensitive(can_more);
-                                    if st.items.is_empty() {
-                                        wh_status.set_text("No results");
-                                    } else {
-                                        wh_status.set_text(&format!("{} results", st.items.len()));
-                                    }
-                                    wh_status.set_visible(true);
-                                }
-                                WhEvent::Thumb {
-                                    gen,
-                                    id,
-                                    width,
-                                    height,
-                                    stride,
-                                    bytes,
-                                } => {
-                                    let mut st = wh_state.borrow_mut();
-                                    if st.gen != gen {
-                                        eprintln!("WH thumb stale gen");
-                                        continue;
-                                    }
-                                    let gbytes = glib::Bytes::from_owned(bytes);
-                                    let tex = gtk::gdk::MemoryTexture::new(
-                                        width,
-                                        height,
-                                        gtk::gdk::MemoryFormat::R8g8b8,
-                                        &gbytes,
-                                        stride,
-                                    );
-                                    st.thumbs.insert(id.clone(), tex.clone().into());
-                                    if let Some(pic) = st.pictures.get(&id) {
-                                        pic.set_paintable(Some(&tex));
-                                    }
-                                }
-                                WhEvent::Error { gen, msg } => {
-                                    let mut st = wh_state.borrow_mut();
-                                    if st.gen != gen {
-                                        continue;
-                                    }
-                                    st.loading_page = false;
-                                    btn_more.set_sensitive(can_load_more(
-                                        st.page,
-                                        st.last_page,
-                                        false,
-                                    ));
-                                    wh_status.set_text(&msg);
-                                    wh_status.set_visible(true);
-                                }
-                                WhEvent::DownloadDone { path } => {
-                                    let cfg = ui.config.borrow().clone();
-                                    let mut cfg = cfg;
-                                    if let Err(e) = apply_wallpaper(&mut cfg, &path, false) {
-                                        wh_status.set_text(&format!("Error: {e}"));
-                                        wh_status.set_visible(true);
-                                    } else {
-                                        *ui.config.borrow_mut() = cfg.clone();
-                                        let dir = std::path::Path::new(&path).parent().unwrap();
-                                        wallhaven::trim_wallhaven_dir(
-                                            dir,
-                                            selected_wallpaper(&cfg),
-                                            &path,
-                                        );
-                                        notify_wallpaper_changed();
-                                        start_color_job(&ui, path.clone(), false);
-                                    }
-                                }
-                                WhEvent::DownloadError { msg } => {
-                                    wh_status.set_text(&msg);
-                                    wh_status.set_visible(true);
-                                }
-                            }
-                        }
-                        _ => break,
-                    }
-                }
-                let pending = wh_state
-                    .borrow()
-                    .pending
-                    .load(std::sync::atomic::Ordering::Acquire);
-                if pending == 0 {
-                    let empty = wh_state
-                        .borrow()
-                        .rx
-                        .as_ref()
-                        .map(|r| r.try_recv().is_err())
-                        .unwrap_or(true);
-                    if empty {
-                        let mut st = wh_state.borrow_mut();
-                        st.rx = None;
-                        st.tx = None;
-                        st.drainer_active = false;
-                        return glib::ControlFlow::Break;
-                    }
-                }
-                glib::ControlFlow::Continue
-            });
-        })
-    };
-
-    // trigger download
-    let trigger_download = {
-        let ui = ui.clone();
-        let wh_state = wh_state.clone();
-        let wh_status = wh_status.clone();
-        Rc::new(move |item: wallhaven::WhItem| {
-            let debug = std::env::var("ASPIRE_BG_DEBUG").is_ok();
-            if debug {
-                eprintln!("WH tile click id={}", item.id);
-            }
-            // in-flight set
-            {
-                let mut st = wh_state.borrow_mut();
-                if st.downloading.contains(&item.id) {
-                    if debug {
-                        eprintln!("WH ignored (already downloading) id={}", item.id);
-                    }
-                    return;
-                }
-                st.downloading.insert(item.id.clone());
-            }
-            wh_status.set_text(&format!("Downloading {}...", item.id));
-            wh_status.set_visible(true);
-            if let Some(pic) = wh_state.borrow().pictures.get(&item.id) {
-                pic.add_css_class("wh-downloading");
-            }
-
-            let (tx, rx) = std::sync::mpsc::channel();
-            let dest = std::path::PathBuf::from(format!(
-                "{}/.config/aspire-bg/wallhaven",
-                std::env::var("HOME").unwrap_or_default()
-            ));
-            let txw = tx.clone();
-            let item_clone = item.clone();
-            if debug {
-                eprintln!("WH download start id={}", item.id);
-            }
-            std::thread::spawn(move || match wallhaven::download_full(&item_clone, &dest) {
-                Ok(path) => {
-                    if debug {
-                        eprintln!(
-                            "WH download done id={} path={}",
-                            item_clone.id,
-                            path.display()
-                        );
-                    }
-                    if txw
-                        .send(WhEvent::DownloadDone {
-                            path: path.to_string_lossy().to_string(),
-                        })
-                        .is_err()
-                        && debug
-                    {
-                        eprintln!("WH send DownloadDone failed");
-                    }
-                }
-                Err(e) => {
-                    if debug {
-                        eprintln!("WH download error id={} err={}", item_clone.id, e);
-                    }
-                    if txw.send(WhEvent::DownloadError { msg: e }).is_err() && debug {
-                        eprintln!("WH send DownloadError failed");
-                    }
-                }
-            });
-
-            // dedicated poll
-            let ui = ui.clone();
-            let wh_state = wh_state.clone();
-            let wh_status = wh_status.clone();
-            let item_id = item.id.clone();
-            glib::timeout_add_local(std::time::Duration::from_millis(50), move || {
-                match rx.try_recv() {
-                    Ok(WhEvent::DownloadDone { path }) => {
-                        if debug {
-                            eprintln!("WH DownloadDone received path={}", path);
-                        }
-                        let mut cfg = ui.config.borrow().clone();
-                        match apply_wallpaper(&mut cfg, &path, false) {
-                            Ok(()) => {
-                                *ui.config.borrow_mut() = cfg.clone();
-                                let dir = std::path::Path::new(&path).parent().unwrap();
-                                wallhaven::trim_wallhaven_dir(dir, selected_wallpaper(&cfg), &path);
-                                notify_wallpaper_changed();
-                                start_color_job(&ui, path.clone(), false);
-                                if debug {
-                                    eprintln!("WH apply_wallpaper OK path={}", path);
-                                }
-                            }
-                            Err(e) => {
-                                let msg = format!("Error: {e}");
-                                wh_status.set_text(&msg);
-                                wh_status.set_visible(true);
-                                if debug {
-                                    eprintln!("WH apply_wallpaper ERR path={} err={}", path, e);
-                                }
-                            }
-                        }
-                        if let Some(pic) = wh_state.borrow().pictures.get(&item_id) {
-                            pic.remove_css_class("wh-downloading");
-                        }
-                        wh_state.borrow_mut().downloading.remove(&item_id);
-                        glib::ControlFlow::Break
-                    }
-                    Ok(WhEvent::DownloadError { msg }) => {
-                        if let Some(pic) = wh_state.borrow().pictures.get(&item_id) {
-                            pic.remove_css_class("wh-downloading");
-                        }
-                        wh_status.set_text(&msg);
-                        wh_status.set_visible(true);
-                        if debug {
-                            eprintln!("WH download error shown: {}", msg);
-                        }
-                        wh_state.borrow_mut().downloading.remove(&item_id);
-                        glib::ControlFlow::Break
-                    }
-                    Ok(_) => glib::ControlFlow::Continue,
-                    Err(std::sync::mpsc::TryRecvError::Empty) => glib::ControlFlow::Continue,
-                    Err(std::sync::mpsc::TryRecvError::Disconnected) => {
-                        let msg = "Wallhaven: disconnected response channel";
-                        wh_status.set_text(msg);
-                        wh_status.set_visible(true);
-                        if debug {
-                            eprintln!("WH channel disconnected");
-                        }
-                        wh_state.borrow_mut().downloading.remove(&item_id);
-                        glib::ControlFlow::Break
-                    }
-                }
-            });
-        })
-    };
-
-    // start search
-    let start_search = {
-        let ui = ui.clone();
-        let wh_state = wh_state.clone();
-        let wh_grid = wh_grid.clone();
-        let btn_more = btn_more.clone();
-        let wh_entry = wh_entry.clone();
-        let start_drainer = start_drainer.clone();
-        Rc::new(move |append: bool| {
-            let categories = WALLHAVEN_CATEGORIES.to_string();
-            let query = wh_entry.text().to_string();
-            let page = {
-                let mut st = wh_state.borrow_mut();
-                st.categories = categories.clone();
-                if !append {
-                    st.last_page = 1;
-                    st.seed = None;
-                    st.items.clear();
-                    st.seen.clear();
-                    st.thumbs.clear();
-                    st.pictures.clear();
-                    while let Some(c) = wh_grid.first_child() {
-                        wh_grid.remove(&c);
-                    }
-                }
-                let p = if append { st.page + 1 } else { 1 };
-                if append && !can_load_more(st.page, st.last_page, st.loading_page) {
-                    return;
-                }
-                st.gen = st.gen.wrapping_add(1);
-                st.loading_page = append;
-                p
-            };
-            btn_more.set_sensitive(false);
-            let gen = wh_state.borrow().gen;
-            let pending = wh_state.borrow().pending.clone();
-            pending.fetch_add(1, std::sync::atomic::Ordering::AcqRel);
-            let (tx, rx) = std::sync::mpsc::channel();
-            {
-                let mut st = wh_state.borrow_mut();
-                st.tx = Some(tx.clone());
-                st.rx = Some(rx);
-            }
-            let (sort_api, purity_api, seed_api) = {
-                let st = wh_state.borrow();
-                let sort_api = match st.sort.as_str() {
-                    "Hot" => "hot",
-                    "Uploads" => "date_added",
-                    "Random" => "random",
-                    "Views" => "views",
-                    "Toplist" => "toplist",
-                    _ => "relevance",
-                };
-                let seed = if sort_api == "random" && page > 1 {
-                    st.seed.clone()
-                } else {
-                    None
-                };
-                (sort_api.to_string(), st.purity.clone(), seed)
-            };
-            let mut cfg = ui.config.borrow().clone();
-            cfg.wallhaven.categories = categories.clone();
-            cfg.wallhaven.purity = "100".to_string();
-            let txw = tx.clone();
-
-            std::thread::spawn(move || {
-                match wallhaven::search(
-                    &cfg,
-                    &query,
-                    &categories,
-                    &sort_api,
-                    &cfg.wallhaven.purity,
-                    seed_api.as_deref(),
-                    page,
-                ) {
-                    Ok(sp) => {
-                        if txw
-                            .send(WhEvent::Results {
-                                gen,
-                                page,
-                                last_page: sp.last_page,
-                                items: sp.items.clone(),
-                                seed: sp.seed.clone(),
-                            })
-                            .is_err()
-                            && std::env::var("ASPIRE_BG_DEBUG").is_ok()
-                        {
-                            eprintln!("WH send Results failed");
-                        }
-                        for it in &sp.items {
-                            if let Ok(path) = wallhaven::download_thumb(&it.thumb_url) {
-                                if let Ok(px) =
-                                    gdk_pixbuf::Pixbuf::from_file_at_scale(&path, 200, 200, true)
-                                {
-                                    let width = px.width();
-                                    let height = px.height();
-                                    let stride = px.rowstride() as usize;
-                                    let bytes = px.read_pixel_bytes();
-                                    if txw
-                                        .send(WhEvent::Thumb {
-                                            gen,
-                                            id: it.id.clone(),
-                                            width,
-                                            height,
-                                            stride,
-                                            bytes: bytes.as_ref().to_vec(),
-                                        })
-                                        .is_err()
-                                        && std::env::var("ASPIRE_BG_DEBUG").is_ok()
-                                    {
-                                        eprintln!("WH send Thumb failed");
-                                    }
-                                }
-                            }
-                        }
-                    }
-                    Err(e) => {
-                        if txw.send(WhEvent::Error { gen, msg: e }).is_err()
-                            && std::env::var("ASPIRE_BG_DEBUG").is_ok()
-                        {
-                            eprintln!("WH send Error failed");
-                        }
-                    }
-                }
-                pending.fetch_sub(1, std::sync::atomic::Ordering::Release);
-            });
-            // arrancar drainer si hace falta
-            let need = !wh_state.borrow().drainer_active;
-            if need {
-                start_drainer();
-            }
-            let _ = btn_more;
-        })
-    };
-
-    {
-        let window = ui.window.clone();
-        btn_exit.connect_clicked(move |_| window.close());
-    }
-
-    // Wallhaven view
-    {
-        let view_stack = view_stack.clone();
-        let toolbar_stack = toolbar_stack.clone();
-        let wh_state = wh_state.clone();
-        let start_search = start_search.clone();
-        let wh_entry = wh_entry.clone();
-        btn_wh.connect_clicked(move |_| {
-            view_stack.set_visible_child_name("wallhaven");
-            toolbar_stack.set_visible_child_name("wallhaven");
-            wh_entry.grab_focus();
-            let mut st = wh_state.borrow_mut();
-            if !st.opened {
-                st.opened = true;
-                drop(st);
-                start_search(false);
-            }
-        });
-    }
-
-    // Debounce búsqueda
-    {
-        let wh_state = wh_state.clone();
-        let wh_status = wh_status.clone();
-        let start_search = start_search.clone();
-        wh_entry.connect_changed(move |_| {
-            if let Some(src) = wh_state.borrow_mut().search_src.borrow_mut().take() {
-                src.remove();
-            }
-            wh_state.borrow_mut().items.clear();
-            wh_state.borrow_mut().pictures.clear();
-            wh_state.borrow_mut().thumbs.clear();
-            wh_status.set_text("Searching...");
-            wh_status.set_visible(true);
-            let wh_state_timer = wh_state.clone();
-            let start_search = start_search.clone();
-            let src = glib::timeout_add_local_once(Duration::from_millis(350), move || {
-                *wh_state_timer.borrow().search_src.borrow_mut() = None;
-                start_search(false);
-            });
-            *wh_state.borrow().search_src.borrow_mut() = Some(src);
-        });
-    }
-
-    // Sort
-    {
-        let wh_state = wh_state.clone();
-        let start_search = start_search.clone();
-        let sort_map = ["Hot", "Toplist", "Uploads", "Random", "Views"];
-        wh_sort.connect_selected_notify(move |d| {
-            let v = sort_map
-                .get(d.selected() as usize)
-                .copied()
-                .unwrap_or("Hot");
-            wh_state.borrow_mut().sort = v.to_string();
-            start_search(false);
-        });
-    }
-
-    {
-        let start_search = start_search.clone();
-        let wh_sort = wh_sort.clone();
-        btn_refresh.connect_clicked(move |_| {
-            if wh_sort.selected() == 3 {
-                start_search(false);
-            } else {
-                wh_sort.set_selected(3);
-            }
-        });
-    }
-
-    // More
-    {
-        let start_search = start_search.clone();
-        let btn_more = btn_more.clone();
-        let wh_state = wh_state.clone();
-        btn_more.connect_clicked(move |_| {
-            let st = wh_state.borrow();
-            if !can_load_more(st.page, st.last_page, st.loading_page) {
-                return;
-            }
-            drop(st);
-            start_search(true);
-        });
-    }
-
-    // Pick en grid
-    {
-        let wh_grid = wh_grid.clone();
-        let wh_state = wh_state.clone();
-        wh_grid.connect_child_activated(move |_, child| {
-            let idx = child.index() as usize;
-            let item = {
-                let st = wh_state.borrow();
-                st.items.get(idx).cloned()
-            };
-            let Some(item) = item else {
-                return;
-            };
-            trigger_download(item);
-            let _ = wh_status;
-            let _ = ui;
-        });
-    }
 }
 
 fn json_escape(s: &str) -> String {
@@ -3756,7 +2625,7 @@ fn main() -> glib::ExitCode {
         Action::Restore => {
             // Arranque rápido: el fondo guardado ya tiene su paleta en disco.
             let wallpaper = selected_wallpaper(&config);
-            if !wallpaper.is_empty() {
+            if !wallpaper.is_empty() || !config.monitor_wallpapers.is_empty() {
                 if let Err(e) = set_wallpaper(&config, wallpaper) {
                     eprintln!("aspire-bg: {e}");
                     return glib::ExitCode::FAILURE;
@@ -3832,9 +2701,10 @@ fn main() -> glib::ExitCode {
 #[cfg(test)]
 mod tests {
     use super::{
-        can_load_more, decode_monitor_wallpapers, encode_monitor_wallpapers,
-        record_wallpaper_assignment,
+        decode_monitor_wallpapers, encode_monitor_wallpapers, record_wallpaper_assignment,
+        sample_images, walk_images,
     };
+    use gtk::prelude::FileExt;
     use std::collections::HashMap;
 
     #[test]
@@ -3893,9 +2763,50 @@ mod tests {
     }
 
     #[test]
-    fn wallhaven_pagination_continues_past_five_pages() {
-        assert!(can_load_more(6, 12, false));
-        assert!(!can_load_more(6, 12, true));
-        assert!(!can_load_more(12, 12, false));
+    fn recursive_scan_handles_symlink_cycles_and_samples_oldest_first() {
+        use std::fs::{self, File, FileTimes};
+        use std::os::unix::fs::symlink;
+        use std::time::{Duration, UNIX_EPOCH};
+
+        let (directory, _) = gtk::gio::File::new_tmp(Some("aspire-bg-test-XXXXXX")).unwrap();
+        let root = directory.path().unwrap();
+        fs::remove_file(&root).unwrap();
+        fs::create_dir(&root).unwrap();
+        symlink(&root, root.join("cycle")).unwrap();
+        for (name, seconds) in [("new.jpg", 3), ("old.jpg", 1), ("middle.jpg", 2)] {
+            File::create(root.join(name))
+                .unwrap()
+                .set_times(FileTimes::new().set_modified(UNIX_EPOCH + Duration::from_secs(seconds)))
+                .unwrap();
+        }
+        let folder = root.to_str().unwrap();
+        let all = walk_images(folder, true, false);
+        let oldest = sample_images(folder, true, false, "oldest", 2, &[]);
+        fs::remove_dir_all(&root).unwrap();
+        assert_eq!(all.len(), 3);
+        assert_eq!(
+            oldest,
+            ["old.jpg", "middle.jpg"].map(|name| root.join(name).to_string_lossy().into_owned())
+        );
+    }
+
+    #[test]
+    fn refresh_prefers_wallpapers_outside_the_previous_selection() {
+        let folder = std::env::temp_dir().join(format!("aspire-bg-refresh-{}", std::process::id()));
+        std::fs::create_dir_all(&folder).unwrap();
+        for index in 0..5 {
+            std::fs::write(folder.join(format!("{index}.jpg")), []).unwrap();
+        }
+        let path = folder.to_str().unwrap();
+        for sort in ["random", "modified"] {
+            let first = sample_images(path, false, false, sort, 2, &[]);
+            let refreshed = sample_images(path, false, false, sort, 2, &first);
+            assert_eq!(refreshed.len(), 2);
+            assert!(refreshed.iter().all(|path| !first.contains(path)));
+            let filled = sample_images(path, false, false, sort, 5, &first);
+            assert_eq!(filled.len(), 5);
+            assert!(filled[..3].iter().all(|path| !first.contains(path)));
+        }
+        std::fs::remove_dir_all(folder).unwrap();
     }
 }

@@ -179,6 +179,13 @@ fi
 if [[ "$SKIP_BUILD" == 0 ]]; then
   aspire_install_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" || \
     aspire_info "Se continúa con enlaces y PATH; revisa las apps que fallaron."
+  # Los releases anteriores no leen la preferencia ni comprueban el controlador.
+  if [[ "$DRY_RUN" == 0 && "$FROM_SOURCE" == 0 && -x "$HOME/.dots/bin/aspire-menu" ]] &&
+     ! "$HOME/.dots/bin/aspire-menu" --help |
+       grep -F 'El límite de carga Acer solo aparece' >/dev/null; then
+    aspire_build_apps "$REPO_DIR/dots/aspire" "$HOME/.dots/bin" aspire-menu ||
+      aspire_fail "No se pudo actualizar Aspire Menu para ocultar el acceso al límite de carga."
+  fi
   aspire_step "Login aspire-greeter (greetd)"
   if [[ "$DRY_RUN" == 1 ]]; then
     aspire_info "[dry-run] configuraría greetd, la paleta activa en Wayland y las consolas tty2/tty3 con paleta Retro 82"

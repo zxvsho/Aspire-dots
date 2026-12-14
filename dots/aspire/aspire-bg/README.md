@@ -17,16 +17,14 @@ aspire-bg/
 ├── Cargo.lock
 ├── README.md
 └── src/
-    ├── main.rs       # CLI, configuración, UI GTK, motores de fondos y flujo de color
-    └── wallhaven.rs  # API, búsqueda, miniaturas, descargas y caché de Wallhaven
+    └── main.rs       # CLI, configuración, UI GTK, motores de fondos y flujo de color
 
 ../core/src/theme_engine.rs  # Paleta Tinty y actualización del escritorio
 ```
 
 La mayor parte de la aplicación vive en `src/main.rs`: configuración, lectura
 de archivos, selección, lanzamiento de backends, widgets GTK, controles de
-teclado, carrusel, cachés y CLI. `src/wallhaven.rs` solo se compila con la
-característica opcional `wallhaven`.
+teclado, carrusel, cachés y CLI.
 
 ## Requisitos
 
@@ -35,7 +33,7 @@ característica opcional `wallhaven`.
 - GTK 4.12 o posterior, `gtk4-layer-shell` y sus dependencias del sistema.
 - Sesión Wayland con soporte layer-shell.
 - `aspire-core` en `../core`.
-- Opcionales según función: `aspire-files` para seleccionar carpetas,
+- Opcionales según función: `zenity` para seleccionar carpetas,
   `notify-send` y un daemon de notificaciones para notificaciones,
   `ffmpeg` para vistas previas animadas de vídeo, Tinty si se quiere delegar
   en su binario, y uno o más backends de fondos. Sin Tinty se usa el generador
@@ -54,21 +52,17 @@ que no están disponibles en `PATH`.
 cd ~/.dots/aspire/aspire-bg
 cargo fmt --check
 cargo test
-cargo test --features wallhaven
 cargo build --release
-cargo build --release --features wallhaven
 ```
 
-Para instalar la compilación con Wallhaven:
+Para instalar el binario:
 
 ```bash
 install -m 755 target/release/aspire-bg ~/.local/bin/aspire-bg
 ```
 
 El perfil `release` activa optimización, LTO, `strip`, una unidad de
-generación de código y `panic = "abort"`. La característica `wallhaven`
-activa `ureq` con TLS Rustls y `serde_json`; sin ella no se compilan las
-dependencias de red ni la interfaz Wallhaven.
+generación de código y `panic = "abort"`.
 
 Un smoke test con Xvfb puede confirmar que GTK inicia, pero no valida el
 comportamiento visual de layer-shell. Los bordes, el centrado y los anclajes
@@ -78,21 +72,22 @@ deben comprobarse en un compositor Wayland real.
 
 ### Selector local
 
-- La ventana normal mide aproximadamente `1000×640` y presenta una
-  cuadrícula de tres columnas con tarjetas de `300×168`.
-- Se muestran como máximo 30 elementos por selección.
+- La ventana normal mide aproximadamente `1080×700` y presenta una
+  cuadrícula de tres columnas con tarjetas de `328×185`.
+- Se muestran como máximo 40 elementos por selección.
 - En `Random` se usa muestreo de reservorio para no conservar toda la lista
   en memoria. `Last modified`, `Date added` y `Oldest first` seleccionan los
-  30 archivos correspondientes por metadatos.
-- No hay un campo de búsqueda local en la interfaz actual. La búsqueda de
-  texto corresponde a Wallhaven.
+  40 archivos correspondientes por metadatos.
 - Un clic activa una tarjeta; `Enter` aplica el elemento enfocado. La
   aplicación permanece abierta tras aplicar el fondo.
 - `Random` aplica una imagen de las visibles. `Refresh` vuelve a explorar y
   genera una selección nueva según el orden activo.
-- `Folder` ejecuta `aspire-files --select-folder <carpeta-actual>` y espera
-  la ruta seleccionada por `stdout`. La elección se guarda y vuelve a
-  muestrear la carpeta.
+- `Options → Folder` abre Zenity en la carpeta actual. Mango aplica una regla
+  de ventana flotante centrada. La elección se guarda y vuelve a muestrear la
+  carpeta.
+- `View` o `Ctrl+S` recorre **Grid** (tres columnas), **Compact** (cinco),
+  **Focus** (una vista grande sin recorte) y **Carousel**. La vista se conserva
+  en `preview_mode`; los archivos antiguos aún pueden usar `carousel_mode`.
 - `Options → Monitor` define el destino del siguiente fondo. Las opciones de
   backend, ajuste y monitor se guardan; cambiar backend o ajuste reaplica la
   asignación actual, mientras que cambiar monitor elige el destino del
@@ -100,39 +95,14 @@ deben comprobarse en un compositor Wayland real.
 
 ### Carrusel
 
-El carrusel usa la misma selección local: una imagen principal de `520×400` y
-cuatro laterales de `80/130/130/80` píxeles. La ventana layer-shell se ancla a
-los cuatro bordes en este modo; la fila del carrusel queda centrada. La rueda
-desplaza la selección. Un clic en el centro aplica el elemento actual y un
-clic en cualquiera de los laterales mueve la selección a ese elemento y lo
-aplica. Al aplicar, el modo vuelve a la cuadrícula sin cerrar la aplicación.
+El carrusel usa la misma selección local: una imagen principal de `520×400`
+y cuatro laterales de `80/130/130/80` píxeles. La ventana layer-shell se ancla a
+los cuatro bordes en este modo; la fila queda centrada y la barra se oculta. La rueda
+desplaza la selección. Un clic en un lateral lo selecciona y lo aplica;
+un clic en el centro aplica el fondo actual. Al aplicar un fondo, Aspire BG se
+cierra y recuerda esa vista.
 
-`Ctrl+S` alterna cuadrícula/carrusel, `Ctrl+D` vuelve a muestrear el carrusel.
-El estado inicial del modo se persiste en `carousel_mode`.
-
-### Wallhaven
-
-Wallhaven se incorpora como segunda página del mismo `GtkStack` y solo existe
-con `--features wallhaven`. La UI empieza con orden **Hot**, consulta
-categorías `011` (General y Anime), nivel de pureza `100`, proporción `16:9` y
-resolución mínima `1920x1080`. Las categorías y la pureza están fijadas en el
-código: no se exponen interruptores. La consulta de texto se aplica después
-de 350 ms sin cambios.
-
-Los órdenes visibles son **Hot**, **Toplist**, **Uploads**, **Random** y
-**Views**. **Refresh** inicia una consulta nueva en `Random`; **More** agrega
-la página siguiente usando la página/semilla que devuelve la API. Se deduplica
-por ID al añadir páginas. Al activar una tarjeta se descarga el archivo
-completo, se aplica y se informa el resultado. `Esc` o `Exit` cierra la
-aplicación; no hay una acción de regreso a la página local.
-
-`wallhaven.rs` consulta `https://wallhaven.cc/api/v1/search` con un timeout
-global de 15 segundos, usa `thumbs.large` con fallback a `thumbs.small`, y
-añade `X-API-Key` solo cuando la clave de configuración no está vacía. La
-clave se guarda en texto plano en el INI, por lo que debe protegerse. Los
-archivos completos se guardan en
-`~/.config/aspire-bg/wallhaven/`; la caché `wh-*` en
-`~/.cache/aspire-bg/` se recorta a 200 archivos o 50 MiB.
+`Ctrl+D` vuelve a muestrear el carrusel.
 
 ## Controles de teclado
 
@@ -145,14 +115,10 @@ tener el puntero sobre una miniatura.
 | Flechas | Mueven selección; arriba/abajo avanzan por fila |
 | `Enter` | Aplica el fondo enfocado en el modo local |
 | `Ctrl+R` | Actualiza el conjunto local |
-| `Ctrl+S` | Alterna cuadrícula/carrusel fuera de Wallhaven |
+| `Ctrl+S` | Recorre las cuatro vistas locales |
 | `Ctrl+D` | Actualiza el conjunto en carrusel |
-| `Ctrl+Z` | Alterna la visibilidad de la barra local y persiste `zen_mode` |
-| `Esc` | Cierra Aspire BG; en Wallhaven es la salida del modo |
-
-No documentar letras simples (`h`, `j`, `k`, `l`, `r`, etc.) como atajos:
-fueron retiradas para que escribir en el campo de Wallhaven no dispare
-acciones de navegación.
+| `Ctrl+Z` | Alterna la barra en las otras vistas y persiste `zen_mode` |
+| `Esc` | Cierra Aspire BG |
 
 ## Configuración y datos persistentes
 
@@ -173,7 +139,7 @@ Claves principales de `[Settings]`:
 | `fill` | Modo de ajuste |
 | `sort_mode` | `random`, `modified`, `created` u `oldest` |
 | `subfolders`, `show_hidden` | Alcance del escaneo |
-| `zen_mode`, `carousel_mode` | Visibilidad de controles y vista inicial |
+| `zen_mode`, `preview_mode` | Visibilidad de controles y vista inicial |
 | `wallpaper` | Fondo principal/actual |
 | `color`, `post_command` | Compatibilidad del backend/configuración heredada |
 
@@ -184,18 +150,13 @@ Al aplicar a un monitor concreto por primera vez, el código inicializa las
 otras salidas con el fondo global anterior antes de cambiar solo el destino
 seleccionado.
 
-La sección `[wallhaven]` contiene `api_key` y `atleast`. El código normaliza
-`categories` a `011` y `purity` a `100`; no tratarlos como opciones editables
-de la UI. Otros datos:
-
 - `~/.config/color-engine/active`, `last-wallpaper` y `tinty-theme` son
   estado compartido con `aspire-core`.
-- Miniaturas locales y Wallhaven: `~/.cache/aspire-bg/`.
-- Descargas completas de Wallhaven: `~/.config/aspire-bg/wallhaven/`.
+- Miniaturas locales: `~/.cache/aspire-bg/`.
 
 ## Flujo de aplicación de fondos
 
-1. La UI selecciona una ruta local o una descarga completa de Wallhaven.
+1. La UI selecciona un archivo local.
 2. `record_wallpaper_assignment` actualiza el mapa global o la asignación del
    monitor, preservando los fondos de otras salidas.
 3. `set_wallpaper` valida compatibilidad y ejecuta el backend. Los procesos
@@ -234,9 +195,8 @@ fuera éxito.
 - `Rc<RefCell<...>>` mantiene el estado de UI en el hilo principal;
   `Arc<Mutex<...>>` y atómicos se reservan para estado compartido con
   trabajadores.
-- Los contadores `thumb_gen`, `sample_gen`, `search_gen` y `WhState::gen`
-  descartan resultados atrasados después de cambiar carpeta, selección o
-  consulta. Mantener estas comprobaciones al modificar carga asíncrona.
+- Al volver a escanear se cancelan las tareas que reciben los resultados
+  locales. La decodificación de miniaturas ocurre fuera del hilo de GTK.
 - La UI muestra una cuadrícula homogénea; no cargar toda la imagen original
   en cada tarjeta. El almacenamiento en caché y la escala máxima son parte
   del presupuesto de memoria.
@@ -268,7 +228,7 @@ de la ventana normal y evita recortar los bordes laterales. El tamaño solicitad
 de la tarjeta es `WIN_W × WIN_H`; sus bordes CSS de un píxel forman parte de
 la tarjeta.
 
-En carrusel, `set_carousel_mode` ancla la misma ventana a los cuatro bordes
+En carrusel, `set_preview_mode` ancla la misma ventana a los cuatro bordes
 para ocupar la salida y centra la vista en la tarjeta. Si se cambia el árbol
 de widgets, verificar ambos modos en un compositor Wayland real: Xvfb solo
 sirve como smoke test y no valida layer-shell ni bordes.
@@ -293,15 +253,13 @@ el contenedor `MenuButton` no dibuja marco; el botón GTK interno dibuja uno.
 
 `--restore` reaplica la asignación guardada sin recalcular colores.
 `--folder` selecciona la carpeta para esa invocación; los cambios hechos con
-el selector de `aspire-files` sí se guardan. `--backend`, `--monitor` y
+el selector de Zenity sí se guardan. `--backend`, `--monitor` y
 `--fill` actualizan el INI.
 
 ## Guía para cambios asistidos por IA
 
-1. Lee el comportamiento real en `main.rs` y `wallhaven.rs` antes de cambiar
-   esta documentación; no reintroduzcas atajos retirados ni búsqueda local.
-2. Mantén `wallhaven` compilable y opcional; usa `#[cfg(feature =
-   "wallhaven")]` para símbolos y red de esa funcionalidad.
+1. Lee el comportamiento real en `main.rs` antes de cambiar esta documentación.
+2. Mantén el selector de archivos local.
 3. No muevas operaciones GTK a hilos de trabajo. Envía datos por canales y
    modifica widgets desde GLib en el hilo principal.
 4. Conserva los números de generación que previenen aplicar resultados
@@ -314,17 +272,14 @@ el selector de `aspire-files` sí se guardan. `--backend`, `--monitor` y
 7. Conserva los comportamientos de CLI `--restore`, la migración de Waypaper
    y la distinción entre backend de fondo y motor de color.
 8. Al cambiar geometría, CSS, anclajes o selección, valida cuadrícula,
-   carrusel, foco de teclado, aplicación por monitor y ejecución con y sin
-   `wallhaven`.
+   carrusel, foco de teclado y aplicación por monitor.
 
 ## Validación de cambios
 
 ```bash
 cargo fmt --check
 cargo test
-cargo test --features wallhaven
 cargo build --release
-cargo build --release --features wallhaven
 ```
 
 La capa visual requiere una comprobación final en Wayland. Para cambios de

@@ -72,3 +72,5 @@ config/cliamp/*.lock
 **/*.bak-*
 **/bak-*/
 config/theme-engine/current
+__pycache__/
+*.pyc

@@ -21,7 +21,7 @@ configuration {
 
 /*****----- Global Properties -----*****/
 
-@import "~/.config/rofi/font.rasi"
+@import "~/.config/rofi/fonts/font.rasi"
 
 * {
     border-colour:               {{colors.primary.default.hex}};

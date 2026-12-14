@@ -16,7 +16,7 @@ configuration {
 }
 
 /*****----- Global Properties -----*****/
-@import "~/.config/rofi/font.rasi"
+@import "~/.config/rofi/fonts/font.rasi"
 
 * {
     background:       {{colors.background.default.hex}};
