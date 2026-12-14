@@ -8,15 +8,30 @@ if [[ $EUID -eq 0 ]]; then
     exit 1
 fi
 
+if ! command -v git >/dev/null 2>&1; then
+    echo "Falta git; instálalo antes de ejecutar el instalador." >&2
+    exit 1
+fi
+
 REPO_URL="https://github.com/zxvsho/Aspire-dots.git"
 TMP_DIR="$(mktemp -d /tmp/aspire-dots-install.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT
 
 echo "Descargando Aspire Dots..."
-git clone --depth 1 "$REPO_URL" "$TMP_DIR" >/dev/null 2>&1
+if ! git clone --depth 1 "$REPO_URL" "$TMP_DIR" >/dev/null 2>&1; then
+    echo "No se pudo descargar el repositorio. Revisa la conexión." >&2
+    exit 1
+fi
 
 echo "Ejecutando instalador..."
 bash "$TMP_DIR/install.sh" "$@"
+
+# Con --help/-h solo se muestra la ayuda: no se toca la shell.
+for arg in "$@"; do
+    case "$arg" in
+        -h|--help) exit 0 ;;
+    esac
+done
 
 # Configurar zsh como shell predeterminada si está disponible.
 if command -v zsh >/dev/null 2>&1; then
