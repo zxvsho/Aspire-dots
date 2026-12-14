@@ -7,8 +7,6 @@ set -u
 
 module=uvcvideo
 blacklist=/etc/modprobe.d/aspire-camera.conf
-config_dir=${XDG_CONFIG_HOME:-$HOME/.config}
-rofi_theme="$config_dir/rofi/extra/camera-block/style.rasi"
 
 blocked() {
     [[ -e "$blacklist" ]]
@@ -66,24 +64,7 @@ apply() {
     fi
 }
 
-case "${1:-menu}" in
-    menu)
-        if blocked; then row=1; else row=0; fi
-        choice=$(printf '%s\n' 'Bloquear cámara' 'Desbloquear cámara' |
-            rofi -theme "$rofi_theme" -dmenu -p 'Cámara' -mesg "$(describe)" \
-                -format i -no-custom -selected-row "$row") || exit 0
-        case "$choice" in
-            0) action=block ;;
-            1) action=unblock ;;
-            *) exit 0 ;;
-        esac
-        if apply "$action"; then
-            notify "$(describe)"
-            exit 0
-        fi
-        rofi -theme "$rofi_theme" -e 'No se confirmó el cambio. Revisa la autorización.'
-        exit 1
-        ;;
+case "${1:-status}" in
     status)
         describe
         blocked && exit 1
@@ -92,13 +73,14 @@ case "${1:-menu}" in
     block|unblock)
         apply "$1" || { printf '%s\n' 'No se confirmó el cambio.' >&2; exit 1; }
         describe
+        notify "$(describe)"
         ;;
     toggle)
         if blocked; then apply unblock; else apply block; fi || exit 1
         describe
         ;;
     *)
-        printf 'Uso: %s [menu|status|block|unblock|toggle]\n' "$0" >&2
+        printf 'Uso: %s [status|block|unblock|toggle]\n' "$0" >&2
         exit 2
         ;;
 esac

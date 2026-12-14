@@ -1,6 +1,0 @@
-/**
- * Menú de bloqueo de la cámara.
- * Reutiliza el diseño del límite de batería con la paleta activa.
- */
-
-@import "~/.config/rofi/extra/battery-limit/style.rasi"

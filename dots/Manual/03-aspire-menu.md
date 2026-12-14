@@ -82,7 +82,7 @@ entre niveles. No ejecuta los comandos.
 | `settings` | Monitores, teclado, Bluetooth y red |
 | `style` | Fondo, Tinty, lanzador, menú de energía, barra, fuentes y ajustes personalizados |
 | `utils` | Capturas, portapapeles, color, calculadora, emoji y luz nocturna |
-| `tools` | Accesos directos, incluido **Límite de carga** |
+| `tools` | Accesos directos: **Límite de carga** y **Cámara** (bloquear/desbloquear) |
 | `install`, `remove`, `update`, `extras`, `system` | Gestión de software, extras y sesión |
 
 Para los scripts existentes, sigue el valor de `cmd` en `[actions]`. Los
