@@ -153,6 +153,24 @@ fi
 if [[ "$SKIP_RESTORE" == 0 ]]; then
   aspire_restore_configs "$REPO_DIR" "$PRUNE_APPS" || \
     aspire_info "Se continúa con el resto de la instalación."
+
+  # Mango da prioridad a ~/.config/mango/config.conf sobre config.toml:
+  # aparta los restos de instalaciones antiguas para que se use el TOML.
+  if [[ -d "$HOME/.config/mango" && -d "$REPO_DIR/config/mango" ]]; then
+    shopt -s nullglob
+    mango_conf=("$HOME/.config/mango"/*.conf)
+    shopt -u nullglob
+    if ((${#mango_conf[@]})); then
+      mango_backup="$HOME/.aspire-backup/mango-conf-$(date +%Y%m%d-%H%M%S)"
+      aspire_step "Apartando configuración antigua de Mango"
+      if aspire_run mkdir -p "$mango_backup" &&
+         aspire_run mv -- "${mango_conf[@]}" "$mango_backup/"; then
+        aspire_info "${#mango_conf[@]} archivos .conf -> ${mango_backup/#$HOME/~}"
+      else
+        aspire_fail "No se pudieron apartar los .conf antiguos de Mango."
+      fi
+    fi
+  fi
 else
   aspire_info "Restauración de configuraciones omitida"
 fi

@@ -161,7 +161,8 @@ source = ["./env.toml", "./bind.toml", "./rule.toml", "./monitor.toml", "./tag.t
 `autostart.sh` inicia los servicios de la sesión y `scripts/` guarda las
 utilidades que llaman los atajos. Los antiguos `config.conf`, `bind.conf`,
 `env.conf`, `monitor.conf` y `tag.conf` ya no existen: Mango trabaja solo con
-TOML.
+TOML. Si quedaban en `~/.config/mango`, Mango los prefiere sobre los TOML; el
+instalador los aparta a `~/.aspire-backup/mango-conf-*`.
 
 `aspire-core` actualiza los colores de `config.toml` y deja copias de
 seguridad `config.toml.bak-<marca>` antes de escribir. Están ignoradas por
