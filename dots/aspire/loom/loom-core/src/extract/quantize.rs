@@ -2,7 +2,8 @@ use super::oklab::{average, distance_squared};
 use crate::color::{Oklab, Rgb};
 
 const CLUSTER_COUNT: usize = 16;
-const KMEANS_ITERATIONS: usize = 32;
+const KMEANS_ITERATIONS: usize = 24;
+const CONVERGENCE: f32 = 1e-6;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Algorithm {
@@ -31,11 +32,12 @@ impl Algorithm {
 }
 
 pub(super) fn quantize(pixels: &[Rgb], algorithm: Algorithm, seed: u64) -> Vec<Rgb> {
-    match algorithm {
+    let colors = match algorithm {
         Algorithm::KMeans => kmeans(pixels, seed),
         Algorithm::MedianCut => median_cut(pixels),
         Algorithm::HueHistogram => hue_histogram(pixels),
-    }
+    };
+    with_extremes(colors, pixels)
 }
 
 fn kmeans(pixels: &[Rgb], seed: u64) -> Vec<Rgb> {
@@ -46,28 +48,26 @@ fn kmeans(pixels: &[Rgb], seed: u64) -> Vec<Rgb> {
     let points: Vec<Oklab> = pixels.iter().map(|pixel| pixel.to_oklab()).collect();
     let count = points.len().min(CLUSTER_COUNT);
     let mut random = DeterministicRandom::new(seed);
-    let first = random.index(points.len());
-    let mut centers = vec![points[first]];
+    let mut centers = Vec::with_capacity(count);
+    centers.push(points[random.index(points.len())]);
 
+    // k-means++ manteniendo la distancia mínima a los centros ya elegidos.
+    // Evita recalcular k² distancias por cada punto en cada iteración.
+    let mut min_distances = vec![f32::INFINITY; points.len()];
     while centers.len() < count {
-        let distances: Vec<f32> = points
-            .iter()
-            .map(|point| {
-                centers
-                    .iter()
-                    .map(|center| distance_squared(*point, *center))
-                    .fold(f32::INFINITY, f32::min)
-            })
-            .collect();
-        let total: f64 = distances.iter().map(|distance| f64::from(*distance)).sum();
+        let last = *centers.last().expect("al menos un centro");
+        let mut total = 0.0_f64;
+        for (point, distance) in points.iter().zip(min_distances.iter_mut()) {
+            *distance = distance.min(distance_squared(*point, last));
+            total += f64::from(*distance);
+        }
         if total <= f64::EPSILON {
             centers.push(points[random.index(points.len())]);
             continue;
         }
-
         let mut threshold = random.unit() * total;
         let mut selected = points.len() - 1;
-        for (index, distance) in distances.iter().enumerate() {
+        for (index, distance) in min_distances.iter().enumerate() {
             threshold -= f64::from(*distance);
             if threshold <= 0.0 {
                 selected = index;
@@ -77,38 +77,49 @@ fn kmeans(pixels: &[Rgb], seed: u64) -> Vec<Rgb> {
         centers.push(points[selected]);
     }
 
+    // Los colores saturados definen la identidad de la imagen; un peso suave
+    // evita que una gran zona gris absorba los acentos al promediar.
+    let weights: Vec<f32> = points
+        .iter()
+        .map(|point| 1.0 + 2.0 * (point.a * point.a + point.b * point.b).sqrt().min(0.35))
+        .collect();
+
     let mut labels = vec![usize::MAX; points.len()];
-    for _ in 0..KMEANS_ITERATIONS {
+    for iteration in 0..KMEANS_ITERATIONS {
         let mut changed = false;
         let mut sums = vec![[0.0_f64; 3]; centers.len()];
-        let mut counts = vec![0_u64; centers.len()];
+        let mut counts = vec![0.0_f64; centers.len()];
         for (index, point) in points.iter().enumerate() {
-            let nearest = centers
-                .iter()
-                .enumerate()
-                .min_by(|(_, left), (_, right)| {
-                    distance_squared(*point, **left).total_cmp(&distance_squared(*point, **right))
-                })
-                .map(|(cluster, _)| cluster)
-                .unwrap_or(0);
+            let mut nearest = 0;
+            let mut best = f32::INFINITY;
+            for (cluster, center) in centers.iter().enumerate() {
+                let distance = distance_squared(*point, *center);
+                if distance < best {
+                    best = distance;
+                    nearest = cluster;
+                }
+            }
             changed |= labels[index] != nearest;
             labels[index] = nearest;
-            sums[nearest][0] += f64::from(point.l);
-            sums[nearest][1] += f64::from(point.a);
-            sums[nearest][2] += f64::from(point.b);
-            counts[nearest] += 1;
+            let weight = f64::from(weights[index]);
+            sums[nearest][0] += f64::from(point.l) * weight;
+            sums[nearest][1] += f64::from(point.a) * weight;
+            sums[nearest][2] += f64::from(point.b) * weight;
+            counts[nearest] += weight;
         }
+        let mut movement = 0.0_f32;
         for (index, center) in centers.iter_mut().enumerate() {
-            if counts[index] > 0 {
-                let count = counts[index] as f64;
-                *center = Oklab {
-                    l: (sums[index][0] / count) as f32,
-                    a: (sums[index][1] / count) as f32,
-                    b: (sums[index][2] / count) as f32,
+            if counts[index] > 0.0 {
+                let next = Oklab {
+                    l: (sums[index][0] / counts[index]) as f32,
+                    a: (sums[index][1] / counts[index]) as f32,
+                    b: (sums[index][2] / counts[index]) as f32,
                 };
+                movement = movement.max(distance_squared(*center, next));
+                *center = next;
             }
         }
-        if !changed {
+        if !changed || (iteration > 1 && movement < CONVERGENCE) {
             break;
         }
     }
@@ -166,7 +177,7 @@ fn hue_histogram(pixels: &[Rgb]) -> Vec<Rgb> {
         .filter(|bin| !bin.is_empty())
         .map(|bin| average(bin))
         .collect();
-    if colors.is_empty() && !neutral.is_empty() {
+    if !neutral.is_empty() {
         colors.push(average(&neutral));
     }
     unique_colors(colors)
@@ -217,11 +228,50 @@ fn channel_value(color: Rgb, channel: usize) -> f32 {
 fn unique_colors(colors: Vec<Rgb>) -> Vec<Rgb> {
     let mut unique = Vec::with_capacity(colors.len());
     for color in colors {
-        if !unique.contains(&color) {
+        let lab = color.to_oklab();
+        if unique
+            .iter()
+            .all(|existing: &Rgb| distance_squared(existing.to_oklab(), lab) > 1e-4)
+        {
             unique.push(color);
         }
     }
     unique
+}
+
+/// Añade los extremos reales de la imagen (negro, blanco y el color más
+/// saturado) si los centros no los representan. Mejora el contraste del fondo
+/// y evita que un acento vivo desaparezca al promediar.
+fn with_extremes(mut colors: Vec<Rgb>, pixels: &[Rgb]) -> Vec<Rgb> {
+    if pixels.is_empty() {
+        return colors;
+    }
+    let mut darkest = (f32::INFINITY, pixels[0]);
+    let mut lightest = (f32::NEG_INFINITY, pixels[0]);
+    let mut vivid = (f32::NEG_INFINITY, pixels[0]);
+    for &pixel in pixels {
+        let lab = pixel.to_oklab();
+        if lab.l < darkest.0 {
+            darkest = (lab.l, pixel);
+        }
+        if lab.l > lightest.0 {
+            lightest = (lab.l, pixel);
+        }
+        let chroma = lab.a * lab.a + lab.b * lab.b;
+        if chroma > vivid.0 {
+            vivid = (chroma, pixel);
+        }
+    }
+    for (_, color) in [darkest, lightest, vivid] {
+        let lab = color.to_oklab();
+        if colors
+            .iter()
+            .all(|existing| distance_squared(existing.to_oklab(), lab) > 4e-4)
+        {
+            colors.push(color);
+        }
+    }
+    colors
 }
 
 struct DeterministicRandom(u64);

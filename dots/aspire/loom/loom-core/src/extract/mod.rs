@@ -245,6 +245,92 @@ mod tests {
     }
 
     #[test]
+    fn image_styles_follow_the_main_color_over_cool_shadows() {
+        let directory = tempfile::tempdir().unwrap();
+        let warm = crate::color::Rgb::new(200, 115, 75).to_oklch();
+        let path = image_fixture(&directory, "warm-with-blue-shadows", |x, _| match x {
+            0..=17 => [18, 31, 62],
+            18..=21 => [0, 0, 255],
+            22..=42 => [182, 101, 65],
+            _ => [200, 115, 75],
+        });
+        for style in [Style::Faithful, Style::Soft] {
+            let options = ExtractOptions {
+                mode: Mode::Dark,
+                style,
+                ..ExtractOptions::default()
+            };
+            let candidate = PreparedExtraction::prepare(&path, &options)
+                .unwrap()
+                .first_candidate(&options)
+                .unwrap();
+            for slot in ["base00", "base0d"] {
+                let tone = candidate.scheme.get(slot).unwrap().to_oklch();
+                assert!(tone.c > 0.04, "{style:?} {slot}: {tone:?}");
+                assert!(
+                    oklab::hue_distance(tone.h, warm.h) < 12.0,
+                    "{style:?} {slot}: {tone:?}"
+                );
+            }
+            assert_palette_constraints(&candidate);
+        }
+    }
+
+    #[test]
+    fn dark_default_keeps_light_text_on_a_bright_wallpaper() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = image_fixture(&directory, "sunny", |x, y| {
+            [
+                230 + (x % 20) as u8,
+                210 + (y % 20) as u8,
+                150 + ((x + y) % 30) as u8,
+            ]
+        });
+        let result = extract_from_path(&path, ExtractOptions::default()).unwrap();
+        let scheme = &result.candidates[0].scheme;
+        let background = scheme.get("base00").unwrap();
+        let text = scheme.get("base05").unwrap();
+        assert_eq!(scheme.variant, Variant::Dark);
+        assert!(background.to_oklch().l < 0.30);
+        assert!(text.to_oklch().l >= 0.80);
+        assert!(contrast_ratio(text, background) >= 7.0);
+    }
+
+    #[test]
+    fn mostly_gray_wallpaper_keeps_its_background_neutral() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = image_fixture(&directory, "gray-with-orange-detail", |x, y| {
+            if x < 8 {
+                [225, 114, 38]
+            } else {
+                let gray = (x + y) as u8;
+                [gray, gray, gray]
+            }
+        });
+        for algorithm in [
+            Algorithm::KMeans,
+            Algorithm::MedianCut,
+            Algorithm::HueHistogram,
+        ] {
+            let options = ExtractOptions {
+                mode: Mode::Dark,
+                style: Style::Faithful,
+                algorithm,
+                ..ExtractOptions::default()
+            };
+            let candidate = PreparedExtraction::prepare(&path, &options)
+                .unwrap()
+                .first_candidate(&options)
+                .unwrap();
+            let background = candidate.scheme.get("base00").unwrap().to_oklch();
+            let accent = candidate.scheme.get("base0d").unwrap().to_oklch();
+            assert!(background.c < 0.03, "{algorithm:?}: {background:?}");
+            assert!(accent.c > 0.07, "{algorithm:?}: {accent:?}");
+            assert_palette_constraints(&candidate);
+        }
+    }
+
+    #[test]
     fn extracts_accessible_palettes_from_four_synthetic_images() {
         let directory = tempfile::tempdir().expect("directorio temporal");
         let fixtures = [

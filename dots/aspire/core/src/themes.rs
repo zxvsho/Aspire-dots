@@ -5,7 +5,8 @@
 use anyhow::{Context, Result};
 use serde::Deserialize;
 use std::fs;
-use std::path::PathBuf;
+use std::hash::{BuildHasher, RandomState};
+use std::path::{Path, PathBuf};
 
 #[derive(Debug, Clone, Default, Deserialize)]
 pub struct ThemeFont {
@@ -62,10 +63,11 @@ pub fn themes_roots() -> Vec<PathBuf> {
 /// usuario (la segunda raíz).
 pub fn discover_themes() -> Vec<ThemePackage> {
     let roots = themes_roots();
+    let bundled = roots.first();
     let mut by_id: std::collections::BTreeMap<String, ThemePackage> =
         std::collections::BTreeMap::new();
-    for root in roots {
-        let Ok(entries) = fs::read_dir(&root) else {
+    for root in &roots {
+        let Ok(entries) = fs::read_dir(root) else {
             continue;
         };
         for entry in entries.flatten() {
@@ -80,6 +82,10 @@ pub fn discover_themes() -> Vec<ThemePackage> {
             else {
                 continue;
             };
+            // El instalador mezcla los assets y puede dejar el paquete distribuido antes.
+            if Some(root) == bundled && id == "rose-pine" {
+                continue;
+            }
             let manifest_path = path.join("theme.toml");
             let Ok(text) = fs::read_to_string(&manifest_path) else {
                 continue;
@@ -158,6 +164,11 @@ pub fn save_icons_global(value: &str) -> Result<()> {
 // ---------------------------------------------------------------------------
 
 pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
+    let wallpaper = pick_theme_wallpaper(pkg);
+    apply_package_with_wallpaper(pkg, wallpaper.as_deref())
+}
+
+pub fn apply_package_with_wallpaper(pkg: &ThemePackage, wallpaper: Option<&Path>) -> Result<()> {
     use crate::theme_engine::{self, Engine};
 
     // ------------------------------------------------------------------
@@ -173,7 +184,6 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
     let scheme_src = resolve_scheme_path(pkg);
     let scheme_name = format!("{system}-aspire-{}", pkg.id);
     let palette = build_palette(pkg, scheme_src.as_ref())?;
-    let wallpaper = pick_theme_wallpaper(pkg);
     validate_theme_assets(pkg)?;
 
     // ------------------------------------------------------------------
@@ -210,20 +220,29 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
         crate::fonts::apply(pkg)?;
         crate::icons::apply(pkg)?;
 
-        // 5. Fondo del tema (sin recolorear).
-        if let Some(chosen) = &wallpaper {
-            crate::wallpaper::set_wallpaper_swaybg(chosen, "fill")?;
-            crate::state::save_last_wallpaper(chosen)?;
+        let journal = theme_engine::render_templates_deferred(&palette.template_tokens())?;
+        let result = (|| {
+            crate::editor_targets::apply(&palette)?;
+            // Aspire BG aplica y persiste el fondo que restaurará el arranque.
+            if let Some(chosen) = wallpaper {
+                crate::wallpaper::apply_with_configured_backend(chosen)?;
+            }
+            Ok(())
+        })();
+        match result {
+            Ok(()) => {
+                if let Some(journal) = journal {
+                    journal.finalize();
+                }
+                Ok(())
+            }
+            Err(error) => {
+                if let Some(journal) = journal {
+                    let _ = journal.rollback();
+                }
+                Err(error)
+            }
         }
-
-        // 6. Render atómico al final: si algo anterior falló, `current`
-        //    no cambia. Si el render falla, tampoco se confirma.
-        if let Some(journal) = theme_engine::render_templates_deferred(&palette.template_tokens())?
-        {
-            journal.finalize();
-        }
-        crate::editor_targets::apply(&palette)?;
-        Ok(())
     })();
 
     match result {
@@ -235,10 +254,6 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
         }
         Err(error) => {
             crate::reload::reload_all(&crate::reload::Ctx { palette: None });
-            // Si había un fondo aplicado, intentar restaurar el anterior.
-            if let Some(previous) = crate::state::last_wallpaper() {
-                let _ = crate::wallpaper::set_wallpaper_swaybg(&previous, "fill");
-            }
             Err(error)
         }
     }
@@ -246,6 +261,10 @@ pub fn apply_package(pkg: &ThemePackage) -> Result<()> {
 
 /// Construye la paleta efectiva: colors.toml manda; el esquema solo
 /// rellena lo que falte. No escribe nada.
+pub fn preview_palette(pkg: &ThemePackage) -> Result<crate::theme_engine::Palette> {
+    build_palette(pkg, resolve_scheme_path(pkg).as_ref())
+}
+
 fn build_palette(
     pkg: &ThemePackage,
     scheme_src: Option<&PathBuf>,
@@ -290,14 +309,13 @@ fn build_palette(
     palette.ok_or_else(|| anyhow::anyhow!("no se pudo resolver la paleta del tema"))
 }
 
-/// Elige (sin aplicar) el fondo que usará el tema.
-fn pick_theme_wallpaper(pkg: &ThemePackage) -> Option<PathBuf> {
+pub fn theme_wallpapers(pkg: &ThemePackage) -> Vec<PathBuf> {
     let wallpapers_dir = pkg.root.join("wallpapers");
     let exts = [
         "png", "jpg", "jpeg", "webp", "bmp", "gif", "mp4", "m4v", "webm", "mkv", "mov", "avi",
         "ogv",
     ];
-    let files: Vec<PathBuf> = fs::read_dir(&wallpapers_dir)
+    let mut files: Vec<PathBuf> = fs::read_dir(&wallpapers_dir)
         .map(|rd| {
             rd.flatten()
                 .map(|e| e.path())
@@ -315,39 +333,40 @@ fn pick_theme_wallpaper(pkg: &ThemePackage) -> Option<PathBuf> {
                 .collect()
         })
         .unwrap_or_default();
-    if files.is_empty() {
-        return None;
+    files.sort();
+    files
+}
+
+/// Respeta un archivo fijo válido; en modo aleatorio evita repetir el fondo actual.
+pub fn pick_theme_wallpaper(pkg: &ThemePackage) -> Option<PathBuf> {
+    let files = theme_wallpapers(pkg);
+    let preferred = pkg
+        .manifest
+        .wallpaper
+        .as_deref()
+        .or(pkg.manifest.default_wallpaper.as_deref());
+    if let Some(file) = preferred.filter(|name| *name != "random") {
+        if let Some(path) = files
+            .iter()
+            .find(|p| p.file_name().is_some_and(|name| name == file))
+        {
+            return Some(path.clone());
+        }
     }
-    let pick_random = || {
-        let nanos = std::time::SystemTime::now()
-            .duration_since(std::time::UNIX_EPOCH)
-            .map(|d| d.as_nanos() as usize)
-            .unwrap_or(0);
-        files[nanos % files.len()].clone()
-    };
-    Some(match pkg.manifest.wallpaper.as_deref() {
-        Some("random") => pick_random(),
-        Some(name) => {
-            let p = wallpapers_dir.join(name);
-            if p.is_file() {
-                p
-            } else {
-                pick_random()
-            }
-        }
-        None => {
-            if let Some(dw) = &pkg.manifest.default_wallpaper {
-                let p = wallpapers_dir.join(dw);
-                if p.is_file() {
-                    p
-                } else {
-                    pick_random()
-                }
-            } else {
-                pick_random()
-            }
-        }
-    })
+    let current = crate::state::last_wallpaper();
+    let alternatives: Vec<_> = files
+        .iter()
+        .filter(|path| {
+            current.as_deref().is_none_or(|current| {
+                path.as_path() != current && path.canonicalize().ok().as_deref() != Some(current)
+            })
+        })
+        .collect();
+    if alternatives.is_empty() {
+        return files.into_iter().next();
+    }
+    let index = RandomState::new().hash_one(&pkg.id) as usize % alternatives.len();
+    Some(alternatives[index].clone())
 }
 
 /// Comprueba que las fuentes/iconos incluidos existan antes de aplicar.

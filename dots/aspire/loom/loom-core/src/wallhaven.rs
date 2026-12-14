@@ -2,16 +2,20 @@
 
 use crate::store::Store;
 use serde::Deserialize;
+use std::collections::HashMap;
 use std::fs;
 use std::io::{self, Read, Write};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::time::{Duration, SystemTime};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime};
 
 const API: &str = "https://wallhaven.cc/api/v1/search";
 pub const PAGE_SIZE: u32 = 24;
 const LIMIT_IMAGE: u64 = 40 * 1024 * 1024;
 const LIMIT_THUMB: u64 = 2 * 1024 * 1024;
+const SEARCH_TTL: Duration = Duration::from_secs(300);
+const SEARCH_CACHE_LIMIT: usize = 24;
 static NEXT_TEMP: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Clone, Default, Debug, PartialEq, Eq)]
@@ -34,16 +38,18 @@ pub struct Wallpaper {
 
 #[derive(Clone, Deserialize, Debug)]
 pub struct Thumbnails {
+    #[serde(default)]
+    pub small: String,
     pub large: String,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Clone, Deserialize, Debug)]
 pub struct Page {
     pub data: Vec<Wallpaper>,
     pub meta: Meta,
 }
 
-#[derive(Deserialize, Debug)]
+#[derive(Clone, Deserialize, Debug)]
 pub struct Meta {
     pub current_page: u32,
     pub last_page: u32,
@@ -54,6 +60,7 @@ pub struct Meta {
 #[derive(Clone)]
 pub struct Client {
     agent: ureq::Agent,
+    searches: Arc<Mutex<HashMap<String, (Instant, Page)>>>,
 }
 
 impl Default for Client {
@@ -70,9 +77,30 @@ impl Client {
                 .max_redirects(0)
                 .build()
                 .new_agent(),
+            searches: Arc::new(Mutex::new(HashMap::new())),
         }
     }
     pub fn search(&self, filters: &Search, page: u32, seed: Option<&str>) -> Result<Page, String> {
+        let key = format!(
+            "{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}\u{1}{}",
+            filters.query.trim(),
+            filters.sorting,
+            filters.ascending,
+            filters.categories,
+            filters.resolution,
+            page,
+            seed.unwrap_or("")
+        );
+        if let Some(cached) = self
+            .searches
+            .lock()
+            .ok()
+            .and_then(|cache| cache.get(&key).cloned())
+        {
+            if cached.0.elapsed() < SEARCH_TTL {
+                return Ok(cached.1);
+            }
+        }
         let categories: String = [1, 2, 4]
             .map(|bit| {
                 if filters.categories & bit != 0 {
@@ -120,10 +148,24 @@ impl Client {
         if result.meta.seed.is_none() {
             result.meta.seed = seed.map(str::to_owned);
         }
+        if let Ok(mut cache) = self.searches.lock() {
+            if cache.len() >= SEARCH_CACHE_LIMIT {
+                cache.retain(|_, (at, _)| at.elapsed() < SEARCH_TTL);
+                if cache.len() >= SEARCH_CACHE_LIMIT {
+                    cache.clear();
+                }
+            }
+            cache.insert(key, (Instant::now(), result.clone()));
+        }
         Ok(result)
     }
 
     pub fn image(&self, item: &Wallpaper, full: bool, store: &Store) -> Result<PathBuf, String> {
+        let thumbnail = if item.thumbs.small.is_empty() {
+            &item.thumbs.large
+        } else {
+            &item.thumbs.small
+        };
         let (url, prefix, folder, limit) = if full {
             (
                 &item.path,
@@ -133,9 +175,9 @@ impl Client {
             )
         } else {
             (
-                &item.thumbs.large,
+                thumbnail,
                 "https://th.wallhaven.cc/",
-                "thumbnails",
+                "thumbnails-small",
                 LIMIT_THUMB,
             )
         };

@@ -52,15 +52,15 @@ pub(super) fn weight_colors(pixels: &[Rgb], quantized: &[Rgb]) -> Vec<WeightedCo
     let centers: Vec<_> = quantized.iter().map(|color| color.to_oklab()).collect();
     for pixel in pixels {
         let lab = pixel.to_oklab();
-        let nearest = centers
-            .iter()
-            .enumerate()
-            .min_by(|(_, left), (_, right)| {
-                super::oklab::distance_squared(lab, **left)
-                    .total_cmp(&super::oklab::distance_squared(lab, **right))
-            })
-            .map(|(index, _)| index)
-            .unwrap_or(0);
+        let mut nearest = 0;
+        let mut best = f32::INFINITY;
+        for (index, center) in centers.iter().enumerate() {
+            let distance = super::oklab::distance_squared(lab, *center);
+            if distance < best {
+                best = distance;
+                nearest = index;
+            }
+        }
         if let Some(count) = counts.get_mut(nearest) {
             *count += 1;
         }

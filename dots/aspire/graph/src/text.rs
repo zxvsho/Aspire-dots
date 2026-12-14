@@ -33,6 +33,27 @@ pub struct TextEngine {
 }
 
 impl TextEngine {
+    /// Load the user-selected interface font into a small private database.
+    pub fn load_global_font(db: &mut fontdb::Database) -> Option<String> {
+        let home = std::env::var_os("HOME")?;
+        let preference = std::path::PathBuf::from(home).join(".config/color-engine/font-global");
+        let configured = std::fs::read_to_string(preference).ok()?;
+        let family = configured.trim();
+        if family.is_empty() {
+            return None;
+        }
+        let output = std::process::Command::new("fc-match")
+            .args(["--format", "%{file}", "--", family])
+            .output()
+            .ok()?;
+        let path = std::str::from_utf8(&output.stdout).ok()?;
+        db.load_font_file(path).ok()?;
+        let found = db.faces().any(|face| {
+            face.families.iter().any(|(name, _)| name.eq_ignore_ascii_case(family))
+        });
+        found.then(|| family.to_string())
+    }
+
     /// Fuentes instaladas (familias mono del sistema), para selectores de
     /// fuente. Devuelve nombres únicos ordenados.
     pub fn installed_fonts() -> Vec<String> {
@@ -74,6 +95,15 @@ impl TextEngine {
 
     pub fn new() -> Self {
         let mut db = fontdb::Database::new();
+        if let Some(family) = Self::load_global_font(&mut db) {
+            db.set_sans_serif_family(family.clone());
+            db.set_monospace_family(family.clone());
+            return Self {
+                font_system: FontSystem::new_with_locale_and_db("es-ES".to_string(), db),
+                cache: SwashCache::new(),
+                family,
+            };
+        }
         let mut loaded = 0usize;
 
         for path in FONT_CANDIDATES {

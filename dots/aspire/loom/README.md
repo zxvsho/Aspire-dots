@@ -29,7 +29,7 @@ la versión nueva desde el lanzador.
 en LOOM. `Ctrl+O` abre Local; al pulsar una miniatura se abre una vista previa
 grande antes de enviarla al editor. **Abrir archivo…** usa el selector GTK de
 Zenity para elegir un archivo directamente. La carpeta se guarda en las preferencias. La
-vista previa conserva hasta 2048 px en el lado mayor; la extracción y la
+vista previa conserva hasta 1600 px en el lado mayor; la extracción y la
 aplicación de fondos usan el original. Wallhaven muestra 24 resultados
 por página y carga sus miniaturas en paralelo.
 

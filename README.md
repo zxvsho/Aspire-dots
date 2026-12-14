@@ -130,7 +130,7 @@ Aspire-dots/
 | `aspire-menu` | Menú global del dotfile | `~/.dots/aspire/aspire-menu/menu.toml` |
 | `aspire-themes` | Selector de temas con vista previa | — |
 | `aspire-tui` | Menú de terminal para lanzar las apps y utilidades | — |
-| `loom` / `loom-gui` | Editor de paletas: extrae, edita y aplica colores (CLI y GUI) | `~/.config/loom/` |
+| `loom` / `loom-gui` | Editor de paletas: extrae, edita y aplica colores (CLI y GUI) | `~/.local/share/loom/themes/` |
 | `aspire-core` | Librería compartida (motor de color y paleta). No genera binario | — |
 | `aspire-graph` | Librería gráfica compartida (layer-shell, tiny-skia, cosmic-text). No genera binario | — |
 

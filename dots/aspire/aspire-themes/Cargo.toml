@@ -2,16 +2,16 @@
 name = "aspire-themes"
 version = "0.1.0"
 edition = "2021"
-description = "MangoWM theme selector with preview - Relm4/GTK4 layer-shell"
+rust-version = "1.89"
+description = "Native Wayland theme gallery with SCTK and tiny-skia"
 
 [dependencies]
 aspire-core = { path = "../core" }
-relm4 = "0.11"
-gtk = { package = "gtk4", version = "0.11", features = ["v4_12"] }
-gtk4-layer-shell = "0.8"
-toml = "0.8"
-dirs = "5.0"
-anyhow = "1.0"
+aspire-graph = { path = "../graph" }
+cosmic-text = { version = "0.19.0", default-features = false, features = ["std", "swash"] }
+image = { version = "0.25", default-features = false, features = ["bmp", "png", "jpeg", "gif", "webp"] }
+smithay-client-toolkit = { version = "0.21.1", default-features = false, features = ["calloop", "xkbcommon"] }
+tiny-skia = { version = "0.12.0", default-features = false, features = ["std"] }
 
 [profile.release]
 opt-level = 3

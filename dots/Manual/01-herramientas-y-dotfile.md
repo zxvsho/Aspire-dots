@@ -76,7 +76,7 @@ para el lanzador rápido de aplicaciones (`Alt+espacio`), powermenu y
 
 | Programa | Para qué | Estado | Aprender |
 |---|---|---|---|
-| **aspire-tools** | TUI multipropósito; renombre previsto de `aspire-tui` | Funciones por definir | Parte 09 |
+| **aspire-tools** | TUI disponible también como `aspire-tui` | Límite de carga (80 % / 100 %) | [Guía](09-aspire-tools.md) |
 | **aspire-team** | Cliente de Steam en terminal (TUI ratatui para Aurelia) | Documentado | Parte 10 |
 
 

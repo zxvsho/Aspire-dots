@@ -13,7 +13,7 @@ los archivos encontrados y su uso conocido.
 | `~/.config/mango/autostart.sh` | Arranque de servicios de la sesión Mango. |
 | `~/.config/mango/scripts/` | Utilidades llamadas por atajos y scripts de Mango. |
 | `~/.dots/aspire/aspire-menu/actions/` | Acciones Bash agrupadas por categoría para Aspire Menu. |
-| `~/.dots/scripts/` | Scripts antiguos, utilidades manuales y helpers compartidos. |
+| `~/.dots/scripts/` | Helpers y utilidades propias: `lib.sh`, `acer-battery/` y `rofi/`. |
 | `~/.dots/scripts/rofi/` | Lógica de los menús Rofi: `powermenu.sh`, applets y `power-profiles/`. |
 | `~/.dots/build.sh` | Compila aplicaciones Rust de `~/.dots/aspire/` y prepara sus enlaces. |
 
@@ -87,8 +87,9 @@ Los selectores de Rofi y su estado se describen en [08-rofi.md](08-rofi.md).
 | `rofi/powermenu.sh` | En uso con `SUPER+x`; powermenu Rofi heredado. |
 | `rofi/applets/battery-limit.sh` | Selector del límite de carga; lo abren Aspire Menu y Aspire Tools. |
 | `rofi/applets/*.sh` | Applets heredados de adi1090x (apps, batería, volumen, brillo, etc.). |
-| `lib.sh` | Define helpers compartidos; `build.sh` lo carga con `source`, no se ejecuta por separado. |
-| `foot-osc-reload.sh`, `Utils/status-bar-selector.sh` | Eliminados: no se usaban (el atajo de barras abre el selector de temas Waybar). |
+| `rofi/power-profiles/` | Menú de perfiles de energía con su `style-1.rasi` y `README.md`. |
+| `acer-battery/install.sh` | Instala el controlador Acer opcional; lo llama `install.sh --with-acer-battery`. |
+| `lib.sh` | Define helpers compartidos; `install.sh` y `build.sh` lo cargan con `source`. |
 
 ## Scripts de Mango no conectados actualmente
 

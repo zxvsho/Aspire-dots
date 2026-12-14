@@ -1,8 +1,8 @@
 use crate::catalog::{self, Catalog};
 use crate::thumbnail;
-use crate::{LoomTokens, MainWindow};
+use crate::MainWindow;
 use loom_core::apply;
-use loom_core::color::{contrast_ratio, relative_luminance, Rgb};
+use loom_core::color::{contrast_ratio, Rgb};
 use loom_core::extract::{
     self, adjust_scheme, AdjustOptions, Algorithm, ExtractOptions, Mode, Practical,
     PreparedExtraction, Style,
@@ -10,7 +10,7 @@ use loom_core::extract::{
 use loom_core::scheme::{Scheme, System, Variant, BASE24_SLOTS};
 use loom_core::store::{loom_theme_slug, Favorites, Store};
 use loom_core::wallhaven::{self, Client, Wallpaper};
-use slint::{ComponentHandle, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::collections::{BTreeMap, VecDeque};
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicI32, Ordering};
@@ -176,6 +176,7 @@ impl WorkerPool {
                     if result_tx.send(Action::WorkerDone(id, event)).is_err() {
                         break;
                     }
+                    thumbnail::flush_preview_cache();
                 }
             }));
         }
@@ -591,7 +592,7 @@ impl AppState {
             palette,
             sliders: NEUTRAL,
             options: ExtractOptions {
-                mode: Mode::Auto,
+                mode: Mode::Dark,
                 style: Style::Faithful,
                 ..ExtractOptions::default()
             },
@@ -611,7 +612,7 @@ impl AppState {
             revision: 0,
             image_task: 0,
             next_task: 0,
-            chrome: crate::theme::from_colors(&Default::default()),
+            chrome: crate::theme::load_chrome(),
         }
     }
 
@@ -1210,6 +1211,7 @@ pub fn spawn_coordinator(
     thread::spawn(move || {
         let mut state = AppState::new();
         let mut pool = WorkerPool::new(action_tx.clone(), 2, Client::default());
+        let mut local_preview = WorkerPool::new(action_tx.clone(), 2, Client::default());
         let mut wall_thumbnails = WorkerPool::new(
             action_tx.clone(),
             WALL_THUMB_WORKERS,
@@ -1317,7 +1319,7 @@ pub fn spawn_coordinator(
                             let label = format!("{} · Preparando vista previa…", path.display());
                             state.local_preview = Some((job.id, (path, thumbnail, label)));
                         }
-                        state.loading = pool.submit(job);
+                        state.loading = local_preview.submit(job);
                         state.status = "Preparando vista previa…".into();
                         publish(&ui, state.snapshot());
                     }
@@ -1392,7 +1394,11 @@ pub fn spawn_coordinator(
                             let job = state.task(work);
                             state.image_task = job.id;
                             state.extract_task = None;
-                            state.loading = pool.submit(job);
+                            state.loading = if matches!(job.work, Work::SelectImage(_)) {
+                                local_preview.submit(job)
+                            } else {
+                                pool.submit(job)
+                            };
                         }
                         publish(&ui, state.snapshot());
                     }
@@ -1936,7 +1942,7 @@ pub fn spawn_coordinator(
                                 let job = state.task(Work::SelectImage(path));
                                 state.image_task = job.id;
                                 state.extract_task = None;
-                                let _ = pool.submit(job);
+                                let _ = local_preview.submit(job);
                             } else {
                                 state.loading = false;
                                 state.status = String::from(
@@ -2129,6 +2135,7 @@ pub fn spawn_coordinator(
         }
         wall_thumbnails.shutdown();
         wall_download.shutdown();
+        local_preview.shutdown();
         pool.shutdown();
     })
 }
@@ -2328,22 +2335,7 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 ui.set_local_preview_label(snapshot.local_preview_label.into());
                 ui.set_preview_name(snapshot.image_name.into());
                 ui.set_preview_meta(snapshot.image_meta.into());
-                let global = ui.global::<LoomTokens>();
-                global.set_window_bg(color_rgb(snapshot.chrome.background));
-                let (r, g, b) = snapshot.chrome.background;
-                let (fr, fg, fb) = snapshot.chrome.foreground;
-                ui.set_light_appearance(
-                    relative_luminance(Rgb::new(r, g, b))
-                        > relative_luminance(Rgb::new(fr, fg, fb)),
-                );
-                global.set_panel(color_rgb(snapshot.chrome.panel));
-                global.set_toolbar(color_rgb(snapshot.chrome.toolbar));
-                global.set_foreground(color_rgb(snapshot.chrome.foreground));
-                global.set_muted(color_rgb(snapshot.chrome.muted));
-                global.set_accent(color_rgb(snapshot.chrome.accent));
-                global.set_border(color_rgb(snapshot.chrome.border));
-                global.set_urgent(color_rgb(snapshot.chrome.urgent));
-                global.set_primary_text(color_rgb(snapshot.chrome.primary_text));
+                crate::theme::apply(&ui, snapshot.chrome);
             }
             let _ = action_tx.send(Action::FrameConsumed);
         }
@@ -2451,10 +2443,6 @@ fn update_strings(
 
 fn color(value: Rgb) -> slint::Color {
     slint::Color::from_rgb_u8(value.r, value.g, value.b)
-}
-
-fn color_rgb(value: (u8, u8, u8)) -> slint::Color {
-    slint::Color::from_rgb_u8(value.0, value.1, value.2)
 }
 
 fn palette_colors(scheme: &Scheme) -> Vec<Rgb> {

@@ -14,7 +14,10 @@ export component MainWindow inherits Window {
     title: "loom";
     min-width: 620px;
     min-height: 440px;
-    background: LoomTokens.window-bg;
+    background: root.content-visible ? LoomTokens.window-bg : transparent;
+    default-font-family: LoomTokens.font-family;
+    default-font-size: 13px;
+    in property <bool> content-visible: true;
     in property <bool> light-appearance;
     init => { Palette.color-scheme = root.light-appearance ? ColorScheme.light : ColorScheme.dark; }
     changed light-appearance => { Palette.color-scheme = root.light-appearance ? ColorScheme.light : ColorScheme.dark; }
@@ -129,8 +132,12 @@ export component MainWindow inherits Window {
     callback custom-target(string, bool);
     callback channel-edited(int,int);
     callback ui-ready();
+    callback geometry-changed();
+    changed window-width => { root.geometry-changed(); }
+    changed window-height => { root.geometry-changed(); }
 
     keyboard-focus := FocusScope {
+        visible: root.content-visible;
         width: 100%;
         height: 100%;
         Timer {
@@ -196,9 +203,10 @@ export component MainWindow inherits Window {
                     height: 30px;
                     text: "LOOM_";
                     color: LoomTokens.foreground;
-                    font-family: LoomTokens.font-family;
+                    font-family: LoomTokens.mono-family;
                     font-size: 13px;
-                    font-weight: 600;
+                    font-weight: 700;
+                    letter-spacing: 1px;
                     vertical-alignment: center;
                 }
                 ViewTab { width: root.width < 690px ? 58px : 76px; height: 30px; label: "Editor"; selected: root.current-view == 0; clicked => { root.ui-action(10); } }
@@ -211,8 +219,10 @@ export component MainWindow inherits Window {
                     width: root.current-view < 1 || root.current-view > 3 ? 0px : root.width < 920px ? 104px : 190px;
                     height: 28px;
                     visible: root.current-view >= 1 && root.current-view <= 3;
+                    border-radius: 0px;
                     border-width: 1px;
                     border-color: LoomTokens.border;
+                    background: LoomTokens.hover;
                     Text { x: 6px; height: parent.height; visible: root.search-query == "" && !search.has-focus; text: "Buscar…"; vertical-alignment: center; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; }
                     search := TextInput {
                         x: 6px; width: parent.width - 12px; height: parent.height;
@@ -387,7 +397,7 @@ export component MainWindow inherits Window {
                 padding-top: 7px;
                 padding-left: 12px;
                 padding-right: 8px;
-                Text { text: "ASPIRE"; width: 70px; color: LoomTokens.muted; font-size: 10px; font-family: LoomTokens.font-family; vertical-alignment: center; }
+                Text { text: "ASPIRE"; width: 70px; color: LoomTokens.muted; font-size: 10px; font-family: LoomTokens.mono-family; vertical-alignment: center; }
                 Rectangle { horizontal-stretch: 1; }
                  FlatButton { width: 148px; height: 24px; label: "Colores del escritorio"; active: root.current-view == 6; clicked => { root.template-menu = false; root.ui-action(16); } }
                 FlatButton { width: 104px; height: 24px; label: "Plantillas"; active: root.template-menu; enabled: root.settings-ready; clicked => { root.template-menu = !root.template-menu; root.apply-menu = false; } }
@@ -415,7 +425,7 @@ export component MainWindow inherits Window {
                     TextInput { x: 4px; width: parent.width - 8px; height: parent.height; single-line: true; text <=> root.save-name; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 11px; }
                 }
                 FlatButton { width: 72px; height: 28px; label: "Guardar"; enabled: !root.extracting; loading: root.saving; clicked => { root.save-theme(root.save-name); } }
-                Text { text: root.status-text; min-width: 0px; horizontal-stretch: 1; color: LoomTokens.muted; font-size: 10px; font-family: LoomTokens.font-family; overflow: TextOverflow.elide; vertical-alignment: center; }
+                Text { text: root.status-text; min-width: 0px; horizontal-stretch: 1; color: LoomTokens.muted; font-size: 10px; font-family: LoomTokens.mono-family; overflow: TextOverflow.elide; vertical-alignment: center; }
                  FlatButton { visible: !root.targets-visible; width: root.targets-visible ? 0px : 74px; height: 28px; label: "Aspire"; clicked => { root.ui-action(700); } }
                 StateChip { width: 51px; height: 28px; label: "Live"; selected: root.live-enabled; clicked => { root.ui-action(801); } }
                 PrimaryButton { width: 119px; height: 30px; label: "Aplicar paleta"; enabled: !root.saving && !root.extracting; clicked => { root.ui-action(701); } }
@@ -454,19 +464,19 @@ export component MainWindow inherits Window {
                         background: root.palette-colors[root.selected-swatch];
                         border-width: 1px;
                         border-color: LoomTokens.border;
-                        Text { text: root.palette-hex[root.selected-swatch]; color: root.palette-text-colors[root.selected-swatch]; font-family: LoomTokens.font-family; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
+                        Text { text: root.palette-hex[root.selected-swatch]; color: root.palette-text-colors[root.selected-swatch]; font-family: LoomTokens.mono-family; font-size: 13px; horizontal-alignment: center; vertical-alignment: center; }
                     }
                     HorizontalLayout {
                         height: 28px;
-                        hex-input := TextInput { horizontal-stretch: 1; height: 28px; text: root.selected-hex; color: LoomTokens.foreground; single-line: true; accepted => { root.hex-edited(self.text); } }
+                        hex-input := TextInput { horizontal-stretch: 1; height: 28px; text: root.selected-hex; color: LoomTokens.foreground; font-family: LoomTokens.mono-family; font-size: 12px; single-line: true; accepted => { root.hex-edited(self.text); } }
                          FlatButton { width: 64px; height: 28px; label: "Fijar"; clicked => { root.hex-edited(hex-input.text); } }
                          FlatButton { width: 74px; height: 28px; label: "Restaurar"; enabled: root.can-reset-swatch; clicked => { root.ui-action(713); } }
                     }
                     HorizontalLayout {
                         height: 24px;
-                        Text { text: "vs fondo " + root.contrast-background; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 10px; }
+                        Text { text: "vs fondo " + root.contrast-background; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 11px; }
                         Rectangle { horizontal-stretch: 1; }
-                        Text { text: "vs texto " + root.contrast-foreground; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 10px; }
+                        Text { text: "vs texto " + root.contrast-foreground; color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 11px; }
                     }
                     SectionHeader { height: 18px; label: "CANALES"; }
                     HorizontalLayout { height: 24px; spacing: 4px;
@@ -557,7 +567,7 @@ export component MainWindow inherits Window {
                         clicked => { root.template-override(template-select.current-value, ansi-select.current-index, true); }
                     }
                 }
-                Text { height: 20px; text: "Se usa la próxima vez que publiques la paleta."; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 10px; }
+                Text { height: 20px; text: "Se usa la próxima vez que publiques la paleta."; color: LoomTokens.muted; font-family: LoomTokens.font-family; font-size: 11px; }
             }
         }
         Rectangle {
@@ -607,7 +617,7 @@ export component MainWindow inherits Window {
                         Text {
                             text: root.local-preview-label; min-width: 0px; horizontal-stretch: 1;
                             color: LoomTokens.foreground; font-family: LoomTokens.font-family;
-                            font-size: 10px; vertical-alignment: center; overflow: elide;
+                            font-size: 11px; vertical-alignment: center; overflow: elide;
                         }
                         FlatButton { width: 92px; label: "Volver"; clicked => { root.ui-action(404); } }
                         PrimaryButton { width: 152px; label: "Abrir en el editor"; clicked => { root.ui-action(403); } }

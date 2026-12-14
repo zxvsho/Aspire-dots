@@ -1,4 +1,4 @@
-use super::oklab::from_lch;
+use super::oklab::{from_lch, hue_distance};
 use super::roles::{
     add_luminance_ladder, best_source_color, coherence_score, ensure_contrast, extraction_slug,
     mix_rgb, weight_colors, WeightedColor,
@@ -225,19 +225,36 @@ impl Analysis {
         } else {
             Variant::Dark
         };
-        let anchor = self
+        let chromatic: Vec<_> = self
             .weighted
             .iter()
-            .filter(|sample| sample.color.to_oklch().c >= 0.025)
-            .max_by(|a, b| {
-                let score =
-                    |sample: &WeightedColor| sample.fraction.sqrt() * sample.color.to_oklch().c;
-                score(a).total_cmp(&score(b))
+            .map(|sample| (sample, sample.color.to_oklch()))
+            .filter(|(sample, tone)| sample.fraction > 0.0 && tone.c >= 0.025)
+            .collect();
+        let chromatic_area: f32 = chromatic.iter().map(|(sample, _)| sample.fraction).sum();
+        // Count nearby shades together so a bright speck cannot outweigh a
+        // broad color family split across several quantization centers.
+        let anchor = chromatic
+            .iter()
+            .map(|(sample, tone)| {
+                let area: f32 = chromatic
+                    .iter()
+                    .map(|(other, shade)| {
+                        let similarity = (1.0 - hue_distance(tone.h, shade.h) / 30.0).max(0.0);
+                        other.fraction * similarity
+                    })
+                    .sum();
+                (sample.color, area, area * (0.8 + tone.c.min(0.2)))
             })
-            .map(|sample| sample.color);
-        let reference = (options.style == Style::Faithful)
-            .then_some(anchor)
-            .flatten();
+            .filter(|(_, area, _)| *area >= 0.04)
+            .max_by(|(_, _, left), (_, _, right)| left.total_cmp(right))
+            .map(|(color, _, _)| color);
+        let reference = match options.style {
+            Style::Faithful | Style::Soft => {
+                anchor.map(|color| (color, (chromatic_area / 0.55).min(1.0)))
+            }
+            _ => None,
+        };
         let background = select_background(&self.sorted, mode, index, options, reference);
         build_candidate(
             background,
@@ -252,6 +269,9 @@ impl Analysis {
 }
 
 fn resolve_mode(pixels: &[Rgb]) -> Mode {
+    if pixels.is_empty() {
+        return Mode::Dark;
+    }
     let average = pixels.iter().map(|pixel| pixel.to_oklab().l).sum::<f32>() / pixels.len() as f32;
     if average < 0.5 {
         Mode::Dark
@@ -265,12 +285,12 @@ fn select_background(
     mode: Mode,
     index: usize,
     options: &ExtractOptions,
-    reference: Option<Rgb>,
+    reference: Option<(Rgb, f32)>,
 ) -> Rgb {
     let fraction = (index as f32 + 1.0) / (options.candidates as f32 + 1.0);
     let percentile = match mode {
-        Mode::Dark if options.style == Style::Faithful => 0.15 + fraction * 0.25,
-        Mode::Light if options.style == Style::Faithful => 0.62 + fraction * 0.25,
+        Mode::Dark if reference.is_some() => 0.15 + fraction * 0.25,
+        Mode::Light if reference.is_some() => 0.62 + fraction * 0.25,
         Mode::Dark => 0.01 + fraction * 0.14,
         Mode::Light => 0.85 + fraction * 0.14,
         Mode::Auto => 0.5,
@@ -279,20 +299,18 @@ fn select_background(
     let original = sorted.get(position).copied().unwrap_or(Rgb::new(0, 0, 0));
     let mut lch = original.to_oklch();
     lch.l = match mode {
-        Mode::Dark if options.style == Style::Faithful => lch.l.clamp(0.20, 0.29),
+        Mode::Dark if reference.is_some() => lch.l.clamp(0.20, 0.29),
         Mode::Dark => lch.l.min(0.16),
         Mode::Light => lch.l.max(0.88),
         Mode::Auto => lch.l,
     };
     lch.c = lch.c.min(0.08);
-    if let Some(reference) = reference {
-        let accent = reference.to_oklch();
-        if lch.c < 0.018 {
-            lch.h = accent.h;
-            lch.c = (accent.c * 0.30).min(0.046);
-        }
+    if let Some((reference, coverage)) = reference {
+        let source = reference.to_oklch();
+        lch.h = source.h;
+        lch.c = (source.c * 0.60).min(0.08) * coverage;
     }
-    lch.to_rgb()
+    lch.to_rgb_preserving_hue()
 }
 
 fn build_candidate(
@@ -324,9 +342,10 @@ fn build_candidate(
         text_lch.c = text_lch.c.min(0.06);
     }
     text_lch.l = if background_is_dark {
-        text_lch.l.min(0.85)
+        // Texto claro y legible sobre fondos oscuros.
+        text_lch.l.clamp(0.80, 0.93)
     } else {
-        text_lch.l.max(0.15)
+        text_lch.l.clamp(0.07, 0.18)
     };
     let text = ensure_contrast(
         text_lch.to_rgb(),
@@ -336,29 +355,26 @@ fn build_candidate(
 
     let mut accents = Vec::with_capacity(ACCENT_SLOTS.len());
     let mut selected_hues = Vec::with_capacity(TARGET_HUES.len());
-    let anchor = quantized
-        .iter()
-        .max_by(|a, b| {
-            (a.fraction * a.color.to_oklch().c).total_cmp(&(b.fraction * b.color.to_oklch().c))
-        })
-        .map_or(0.0, |sample| sample.color.to_oklch().h);
+    let anchor = dominant.map_or(0.0, |color| color.to_oklch().h);
     let hues = options.style.hues(anchor);
     for (i, target_hue) in hues.into_iter().enumerate() {
         let faithful = options.style == Style::Faithful;
-        let source = best_source_color(
-            quantized,
-            target_hue,
-            &selected_hues,
-            faithful || options.style == Style::Soft,
-        );
+        // Aspire publishes base0D as the main desktop accent.
+        let primary = if (faithful || options.style == Style::Soft) && ACCENT_SLOTS[i] == "base0d" {
+            dominant
+        } else {
+            None
+        };
+        let source = primary.or_else(|| {
+            best_source_color(
+                quantized,
+                target_hue,
+                &selected_hues,
+                faithful || options.style == Style::Soft,
+            )
+        });
         let color = match (options.style, source) {
             (Style::Faithful, source) => {
-                // Aspire publishes base0D as the main desktop accent.
-                let source = if ACCENT_SLOTS[i] == "base0d" {
-                    dominant.or(source)
-                } else {
-                    source
-                };
                 let mut tone = source.unwrap_or(text).to_oklch();
                 // A small lift for muted samples, without rotating or over-saturating the hue.
                 tone.c *= 1.0 + 0.12 * (1.0 - tone.c / 0.20).clamp(0.0, 1.0);
@@ -367,7 +383,11 @@ fn build_candidate(
             (Style::Soft, source) => {
                 let (lightness, chroma, hue) = source.map_or((0.68, 0.0, anchor), |color| {
                     let tone = color.to_oklch();
-                    let delta = (target_hue - tone.h + 180.0).rem_euclid(360.0) - 180.0;
+                    let delta = if primary.is_some() {
+                        0.0
+                    } else {
+                        (target_hue - tone.h + 180.0).rem_euclid(360.0) - 180.0
+                    };
                     (
                         tone.l,
                         tone.c,

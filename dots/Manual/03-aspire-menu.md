@@ -1,253 +1,91 @@
-# 03 — aspire-menu
+# Aspire Menu: añade tus propios niveles
 
-Todo lo del menú global vive aquí: qué es, cómo se compila e instala,
-cómo se configura (`menu.toml`), **niveles**, qué lanza cada nivel, reglas
-de Mango y problemas comunes.
+Abre el menú con **Super+Espacio**. Muévete con las flechas o el ratón,
+pulsa `Enter` para abrir una entrada y `Esc` para volver o salir. Puedes
+escribir para buscar.
 
----
+## Qué archivo editar
 
-## Qué es y estado actual
+| Dónde estás trabajando | Archivo |
+|---|---|
+| En tu sesión actual | `~/.dots/aspire/aspire-menu/menu.toml` |
+| En el repositorio | `dots/aspire/aspire-menu/menu.toml` |
 
-- Binario único en Rust con **SCTK + tiny-skia + cosmic-text** como capa
-  **layer-shell** (`zwlr-layer-shell-v1`). Sin GTK: renderizado 2D propio
-  sobre `wl_shm`.
-- Se lanza **bajo demanda** y muere al usarse. Nada residente.
-- Lee `menu.toml` (fuente única de verdad), muestra niveles navegables con
-  búsqueda difusa y ejecuta el script/acción de cada elemento.
-- Alto dinámico con animación leve (160 ms, ease-out cúbico); teclado
-  exclusivo; Escape cierra.
-- Recarga la paleta del theme-engine **en vivo** (inotify sobre
-  `~/.config/theme-engine`).
-- La opción seleccionada no pinta una caja de fondo: cambia el tono de la
-  fuente (color de acento) y la pone en negrita.
-- Fuente del código: `~/.dots/aspire/aspire-menu/`.
-- Aspire Menu es independiente de Rofi; algunas acciones invocan
-  `rofi -dmenu`. El lanzador y sus temas se documentan en
-  [08-rofi.md](08-rofi.md).
+El menú lee el TOML cada vez que se abre. Editarlo **no requiere recompilar**.
+`~/.config/rofi-menu/menu.toml` es solo un enlace de compatibilidad a
+`~/.dots/aspire/aspire-menu/menu.toml`; no necesitas editar una segunda
+copia. `ASPIRE_MENU_CONFIG` permite usar otro TOML.
 
----
+## Añadir una entrada que ejecuta un comando
 
-## Compilar, probar y desplegar
+1. Busca el nivel que quieres editar, por ejemplo `[levels.tools]`.
+2. Dentro de su lista `items = [...]`, añade esta fila:
 
-```bash
-~/.dots/build.sh aspire-menu
-cd ~/.dots/aspire/aspire-menu
-cargo test                      # tests unitarios
-timeout 3 ~/.local/bin/aspire-menu   # 124 = abre bien
-```
+   ```toml
+   { type = "action", label = "Mi nota", action = "mi_nota" },
+   ```
 
-Dependencias: toolchain Rust, `smithay-client-toolkit`, `tiny-skia`,
-`cosmic-text`, `libc`. No requiere GTK4.
+3. Dentro del bloque `[actions]` que ya existe, añade el comando:
 
----
+   ```toml
+   mi_nota = { type = "spawn", cmd = 'notify-send "Hola desde Aspire"' }
+   ```
 
-## Configuración: `menu.toml`
+`label` es lo que se ve. `action` coincide con la clave de `[actions]`.
+Puedes añadir `icon = "󰆧"` si quieres un icono.
 
-Fuente: `~/.dots/aspire/aspire-menu/menu.toml`. `~/.config/rofi-menu/menu.toml`
-es un enlace simbólico a ese archivo. También se puede forzar otra ruta con
-`ASPIRE_MENU_CONFIG`. Se lee al abrir; no hace falta recompilar.
+## Crear un nivel propio
 
-El archivo define **niveles** (`[levels.<id>]`) y un mapa de **acciones**
-(`[actions]`). Cada nivel tiene `prompt`, `parent` e `items`. Los items son
-de tipo:
-
-- `action`: ejecuta una acción del mapa `[actions]`.
-- `submenu`: abre otro nivel (`target`).
-- `toggle`: alterna un estado (`state_key` / `state_on`).
-
-Ejemplo mínimo:
+Añade una entrada de tipo `submenu` en la lista `items` del nivel padre.
+Por ejemplo, para que **Mis herramientas** aparezca dentro de **Tools**:
 
 ```toml
-[levels.root]
-prompt = "Go"
-parent = ""
+{ type = "submenu", label = "Mis herramientas", target = "mis_herramientas" },
+```
+
+Luego crea la sección **antes de `[actions]`**. Puedes reutilizar la acción
+`mi_nota` del ejemplo anterior o dejar `items = []` para llenarlo después.
+
+```toml
+[levels.mis_herramientas]
+prompt = "Mis herramientas"
+parent = "tools"
 items = [
-  { type = "action", label = "Apps", icon = "󰀻", action = "apps_launcher" },
-  { type = "submenu", label = "Settings", icon = "󰒓", target = "settings" },
+  { type = "action", label = "Mi nota", action = "mi_nota" },
 ]
-
-[actions]
-apps_launcher = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh" }
 ```
 
----
+`target` identifica el nivel que se abre; `prompt` es su título. El orden de
+las filas en `items` es el orden en pantalla. No dupliques `[actions]` ni
+conectes un submenú de vuelta a un antepasado: `Esc` ya vuelve al nivel anterior.
 
-## Niveles del menú (definición)
-
-| Nivel | Qué es | Qué hace | Qué lanza |
-|---|---|---|---|
-| **root** | Raíz (`[levels.root]`) | Muestra las categorías principales. | Acciones o submenús. |
-| **settings** | Ajustes del sistema | Monitores, teclado, Bluetooth, red. | Scripts de `actions/Settings/` (varios pendientes). |
-| **style** | Estilo visual | Fondo, selector Tinty, launcher, powermenu, barra y fuente. | Subniveles. |
-| **background** | Fondos | Selector y aplicación de fondos; creación de esquemas Tinty. | `aspire-bg`. |
-| **tinty** | Temas | Lista esquemas Tinty normales y personalizados y los aplica mediante Aspire BG. | `actions/Style/Theme/selector.sh`. |
-| **launcher** | Lanzador | Selector y aplicar launcher. | Scripts de `actions/Style/Launcher/`. |
-| **powermenu** | Powermenu | Selector y aplicar powermenu. | Scripts de `actions/Style/Powermenu/`. |
-| **bar** | Barra | Temas de Waybar disponibles y selector adicional. | `actions/Style/MenuBar/selector.sh`. |
-| **font** | Fuente | Selector y vista previa. | `actions/Style/Font/selector.sh` (vista previa pendiente). |
-| **custom** | Personalización | Colores, CSS, crear tema. | Scripts pendientes. |
-| **utils** | Utilidades | Captura, portapapeles, color picker, calculadora, emoji. | Scripts existentes/pendientes. |
-| **install** | Instalación | Paquetes, fuentes, temas, tienda. | `actions/Install/store.sh` y pendientes. |
-| **remove** | Eliminación | Paquetes, huérfanos, caché. | Scripts pendientes. |
-| **update** | Actualización | Sistema, dotfiles, temas. | `actions/Update/*.sh`. |
-| **extras** | Extras | Juegos, media, herramientas. | Scripts pendientes. |
-| **system** | Sistema | Powermenu, bloqueo, salir, reiniciar, apagar. | `actions/System/*.sh`. |
-
-### Reglas de acción
-
-- `action = "exec"` → `target` es un comando/binario.
-- `action = "script"` → `target` es una ruta a script bash.
-- En el formato actual (`[actions]`): `type = "spawn"` lanza un comando;
-  `type = "internal"` ejecuta una acción interna (`quit`, `reload`).
-
----
-
-## Acciones disponibles (resumen)
-
-Acciones con script existente:
-
-| Acción | Script |
-|---|---|
-| `apps_launcher` | `actions/Apps/launcher.sh` |
-| `bg_selector` | `/usr/local/bin/aspire-bg` (binario) |
-| `bg_random` | `aspire-bg --random` |
-| `bg_colors` | `aspire-bg --apply-colors` |
-| `tinty_selector` | `actions/Style/Theme/selector.sh` |
-| `bar_simple_bar` | `actions/Style/MenuBar/selector.sh simple-bar` |
-| `bar_selector` | `actions/Style/MenuBar/selector.sh` |
-| `font_selector` | `actions/Style/Font/selector.sh` |
-| `launcher_selector` | `actions/Style/Launcher/selector.sh` |
-| `powermenu_selector` | `actions/Style/Powermenu/selector.sh` |
-| `utils_screenshot` | `actions/Utils/screenshot.sh` |
-| `utils_clipboard` | `actions/Utils/clipboard.sh` |
-| `system_powermenu` / `lock` / `logout` / `reboot` / `shutdown` | `actions/System/*.sh` |
-| `update_system` / `update_dotfiles` / `update_themes` | `actions/Update/*.sh` |
-| `install_store` | `actions/Install/store.sh` |
-
-Acciones **pendientes** (script no existe aún):
-
-- Settings: `monitors`, `keyboard`, `bluetooth`, `network`.
-- Theme: `apply`, `create`.
-- Launcher/Powermenu: `apply`.
-- Font: `preview`.
-- Custom: `colors`, `css`, `create-theme`.
-- Utils: `color-picker`, `calculator`, `emoji`.
-- Install: `packages`, `fonts`, `themes`.
-- Remove: `packages`, `orphans`, `cache`.
-- Extras: `games`, `media`, `tools`.
-
-Al completar cada nivel, crear el script correspondiente en
-`actions/<Categoria>/` y añadir su entrada en `[actions]`.
-
----
-
-## Scripts Bash integrados
-
-Los scripts de Bash que ya usas y se pueden integrar. Guárdalos en
-`~/.dots/scripts/` o en `actions/` y hazlos ejecutables:
+## Comprobar antes de abrir
 
 ```bash
-chmod +x ~/.dots/aspire/aspire-menu/actions/**/*.sh
+aspire-menu --check
 ```
 
----
+Para revisar una copia del repositorio sin que sea la configuración activa:
 
-## Reglas de MangoWM (binds)
-
-El menú se lanza bajo demanda desde un bind de MangoWM.
-
-En `~/.config/mango/bind.toml`:
-
-```toml
-[bind.default]
-"SUPER+space" = "spawn_shell,pkill -x aspire-menu || ~/.local/bin/aspire-menu"
+```bash
+aspire-menu --check dots/aspire/aspire-menu/menu.toml
 ```
 
-Cierre automático al usar una acción.
+El comprobador señala errores de TOML, acciones o destinos que faltan y ciclos
+entre niveles. No ejecuta los comandos.
 
----
+## Dónde va cada cosa
 
-## Cómo aprender cualquier herramienta (método)
-
-1. `programa --help` (o `-h`) para uso rápido.
-2. `man programa` para el detalle.
-3. Mirar su carpeta en `~/.config/` — los ficheros comentados enseñan más que los wikis.
-4. Probarla desde `aspire-menu` o desde terminal antes de atarla a un bind.
-
-## Opciones del primer nivel (`root`)
-
-El menú principal se abre con **`SUPER+space`** (o `SUPER+Shift+space` para
-el lanzador directo). Cada entrada del nivel `root` lleva a un submenú o
-ejecuta una acción. Estas son las opciones de primer nivel y lo que controlan.
-
-### Apps
-
-Lanza el **lanzador de aplicaciones** (`rofi drun`) con el tema activo.
-Es la única entrada de tipo `action` en la raíz: no abre submenú, ejecuta
-directamente `apps_launcher`.
-
-### Settings
-
-Ajustes rápidos del sistema:
-
-| Opción | Acción |
+| Nivel | Contenido actual |
 |---|---|
-| Monitors | Configuración de monitores. |
-| Keyboard | Layout y opciones de teclado. |
-| Bluetooth | Emparejamiento y dispositivos Bluetooth. |
-| Network | Conexiones de red. |
+| `root` | Acceso a Apps y a las categorías principales |
+| `settings` | Monitores, teclado, Bluetooth y red |
+| `style` | Fondo, Tinty, lanzador, menú de energía, barra, fuentes y ajustes personalizados |
+| `utils` | Capturas, portapapeles, color, calculadora, emoji y luz nocturna |
+| `tools` | Accesos directos, incluido **Límite de carga** |
+| `install`, `remove`, `update`, `extras`, `system` | Gestión de software, extras y sesión |
 
-### Style
-
-Centro de control visual del dotfile. Casi todo lo que cambia colores,
-fuentes o apariencia vive aquí.
-
-| Submenú | Qué controla |
-|---|---|
-| Background | Selector local/Wallhaven y aplicación de fondos (`aspire-bg`). |
-| Launcher | Tipo/estilo de Rofi y aplicación. |
-| Powermenu | Estilo del powermenu Rofi y aplicación. |
-| Bar | Temas de Waybar disponibles y reinicio. |
-| Font | Familia Nerd Font y vista previa. |
-| Custom | Colores, CSS y creación de temas. |
-
-Ver también [12 — aspire-themes](12-aspire-themes.md).
-
-### Utils
-
-Utilidades rápidas: Screenshot, Clipboard, Color Picker, Calculator, Emoji,
-Night Light.
-
-### Install
-
-Instalación de software y recursos: Packages, Fonts, Themes, Store.
-
-### Remove
-
-Limpieza: Packages, Orphans, Cache.
-
-### Update
-
-Actualización: System, Dotfiles, Themes.
-
-### Extras
-
-Accesos adicionales: Games, Media, Tools.
-
-### Tools
-
-Herramientas sueltas: Color Picker, Calculator.
-
-### System
-
-Acciones de sesión y energía: Shutdown, Reboot, Suspend, Logout, Lock.
-
-### Navegación
-
-- `↑`/`↓`: mover la selección.
-- `←`: retroceder, limpiar la búsqueda o subir un nivel.
-- `→` o `Enter`: activar.
-- `Esc`: retroceder/cerrar.
-- Escribir filtra la lista (búsqueda difusa).
-- `Style › Background` abre el selector de fondos y ofrece acciones de Aspire BG
-  para aplicar colores o crear esquemas Tinty.
+Para los scripts existentes, sigue el valor de `cmd` en `[actions]`. Los
+scripts propios del menú están en `~/.dots/aspire/aspire-menu/actions/`.
+Si modificas el código Rust, `cd ~/.dots && ./build.sh aspire-menu` vuelve
+a compilar e instalar el binario.

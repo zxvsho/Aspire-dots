@@ -5,13 +5,17 @@ export global LoomTokens {
     in property <color> foreground: transparent;
     in property <color> muted: transparent;
     in property <color> accent: transparent;
+    in property <color> accent-soft: transparent;
     in property <color> border: transparent;
+    in property <color> hover: transparent;
     in property <color> urgent: transparent;
     in property <color> primary-text: transparent;
     in property <length> border-width: 1px;
     in property <length> pad: 12px;
     in property <length> gap: 8px;
-    in property <string> font-family: "JetBrainsMono Nerd Font";
+    // Inter para la interfaz; JetBrains Mono para valores técnicos.
+    in property <string> font-family: "Inter";
+    in property <string> mono-family: "JetBrains Mono";
 }
 
 export struct SchemeCardData {
@@ -31,8 +35,9 @@ export component FlatButton inherits Rectangle {
     callback clicked();
     border-width: LoomTokens.border-width;
     border-color: root.focused || root.active ? LoomTokens.accent
-        : touch-area.has-hover ? LoomTokens.foreground : LoomTokens.border;
-    background: root.primary || root.active ? LoomTokens.accent : LoomTokens.panel;
+        : touch-area.has-hover ? LoomTokens.accent.with-alpha(0.75) : LoomTokens.border;
+    background: root.primary || root.active ? LoomTokens.accent
+        : touch-area.has-hover ? LoomTokens.accent-soft : LoomTokens.panel;
     opacity: root.enabled ? 1 : 0.45;
     Text {
         text: root.loading ? "…" : root.label;
@@ -42,11 +47,13 @@ export component FlatButton inherits Rectangle {
         color: root.primary || root.active ? LoomTokens.primary-text : LoomTokens.foreground;
         font-family: LoomTokens.font-family;
         font-size: 12px;
+        font-weight: 600;
         horizontal-alignment: center;
         vertical-alignment: center;
     }
     touch-area := TouchArea {
         enabled: root.enabled && !root.loading;
+        mouse-cursor: pointer;
         clicked => { root.clicked(); }
     }
 }
@@ -80,18 +87,32 @@ export component StateChip inherits FlatButton {
     active: root.selected;
 }
 
-export component ViewTab inherits FlatButton {
+export component ViewTab inherits Rectangle {
+    in property <string> label;
     in property <bool> selected: false;
-    active: false;
-    background: LoomTokens.window-bg;
-    border-width: 0px;
-    Rectangle {
-        visible: root.selected;
-        x: 0;
-        y: parent.height - 2px;
-        width: parent.width;
-        height: 2px;
-        background: LoomTokens.accent;
+    callback clicked();
+    border-radius: 0px;
+    border-width: 1px;
+    border-color: root.selected ? LoomTokens.accent
+        : hover-area.has-hover ? LoomTokens.accent.with-alpha(0.72)
+        : LoomTokens.border;
+    background: root.selected ? LoomTokens.accent
+        : hover-area.has-hover ? LoomTokens.accent-soft : transparent;
+    Text {
+        x: 4px;
+        width: parent.width - 8px;
+        text: root.label;
+        color: root.selected ? LoomTokens.primary-text : LoomTokens.foreground;
+        font-family: LoomTokens.font-family;
+        font-size: 12px;
+        font-weight: 600;
+        overflow: elide;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+    hover-area := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.clicked(); }
     }
 }
 
@@ -101,21 +122,29 @@ export component SectionHeader inherits Rectangle {
     in property <bool> expanded: true;
     in property <bool> clickable: false;
     callback toggled();
+    Rectangle {
+        x: 0;
+        y: (parent.height - 11px) / 2;
+        width: 3px;
+        height: 11px;
+        background: LoomTokens.accent;
+    }
     Text {
-        x: 0; width: 100%;
+        x: 8px; width: 100%;
         horizontal-alignment: left;
         text: (root.clickable ? (root.expanded ? "▾ " : "▸ ") : "") + root.label;
-        color: LoomTokens.muted;
+        color: LoomTokens.foreground;
         font-family: LoomTokens.font-family;
-        font-size: 10px;
-        letter-spacing: 1px;
+        font-size: 11px;
+        font-weight: 700;
+        letter-spacing: 0.6px;
         vertical-alignment: center;
     }
     Text {
         x: 0; width: 100%;
         text: root.count;
-        color: LoomTokens.muted;
-        font-family: LoomTokens.font-family;
+        color: LoomTokens.accent;
+        font-family: LoomTokens.mono-family;
         font-size: 10px;
         horizontal-alignment: right;
         vertical-alignment: center;
@@ -141,17 +170,18 @@ export component SliderControl inherits Rectangle {
     height: 34px;
     Text {
         text: root.label;
-        color: LoomTokens.foreground;
+        color: LoomTokens.muted;
         font-family: LoomTokens.font-family;
         font-size: 11px;
+        font-weight: 600;
         y: 0;
     }
     Text {
         text: root.loading ? "…" : root.decimal
             ? root.value / 10 + "." + Math.mod(root.value, 10) + root.unit
             : root.value + root.unit;
-        color: LoomTokens.muted;
-        font-family: LoomTokens.font-family;
+        color: LoomTokens.accent;
+        font-family: LoomTokens.mono-family;
         font-size: 11px;
         horizontal-alignment: right;
         y: 0;
@@ -170,9 +200,9 @@ export component SliderControl inherits Rectangle {
         }
         Rectangle {
             x: parent.width * ((root.value - root.minimum) * 1.0 / (root.maximum - root.minimum)) - 5px;
-            y: -4px;
+            y: -5px;
             width: 10px;
-            height: 12px;
+            height: 14px;
             background: LoomTokens.foreground;
             border-width: 1px;
             border-color: LoomTokens.accent;
@@ -202,16 +232,17 @@ export component LoomSwatch inherits Rectangle {
     in property <bool> selected: false;
     in property <bool> enabled: true;
     callback clicked();
-    border-width: root.selected ? 2px : 1px;
-    border-color: root.selected ? LoomTokens.accent : LoomTokens.border;
     background: root.swatch-color;
+    border-width: root.selected ? 2px : 0px;
+    border-color: LoomTokens.accent;
     Text {
         text: root.name;
         x: 4px;
         y: 2px;
         color: root.text-color;
-        font-family: LoomTokens.font-family;
-        font-size: 10px;
+        font-family: LoomTokens.mono-family;
+        font-size: 11px;
+        font-weight: 600;
     }
     Text {
         text: root.badge;
@@ -220,8 +251,8 @@ export component LoomSwatch inherits Rectangle {
         y: 2px;
         width: parent.width - 8px;
         color: root.text-color;
-        font-family: LoomTokens.font-family;
-        font-size: 9px;
+        font-family: LoomTokens.mono-family;
+        font-size: 10px;
         horizontal-alignment: right;
     }
     Text {
@@ -231,8 +262,9 @@ export component LoomSwatch inherits Rectangle {
         overflow: elide;
         y: parent.height - 16px;
         color: root.text-color;
-        font-family: LoomTokens.font-family;
+        font-family: LoomTokens.mono-family;
         font-size: 11px;
+        font-weight: root.selected ? 700 : 400;
     }
     TouchArea {
         enabled: root.enabled;
@@ -250,7 +282,7 @@ export component ColorChip inherits Rectangle {
     Text {
         text: root.label;
         color: LoomTokens.foreground;
-        font-family: LoomTokens.font-family;
+        font-family: LoomTokens.mono-family;
         font-size: 10px;
         vertical-alignment: center;
         horizontal-alignment: center;
@@ -264,26 +296,27 @@ export component ThemeCard inherits Rectangle {
     in property <bool> selected: false;
     in property <bool> loading: false;
     callback clicked();
-    background: LoomTokens.panel;
-    border-width: 1px;
-    border-color: root.selected ? LoomTokens.accent
-        : touch-area.has-hover ? LoomTokens.foreground : LoomTokens.border;
+    background: root.selected ? LoomTokens.accent-soft
+        : touch-area.has-hover ? LoomTokens.hover : LoomTokens.panel;
+    border-width: root.selected ? 2px : 1px;
+    border-color: root.selected || touch-area.has-hover ? LoomTokens.accent : LoomTokens.border;
     VerticalLayout {
         padding: 8px;
         spacing: 6px;
         HorizontalLayout {
             Text {
                 text: root.loading ? "CARGANDO…" : root.title;
-                color: LoomTokens.foreground;
+                color: root.selected || touch-area.has-hover ? LoomTokens.accent : LoomTokens.foreground;
                 font-family: LoomTokens.font-family;
                 font-size: 12px;
+                font-weight: 600;
                 overflow: TextOverflow.elide;
             }
             Rectangle { horizontal-stretch: 1; }
             Text {
                 text: root.subtitle;
                 color: LoomTokens.muted;
-                font-family: LoomTokens.font-family;
+                font-family: LoomTokens.mono-family;
                 font-size: 10px;
             }
         }
@@ -292,10 +325,8 @@ export component ThemeCard inherits Rectangle {
             for i in 24: Rectangle {
                 visible: i < root.colors.length;
                 horizontal-stretch: 1;
-                height: 16px;
+                height: 18px;
                 background: root.colors[i];
-                border-width: 1px;
-                border-color: LoomTokens.border;
             }
         }
     }
@@ -309,8 +340,8 @@ export component ThumbnailCard inherits Rectangle {
     in property <bool> has-preview: false;
     in property <bool> loading: false;
     callback clicked();
-    background: LoomTokens.panel;
-    border-width: 1px;
+    background: touch-area.has-hover ? LoomTokens.hover : LoomTokens.panel;
+    border-width: touch-area.has-hover ? 2px : 1px;
     border-color: touch-area.has-hover ? LoomTokens.accent : LoomTokens.border;
     VerticalLayout {
         padding: 6px;
@@ -327,8 +358,8 @@ export component ThumbnailCard inherits Rectangle {
             }
             Text {
                 text: root.has-preview ? "" : "▧";
-                color: LoomTokens.muted;
-                font-family: LoomTokens.font-family;
+                color: LoomTokens.accent.with-alpha(0.55);
+                font-family: LoomTokens.mono-family;
                 font-size: 22px;
                 horizontal-alignment: center;
                 vertical-alignment: center;
@@ -338,14 +369,15 @@ export component ThumbnailCard inherits Rectangle {
             text: root.loading ? "Cargando…" : root.title;
             color: LoomTokens.foreground;
             font-family: LoomTokens.font-family;
-            font-size: 10px;
+            font-size: 11px;
+            font-weight: 600;
             overflow: TextOverflow.elide;
         }
         Text {
             text: root.subtitle;
             color: LoomTokens.muted;
-            font-family: LoomTokens.font-family;
-            font-size: 9px;
+            font-family: LoomTokens.mono-family;
+            font-size: 10px;
             overflow: TextOverflow.elide;
         }
     }
@@ -370,10 +402,17 @@ export component StatusBar inherits Rectangle {
     background: LoomTokens.panel;
     border-width: 1px;
     border-color: LoomTokens.border;
+    Rectangle {
+        x: 0;
+        y: 0;
+        width: 2px;
+        height: parent.height;
+        background: root.loading ? LoomTokens.accent : LoomTokens.border;
+    }
     Text {
         text: root.loading ? "◌ " + root.text : root.text;
         color: LoomTokens.muted;
-        font-family: LoomTokens.font-family;
+        font-family: LoomTokens.mono-family;
         font-size: 10px;
         x: 10px;
         vertical-alignment: center;

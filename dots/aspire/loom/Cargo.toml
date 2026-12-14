@@ -23,6 +23,11 @@ image = "0.25"
 
 [profile.release]
 opt-level = 3
-lto = "thin"
+lto = false
 strip = true
-codegen-units = 8
+codegen-units = 16
+
+# Keep image decoding and rendering optimized without spending most of the
+# build optimizing the generated Slint bindings.
+[profile.release.package.loom-gui]
+opt-level = 1

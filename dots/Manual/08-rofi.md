@@ -49,7 +49,6 @@ Desde Aspire Menu también se usan estas acciones:
 | Utilidades → Portapapeles | [`Utils/clipboard.sh`](../aspire/aspire-menu/actions/Utils/clipboard.sh) | Muestra `cliphist list` con `rofi -dmenu`; copia la selección con `wl-copy`. |
 | Style → Launcher | [`Style/Launcher/selector.sh`](../aspire/aspire-menu/actions/Style/Launcher/selector.sh) | Elige uno de dieciséis estilos y escribe `launcher_activo`. |
 | Style → Powermenu | [`Style/Powermenu/selector.sh`](../aspire/aspire-menu/actions/Style/Powermenu/selector.sh) | Elige uno de cinco estilos y escribe `powermenu_activo`. |
-| Style → Engine | [`Engine/selector.sh`](../aspire/aspire-menu/actions/Style/Engine/selector.sh) | Elige el motor de color con `dmenu`. |
 | Style → Theme | [`Theme/selector.sh`](../aspire/aspire-menu/actions/Style/Theme/selector.sh) | Elige un tema de Tinty con `dmenu`. |
 | Style → Font | [`Font/selector.sh`](../aspire/aspire-menu/actions/Style/Font/selector.sh) | Elige una familia de fuentes con `dmenu`. |
 | Style → Menu Bar | [`Style/MenuBar/selector.sh`](../aspire/aspire-menu/actions/Style/MenuBar/selector.sh) | Presenta los temas de Waybar en una lista `dmenu`; detalles en [09-aspire-tools.md](09-aspire-tools.md). |

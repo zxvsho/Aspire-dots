@@ -1,281 +1,398 @@
 # 02 — Estructura general actual
 
-Cómo está organizado el repositorio y la configuración en uso.
-Todo lo de esta página está verificado contra el sistema real (noviembre 2026).
+Cómo se organizan el repositorio, la copia instalada y los archivos de
+configuración. Verificado contra el sistema real (diciembre de 2026).
 
 ---
 
-## Árbol real de `.dots/` (sistema vivo)
+## Repositorio y sistema: dos árboles espejo
 
-```
-.dots/
-├── Manual/               # Este manual
-├── aspire/
-│   ├── core/             # Crate compartido: motor de color + lectura de paleta
-│   │   ├── Cargo.toml
-│   │   └── src/ (lib.rs, colors.rs, theme_engine.rs)
-│   ├── graph/            # Crate compartido: capa gráfica (tiny-skia, cosmic-text, inotify del tema)
-│   ├── aspire-bg/        # Selector de fondos
-│   ├── aspire-clip/      # Portapapeles con preview (Rust+SCTK/tiny-skia)
-│   ├── aspire-menu/      # Menú global (Rust+SCTK/tiny-skia)
-│   │   ├── actions/      # Acciones: Apps/ Settings/ Style/ Utils/ Install/ Remove/ Update/ Extras/ System/
-│   │   ├── lib/          # Helpers compartidos (clamp/desaturate)
-│   │   ├── menu.toml     # Definición del menú (fuente de verdad del menú)
-│   │   └── src/          # Código Rust
-│   ├── aspire-tui/       # Código de aspire-tools (TUI)
-│   └── aspire-themes/    # Selector de temas Aspire
-├── assets/               # Wallpapers, fuentes, waybar-themes/
-├── bin/                  # Staging generado por build.sh (todas las apps)
-├── build.sh              # Compila las apps aspire y las enlaza en ~/.local/bin
-├── greetd/               # aspire-greeter: login Wayland, configuración e instalación
-└── scripts/              # Scripts legacy, lib.sh y rofi/ (lógica de menús; ver parte 11)
-```
-
-`aspire-files` queda fuera de la documentación funcional; su reemplazo
-previsto es `favnyr` (parte 06). El código antiguo permanece durante la
-transición.
-
-La ubicación y el estado de los scripts de sesión y de Aspire Menu se
-describen en [11-scripts.md](11-scripts.md).
-
-## Configuración en `~/.config/`
-
-Cada programa lee su carpeta. Las que manda este dotfile:
-
-```
-~/.config/
-├── mango/          # config.toml es la configuración activa; incluye env/bind/rule/monitor/tag
-├── rofi/           # config.rasi, launchers/, applets/, powermenu/, fonts/ y extra/
-├── rofi-menu/      # menu.toml ← symlink al del repo (fuente de verdad)
-├── aspire-menu/    # (reservado; hoy vacío)
-├── waybar/         # config.jsonc enlaza al tema activo; style.css importa la paleta
-│                   # y el CSS del tema; current guarda el slug seleccionado
-├── mangobar/       # (desinstalado; binario /usr/bin/mangobar aún presente pero OFF)
-├── mako/ rio/ foot/ kitty/ alacritty/ ghostty/
-├── aspire-bg/ tinty/
-├── color-engine/         # Estado de la paleta Tinty
-├── favnyr/                 # gestor de archivos principal (config.toml)
-├── yazi/                   # gestor de archivos secundario (terminal)
-├── color-engine/   # active, last-wallpaper, tinty-theme, mango-focuscolor.conf, ...
-├── theme-engine/   # colors.rasi, colors.css (generados por aspire-bg)
-├── fish/ nvim/ micro/ btop/ fastfetch/ cava/ mpv/
-├── gtk-3.0/ gtk-4.0/ fontconfig/
-└── ...             # resto de apps (thunar, pcmanfm, chromium, ...)
-```
-
-Las fuentes de temas de Waybar están en
-`~/.dots/assets/waybar-themes/` y `~/.dots/assets/custom-themes/`.
-El selector Aspire aplica el tema elegido y reinicia Waybar; actualmente
-`current` indica `simple-bar`.
-
-La anatomía de los paquetes y el selector de temas se documentan en
-**[12 — aspire-themes](12-aspire-themes.md)**. La página 07 conserva solo
-la referencia de la API de Wallhaven.
-
-En Mango, `config.toml` es el punto de entrada y contiene la configuración
-general; a su vez incluye los cinco TOML activos (`env.toml`, `bind.toml`,
-`monitor.toml`, `tag.toml` y `rule.toml`). Los antiguos `config.conf`,
-`bind.conf`, `env.conf`, `monitor.conf` y `tag.conf` se eliminaron para
-dejar una sola fuente de verdad.
-
-
-## Archivos de estado (los lee el menú y los programas)
-
-| Archivo | Ejemplo real | Quién lo escribe |
+| En el repositorio | En el sistema | Contenido |
 |---|---|---|
-| `~/.config/color-engine/active` | `tinty` | `aspire-core` |
-| `~/.config/color-engine/tinty-theme` | `base16-aspire-everforest-dark` | Aspire BG |
-| `~/.config/color-engine/last-wallpaper` | ruta del fondo | `aspire-bg` |
-| `~/.config/rofi/launcher_activo` | `style1` | Style → Launcher → Selector |
-| `~/.config/rofi/powermenu_activo` | `style3` | Style → Powermenu → Selector |
-| `~/.config/theme-engine/colors.{rasi,css}` | paleta generada | `aspire-core::theme_engine` |
-| `~/.config/aspire-bg/config.ini` | backend, carpeta, fondo, fill, sort, color | `aspire-bg` |
+| `config/` | `~/.config/` | Configuración estática de cada aplicación. |
+| `dots/` | `~/.dots/` | Lógica y recursos propios: crates Rust, scripts, assets y Manual. |
+| `README.md`, `.zshrc`, `.bashrc`, `.bash_profile`, `.gitconfig` | `~/` | Archivos de shell y de Git. |
+| `packages/` | — | Listas de paquetes (`arch.txt`, `aur.txt`) que usa el instalador. |
+| `assets/` | — | Capturas para el README; no se instala. |
 
-Nota: `~/.config/bg-engine/` es un vestigio legacy; el código lee ambos pero
-`color-engine/` es la fuente real. No crear archivos en `bg-engine`.
+`install.sh` copia ambos árboles con `cp -a`:
 
-## Sistema vivo único (importante)
+```bash
+config/  ──▶  ~/.config/
+dots/    ──▶  ~/.dots/
+```
 
-Hay **un solo árbol de trabajo**: `~/.dots/` + `~/.config/`. Ahí se edita,
-se compila y se despliega. El antiguo laboratorio `~/Proyectos/Mangowm_dots/`
-(remoto `zxvsho/Mangowm_dots`) quedó **obsoleto**: no se usa ni se
-sincroniza; su valor es solo el historial git de referencia.
+El repositorio es la **fuente de verdad**. `~/.dots` y `~/.config` son la
+copia de trabajo que usan los programas. Para conservar un cambio, edítalo en
+`config/` o `dots/` y haz commit; editar solo `~/.config` sirve para probar,
+pero se pierde en la siguiente instalación.
 
-Binarios vivos en `~/.local/bin/` (verificado noviembre 2026):
+`install.sh` no borra archivos sobrantes de `~/.config`. Solo
+`--prune-apps` limpia `~/.dots/aspire` y `~/.dots/bin` para sincronizar las
+aplicaciones con el repositorio.
 
-- `~/.dots/build.sh` compila los crates de aplicación disponibles en
-  `aspire/` y los deja en `~/.dots/bin/<app>`.
-- `~/.local/bin/<app>` es un **symlink** a `~/.dots/bin/<app>`; el repo no
-  versiona binarios, solo el código y el script de compilación.
+## Árbol del repositorio
+
+```
+Aspire-dots/
+├── bootstrap.sh          # clona en /tmp y ejecuta install.sh
+├── install.sh            # instalador (paquetes, configs, apps, greetd)
+├── packages/             # arch.txt y aur.txt
+├── assets/screenshots/   # capturas del README
+├── config/               # espejo de ~/.config
+└── dots/                 # espejo de ~/.dots
+    ├── Manual/           # documentación (archivos NN-nombre.md)
+    ├── aspire/
+    │   ├── core/         # crate compartido: color, estado y plantillas
+    │   ├── graph/        # crate gráfico compartido (tiny-skia, cosmic-text)
+    │   ├── aspire-bg/    # selector de fondos y esquemas
+    │   ├── aspire-clip/  # portapapeles
+    │   ├── aspire-menu/  # menú global (actions/, lib/, src/, menu.toml)
+    │   ├── aspire-themes/# selector de temas
+    │   ├── aspire-tui/   # TUI de utilidades (también se instala como aspire-tools)
+    │   └── loom/         # editor de paletas
+    ├── assets/
+    │   ├── themes/            # paquetes de tema (colors.toml, scheme.yaml,
+    │   │                      # theme.toml y wallpapers/)
+    │   ├── waybar-themes/     # temas de Waybar; hoy simple-bar
+    │   ├── waybar-palettes/   # paletas de Waybar
+    │   ├── waybar-templates/  # plantillas de Waybar
+    │   ├── fonts/             # fuentes incluidas
+    │   ├── rio-update-config/ # configuración auxiliar de Rio
+    │   ├── logs/              # recursos de logotipos
+    │   └── aspire-logo.txt
+    ├── bin/               # staging de binarios; solo .gitkeep se versiona
+    ├── build.sh           # compila los crates y actualiza ~/.local/bin
+    ├── greetd/            # tema y activación del login Wayland
+    └── scripts/
+        ├── lib.sh         # helpers de install.sh y build.sh
+        ├── acer-battery/  # instalador opcional del controlador Acer
+        └── rofi/
+            ├── powermenu.sh
+            ├── applets/   # applets y battery-limit.sh
+            └── power-profiles/
+                ├── power-profiles.sh
+                ├── style-1.rasi
+                └── README.md
+```
+
+`dots/bin/` está ignorado por Git salvo `.gitkeep`; los binarios se generan
+con `build.sh` o se descargan como release. `dots/assets/custom-themes/` no
+existe en el repositorio: es una carpeta local para temas propios.
+
+## Árbol instalado de `~/.dots/`
+
+La copia instalada reproduce el árbol anterior y añade lo generado:
+
+```
+~/.dots/
+├── Manual/       # Manual instalado (mismo contenido que dots/Manual/)
+├── aspire/       # crates y fuentes (incluye target/ si se compiló)
+├── assets/       # temas, fuentes y recursos (puede incluir custom-themes/)
+├── bin/          # binarios compilados; ~/.local/bin apunta aquí
+├── build.sh
+├── greetd/
+└── scripts/
+```
+
+`~/.local/bin/<app>` es un enlace simbólico a `~/.dots/bin/<app>`. No hay
+binarios versionados en el repositorio; se generan al instalar o al ejecutar
+`build.sh`:
 
 ```bash
 ~/.dots/build.sh              # compila todas las apps y crea los symlinks
 ~/.dots/build.sh aspire-bg    # compila solo una app
 ~/.dots/build.sh --no-link    # compila sin tocar ~/.local/bin
+~/.dots/build.sh --dry-run    # muestra lo que haría
 ```
 
-`~/.dots/build.sh` reemplaza al antiguo flujo de compilar cada crate a mano.
-Los binarios no se suben al repositorio: se generan al instalar o al
-ejecutar `build.sh` en la máquina.
+## Configuración en `~/.config/`
 
-`~/.config/rofi-menu/menu.toml` es un enlace simbólico a
-`~/.dots/aspire/aspire-menu/menu.toml` (fuente única de verdad). Edita ese archivo;
-se lee al abrir el menú, sin recompilar.
-
-## Binds activos de Mango (en `~/.config/mango/bind.toml`)
+Cada programa lee su carpeta. Las que mantiene este dotfile:
 
 ```
-ALT+espacio      → pkill -x aspire-menu || ~/.local/bin/aspire-menu   (toggle)
-ALT+f            → maximiza en el área de trabajo, conservando decoración
-ALT+Tab          → carrusel Overcircle de ventanas de todos los tags
-ALT+SHIFT+f      → alterna pantalla completa
-ALT+p            → alterna pantalla completa
-SUPER+n          → cambia al siguiente diseño de ventanas
-SUPER+v          →  pkill -x aspire-clip || ~/.local/bin/aspire-clip   (toggle)
-SUPER+t          →  pkill -x aspire-themes || ~/.local/bin/aspire-themes (toggle)
-SUPER+espacio    →  Apps/launcher.sh (Rofi drun con launcher_activo)
-SUPER+w          →  pkill -x aspire-bg || ~/.local/bin/aspire-bg       (selector de fondos)
-SUPER+x          →  ~/.dots/scripts/rofi/powermenu.sh                   (powermenu legacy)
-SUPER+p          →  ~/.dots/scripts/rofi/power-profiles/power-profiles.sh (menú Rofi de perfiles)
-SUPER+SHIFT+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
-SUPER+SHIFT+e          →  wlogout
-SUPER+SHIFT+s    →  screenshot región (solo portapapeles)
-Print            →  screenshot pantalla completa (solo portapapeles)
-SUPER+CTRL+s     →  screenshot región (portapapeles + disco)
-SUPER+CTRL+Print →  screenshot pantalla completa (portapapeles + disco)
-SUPER+q          →  alterna waybar (matar/lanzar)
-SUPER+ALT+b      →  selector de tema Waybar (MenuBar/selector.sh)
+~/.config/
+├── mango/          # sesión Mango
+│   ├── config.toml # configuración general + source de los otros TOML
+│   ├── env.toml
+│   ├── bind.toml
+│   ├── monitor.toml
+│   ├── tag.toml
+│   ├── rule.toml
+│   ├── autostart.sh
+│   └── scripts/    # volumen, micrófono, brillo, close-tui, WOB, etc.
+├── rofi/           # temas .rasi, paletas y marcadores de estilo
+├── rofi-menu/      # compatibilidad: menu.toml -> ~/.dots/aspire/aspire-menu/menu.toml
+├── waybar/         # config.jsonc, style.css, colors.css y current
+├── theme-engine/   # paleta generada, fuente y plantillas
+├── color-engine/   # estado del motor de color (tema Tinty activo)
+├── aspire-bg/      # config.ini y wallhaven/
+├── mako/           # notificaciones
+├── rio/ foot/ kitty/ alacritty/ ghostty/   # terminales
+├── favnyr/ yazi/   # gestores de archivos
+├── fish/ nvim/ micro/ btop/ fastfetch/ cava/ mpv/
+├── gtk-3.0/ gtk-4.0/ fontconfig/ qt*/ Kvantum/
+└── ...             # resto de aplicaciones (Thunar, navegadores, etc.)
+```
+
+No todas las carpetas de `~/.config/` pertenecen al dotfile. Las aplicaciones
+que solo guardan su estado personal (por ejemplo `Code/`, `Electron/`,
+`chromium/`, `go/` o `dconf/`) no se versionan o se ignoran en `.gitignore`.
+
+### Mango
+
+`~/.config/mango/config.toml` es el punto de entrada. Contiene los ajustes
+generales (layouts, animaciones, bordes, gaps, teclado) y carga los cinco
+TOML mediante `source`:
+
+```toml
+[global]
+source = ["./env.toml", "./bind.toml", "./rule.toml", "./monitor.toml", "./tag.toml"]
+```
+
+- `env.toml`: variables de entorno de la sesión.
+- `bind.toml`: atajos de teclado, ratón, rueda y gestos.
+- `rule.toml`: reglas de ventanas y capas.
+- `monitor.toml`: monitores y escalado.
+- `tag.toml`: tags por monitor.
+
+`autostart.sh` inicia los servicios de la sesión y `scripts/` guarda las
+utilidades que llaman los atajos. Los antiguos `config.conf`, `bind.conf`,
+`env.conf`, `monitor.conf` y `tag.conf` ya no existen: Mango trabaja solo con
+TOML.
+
+`aspire-core` actualiza los colores de `config.toml` y deja copias de
+seguridad `config.toml.bak-<marca>` antes de escribir. Están ignoradas por
+Git y no son configuración activa.
+
+Para validar y recargar:
+
+```bash
+mango -p                            # debe salir 0
+mmsg dispatch reload_config         # recarga en vivo
+```
+
+### Rofi
+
+`~/.config/rofi/` guarda solo temas y estado; la lógica está en
+`~/.dots/scripts/rofi/`.
+
+| Ruta | Contenido |
+|---|---|
+| `config.rasi` | Modos (`drun`, `run`, `filebrowser`, `window`) y opciones generales. |
+| `fonts/font.rasi` | Fuente común de todos los temas; la actualiza Style → Font. |
+| `font.rasi` | Enlace simbólico a `fonts/font.rasi` para configuraciones antiguas. |
+| `launchers/style1.rasi` … `style16.rasi` | Dieciséis estilos del lanzador. |
+| `launchers/selector/` | Tema de las listas `dmenu` de los selectores. |
+| `launchers/retro-simple/` | Tema compacto del selector de Waybar. |
+| `applets/style1.rasi` … `style15.rasi` | Quince estilos de applets. |
+| `applets/shared/` | `colors.rasi`, `fonts.rasi` y `theme.bash` (estilo activo). |
+| `powermenu/style1.rasi` … `style5.rasi` | Cinco estilos del powermenu. |
+| `extra/battery-limit/` | Tema del selector del límite de carga. |
+| `extra/clipboard/` | Tema del portapapeles; la acción vigente es `Utils/clipboard.sh`. |
+| `extra/menu-design.rasi` | Diseño del antiguo menú jerárquico, como referencia. |
+| `colors/` | Paletas generadas (por ejemplo, `matugen-wallpaper.rasi`). |
+| `images/` | Imágenes de los temas. |
+| `launcher_activo`, `powermenu_activo` | Marcadores de estilo (`style1`, `style3`). |
+
+Los nombres son de una sola dimensión (`styleN.rasi`) para que el marcador
+coincida con la ruta del tema. Los scripts aceptan también formatos antiguos
+(`type1/style1`, `type-1/style-1`, `style-1`) y se quedan con el número.
+
+### Waybar
+
+`~/.config/waybar/` se regenera al aplicar un tema de Waybar:
+
+| Archivo | Origen |
+|---|---|
+| `config.jsonc` | Enlace al `config.jsonc` del tema activo en `~/.dots/assets/waybar-themes/<slug>/`. |
+| `style.css` | Archivo generado que importa la paleta y el CSS del tema activo. |
+| `colors.css` | Enlace a `~/.config/theme-engine/current/colors.css`. |
+| `current` | Slug del tema activo (`simple-bar`). |
+| `.previous/` | Copia del tema anterior para revertir si Waybar no arranca. |
+
+El selector vive en
+`~/.dots/aspire/aspire-menu/actions/Style/MenuBar/selector.sh` y también se
+abre con `SUPER+ALT+b`. Los temas disponibles están en
+`~/.dots/assets/waybar-themes/` y `~/.dots/assets/custom-themes/`.
+
+Los módulos de `simple-bar` usan el acento de la paleta. El texto se pinta
+con una variante clara del acento (`mix(@selected, white, 0.3)`) para que no
+se vea apagado sobre el fondo; hovers y resaltados siguen usando el acento
+base.
+
+### Motor de color: `theme-engine` y `color-engine`
+
+| Ruta | Papel |
+|---|---|
+| `~/.config/color-engine/active` | Motor activo (`tinty`). |
+| `~/.config/color-engine/tinty-theme` | Esquema activo (`base24-aspire-retro-82`). |
+| `~/.config/color-engine/settings.toml` | Aplicaciones y plantillas que reciben la paleta. |
+| `~/.config/color-engine/last-wallpaper` | Último fondo aplicado (ignorado por Git). |
+| `~/.config/theme-engine/targets.toml` | Destinos y comandos de recarga (Mango, Mako, Waybar, terminales). |
+| `~/.config/theme-engine/templates/` | Plantillas `*.tpl` de cada destino. |
+| `~/.config/theme-engine/colors.{css,rasi}` | Paleta generada y archivos de respaldo versionados. |
+| `~/.config/theme-engine/font.css` | Fuente global generada. |
+| `~/.config/theme-engine/current` | Enlace al render activo (`.rendered-*`). |
+
+`current/` contiene la salida ya renderizada (`colors.css`, `colors.rasi`,
+`rio.toml`, `gtk.css`, `mako/`, `nvim-palette.lua`, `fuzzel.ini`,
+`cava-theme`). Es un enlace atómico: el motor prepara un directorio
+`.rendered-*`, valida todo y luego mueve el enlace. Por eso no se edita a
+mano.
+
+### Otras configuraciones propias
+
+| Aplicación | Ruta | Notas |
+|---|---|---|
+| Aspire Menu | `~/.dots/aspire/aspire-menu/menu.toml` | Fuente única del menú. `~/.config/rofi-menu/menu.toml` es un enlace de compatibilidad. |
+| Aspire BG | `~/.config/aspire-bg/config.ini` | Backend, carpeta, fondo, `fill`, orden y color. Caché en `~/.cache/aspire-bg/`. |
+| Aspire Clip | — | Lee `cliphist`; no tiene configuración propia. |
+| Loom | `~/.local/share/loom/themes/` | Paletas YAML guardadas; no usa `~/.config/loom/`. |
+| greetd | `/etc/greetd/config.toml` | La fuente y el tema viven en `~/.dots/greetd/`. |
+| Kitty | `~/.config/kitty/kitty.conf` + `theme.conf` generado | `theme.conf` lo escribe el motor de color. |
+| Foot | `~/.config/foot/foot.ini` + `foot-opacity.ini` | Los colores están en `colors-dark.ini` / `colors-light.ini`, generados. |
+| Rio | `~/.config/rio/config.toml` | Tema en `themes/aspire.toml`, enlazado al render activo. |
+| Favnyr | `~/.config/favnyr/config.toml` | Gestor de archivos principal. |
+| Yazi | `~/.config/yazi/` | Gestor de archivos de terminal. |
+| Aspire Themes | — | Lee los paquetes de `~/.dots/assets/themes/`. |
+| Aspire TUI | — | Se instala como `aspire-tui` y `aspire-tools`. |
+
+## Archivos de estado y generados
+
+| Archivo | Ejemplo | Quién lo escribe |
+|---|---|---|
+| `~/.config/color-engine/active` | `tinty` | `aspire-core` |
+| `~/.config/color-engine/tinty-theme` | `base24-aspire-retro-82` | Aspire BG / Aspire Themes |
+| `~/.config/color-engine/last-wallpaper` | ruta del fondo | `aspire-bg` |
+| `~/.config/theme-engine/current/` | `colors.css`, `rio.toml`, … | `aspire-core::theme_engine` |
+| `~/.config/rofi/launcher_activo` | `style1` | Style → Launcher |
+| `~/.config/rofi/powermenu_activo` | `style3` | Style → Powermenu |
+| `~/.config/rofi/applets/shared/theme.bash` | `style="$HOME/.config/rofi/applets/style1.rasi"` | Style → Applets |
+| `~/.config/waybar/current` | `simple-bar` | Selector de Waybar |
+| `~/.config/mango/config.toml.bak-*` | copia con marca de tiempo | `aspire-core` antes de escribir colores |
+
+Estos archivos no se editan a mano ni se versionan (salvo los respaldos de
+`theme-engine/colors.*` que sí están en el repositorio).
+
+## Binds activos de Mango
+
+La lista completa está en `~/.config/mango/bind.toml`. Los principales:
+
+```
+SUPER+space      →  Aspire Menu (toggle)
+ALT+space        →  lanzador Rofi drun con launcher_activo
+SUPER+Return     →  kitty
+ALT+Return       →  foot
+SUPER+e          →  favnyr
+SUPER+w          →  aspire-bg (toggle)
+SUPER+v          →  aspire-clip (toggle)
+SUPER+t          →  aspire-themes (toggle)
+SUPER+x          →  ~/.dots/scripts/rofi/powermenu.sh (powermenu heredado)
+SUPER+p          →  ~/.dots/scripts/rofi/power-profiles/power-profiles.sh
+SUPER+l          →  ~/.dots/aspire/aspire-menu/actions/System/lock.sh
+SUPER+ALT+b      →  selector de tema de Waybar
+SUPER+q / SUPER+b→  alterna Waybar (matar/lanzar)
 SUPER+CTRL+Return→  mmsg dispatch reload_config
+SUPER+m          →  quit (cierra la sesión de Mango)
+ALT+q            →  cierra la ventana enfocada
+ALT+Tab          →  carrusel Overcircle de ventanas
+ALT+f            →  maximiza en el área de trabajo
+ALT+SHIFT+f      →  pantalla completa
+ALT+p            →  pantalla completa
+ALT+o            →  overview
+ALT+z            →  scratchpad
+SUPER+n          →  siguiente layout de ventanas
+CTRL+SUPER+i     →  layout tile
+CTRL+SUPER+l     →  layout scroller
+SUPER+SHIFT+s    →  captura de región (solo portapapeles)
+Print            →  captura de pantalla completa (solo portapapeles)
+SUPER+CTRL+s     →  captura de región (portapapeles + disco)
+SUPER+CTRL+Print →  captura de pantalla completa (portapapeles + disco)
 ```
 
-En `ALT+Tab`, mantén `Alt` pulsado y toca `Tab` para recorrer el carrusel
-Overcircle con las ventanas de todos los tags del monitor actual; al soltar
-`Alt`, Mango selecciona la ventana enfocada.
-La etiqueta que aparece debajo de las ventanas se oculta con
-`title_message_bar_height = 0` en `config.toml`.
+La lista de escritorio también incluye los movimientos de ventanas
+(`SUPER+SHIFT+flechas`), el cambio de tags (`SUPER+1…9`, `CTRL+1…9`,
+`ALT+1…9`), el foco (`ALT+flechas`) y el volumen, micrófono y brillo en las
+teclas multimedia.
 
-Los menús de Rofi no tienen animación ni sombra: se desactivan
-`no_animation` y `no_shadow` para `app_id = "Rofi"` y la capa `rofi`
-en `rule.toml`.
+### Layouts
 
-## Cambiar el diseño de las ventanas
-
-`SUPER+n` ejecuta `switch_layout`: cada pulsación avanza al siguiente diseño y,
-al llegar al final, vuelve al primero. La secuencia se define en
-`circle_layout` dentro de `~/.config/mango/config.toml`; ahora incluye los 14
-layouts admitidos por Mango 0.18.6:
+`SUPER+n` ejecuta `switch_layout` y recorre la lista `circle_layout` de
+`~/.config/mango/config.toml`. Mango 0.19.14 admite estos 14 layouts:
 
 `tile`, `scroller`, `grid`, `monocle`, `deck`, `center_tile`, `right_tile`,
 `vertical_scroller`, `vertical_tile`, `vertical_grid`, `vertical_deck`,
 `dwindle`, `fair` y `vertical_fair`.
 
-Para cambiar el orden o excluir alguno, edita esa lista y recarga Mango con
-`SUPER+CTRL+Return`. También hay binds directos para seleccionar `tile`
-(`CTRL+SUPER+i`) y `scroller` (`CTRL+SUPER+l`). Consulta la
-[referencia de layouts de Mango 0.18.6](https://github.com/mangowm/mango/blob/0.18.6/docs/window-management/layouts.md)
-para ver cómo organiza cada uno las ventanas.
+Para cambiar el orden, edita esa lista y recarga con `SUPER+CTRL+Return`.
+También hay binds directos para `tile` (`CTRL+SUPER+i`) y `scroller`
+(`CTRL+SUPER+l`). La referencia de layouts está en la documentación de Mango.
 
-Aspire Menu reemplazó la interfaz jerárquica antigua de Rofi. El script
-(`scripts/rofi/menu.sh`) y el tema (`rofi-menu.rasi`) de aquel menú se
-eliminaron; su diseño quedó como referencia en
-`~/.config/rofi/extra/menu-design.rasi`. Los detalles de los modos, scripts, temas y atajos de Rofi están
-en [08-rofi.md](08-rofi.md).
+## Scripts
 
-## Flujo de color
+La lógica de sesión y de menús se reparte así:
 
-```
-Aspire BG selecciona o aplica un esquema Tinty, y restaura o cambia el fondo.
-        │
-        ▼
-esquema activo en ~/.config/color-engine/tinty-theme
-        │
-        ▼
-aspire-core::theme_engine: 7 colores canónicos
-        │
-        ├── ~/.config/theme-engine/colors.{rasi,css} → rofi, mangobar, aspire-*
-        ├── mango (root/border/focus/urgent…), mako
-        └── plantillas de terminales y apps configuradas
+| Ruta | Contenido |
+|---|---|
+| `~/.config/mango/autostart.sh` | Arranque de servicios de la sesión. |
+| `~/.config/mango/scripts/` | Utilidades llamadas por atajos (`volume.sh`, `mic.sh`, `brightness.sh`, `close-tui.sh`, `wob-restart.sh`, …). |
+| `~/.dots/scripts/lib.sh` | Helpers compartidos de `install.sh` y `build.sh`. |
+| `~/.dots/scripts/acer-battery/install.sh` | Instalación opcional del controlador de carga Acer. |
+| `~/.dots/scripts/rofi/powermenu.sh` | Powermenu Rofi heredado (`SUPER+x`). |
+| `~/.dots/scripts/rofi/applets/` | Applets y `battery-limit.sh`; sus temas están en `~/.config/rofi/applets/`. |
+| `~/.dots/scripts/rofi/power-profiles/` | Menú de perfiles de energía con su propio `style-1.rasi`. |
+| `~/.dots/aspire/aspire-menu/actions/` | Acciones Bash de Aspire Menu, agrupadas por categoría. |
 
-Al cambiar el fondo desde Aspire BG, la paleta Tinty se conserva.
-Los esquemas base16/base24 se pueden crear y aplicar desde Aspire BG; Tinty
-mantiene el catálogo de esquemas.
-
-El borde enfocado de Mango toma `focus` de la paleta Tinty; si no está definido,
-usa `base0D`. Un paquete puede sobrescribirlo definiendo
-`focus` en su `colors.toml`; si no lo define, `focus = selected` — es decir, el
-mismo color que usan los bordes de aspire-menu y aspire-clip para su panel.
-`aspire-core` actualiza `focus_color` y `urgent_color` en
-`~/.config/mango/config.toml` conservando comentarios, y luego recarga Mango.
-```
-
-`theme_engine.rs` vive en `aspire-core` y lo usa Aspire BG; ya no hay
-`color-engine.sh`, `cambio_color.sh` ni cadenas de scripts de color.
+Los scripts eliminados (`rofi/menu.sh`, `rofi-menu.rasi`,
+`rofi_menu_selector.sh`, `foot-osc-reload.sh`, `Utils/status-bar-selector.sh`
+y los selectores propios de portapapeles) ya no están en el repositorio. El
+menú vigente es Aspire Menu y el portapapeles se abre desde
+`Utils/clipboard.sh`.
 
 ## Convenciones
 
 | Regla | Descripción |
 |---|---|
-| `aspire-menu/actions/<Categoria>/` | Acciones del menú, PascalCase (`Style`, `Utils`, `System`) |
-| `aspire-menu/lib/` | Código compartido; nunca se invoca directo desde el menú |
-| `~/.config/` | Solo archivos estáticos de config, sin lógica |
-| `themes/` | Paquetes de tema autocontenidos |
-| `local/` | Gitignored: por máquina y secretos |
-| Scripts de acción | `set -euo pipefail`, `SCRIPT_DIR` con defecto a `~/.dots/aspire/aspire-menu`, `exit 0` |
+| `aspire-menu/actions/<Categoria>/` | Acciones del menú en PascalCase (`Style`, `Utils`, `System`). |
+| `aspire-menu/lib/` | Código compartido; no se invoca directo desde el menú. |
+| `~/.config/` | Configuración estática. La lógica propia vive en `~/.dots/`; la excepción son `mango/autostart.sh` y `mango/scripts/`, que Mango necesita junto a su configuración. |
+| `themes/` | Paquetes de tema autocontenidos (`colors.toml`, `scheme.yaml`, `theme.toml`, `wallpapers/`). |
+| `local/` | Por máquina y secretos; no se versiona. |
+| Scripts de acción | `set -euo pipefail`, `SCRIPT_DIR` con defecto a `~/.dots/aspire/aspire-menu`, `exit 0`. |
 
-## Mango 0.18.0: claves con guion bajo
+## Flujo de color
 
-Desde la 0.18.0 las claves usan `snake_case` (`border_color`,
-`focus_color`, `window_rule`, `layer_rule`, `tag_rule`, `exec_once`,
-`key_mode`, …). Las viejas sin guion se ignoran en silencio. Tras
-editar `~/.config/mango/`, validar con `mango -p` (debe dar 0
-errores) y recargar con `mmsg dispatch reload_config` o
-`SUPER+CTRL+Return`. Respaldo previo a la migración en
-`~/.config/mango/bak-018/`. Opciones eliminadas en la 0.18.0
-(comentadas como `REMOVED-018`): `ov_tab_mode`, `ov_no_resize`,
-`syncobj_enable`. En reglas, además: `appid`→`app_id`,
-`isfloating`→`is_floating`, `isnoborder`→`no_border`,
-`isnosizehint`→`no_size_hint`, `isterm`→`is_term`,
-`istagsilent`→`is_tag_silent`, `nofadein/out`→`no_fade_in/out`,
-`globalkeybinding`→`global_key_binding`, y `is_unglobal` no existe
-más (se quitó dejando el `is_overlay` que ya estaba). Referencia:
-wiki `mangowm/mango` → página `rules`.
+```
+Aspire BG / Aspire Themes eligen un paquete o un esquema Tinty
+        │
+        ▼
+~/.config/color-engine/tinty-theme  (esquema activo)
+        │
+        ▼
+aspire-core::theme_engine  →  paleta de 7 roles + 16/24 colores ANSI
+        │
+        ├── ~/.config/theme-engine/current/colors.{css,rasi}
+        ├── ~/.config/mango/config.toml (focus/urgent)  →  mmsg reload_config
+        ├── ~/.config/waybar/colors.css                →  SIGUSR2 a Waybar
+        ├── Mako                                          →  makoctl reload
+        └── plantillas de kitty, foot, rio, gtk, nvim, fuzzel, cava, …
+```
 
-## Scripts heredados (`~/.dots/scripts/`)
-
-El directorio `~/.dots/scripts/` conserva scripts bash antiguos.
-En relación con Rofi:
-
-- `rofi_menu_selector.sh` se eliminó junto con el atajo `SUPER+s`.
-- `rofi/powermenu.sh` (bind `SUPER+x`) está conectado y lee
-  `~/.config/rofi/powermenu_activo`.
-- `rofi/menu.sh` y `rofi-menu.rasi` se eliminaron; su diseño se conserva en
-  `~/.config/rofi/extra/menu-design.rasi`. El menú vigente es Aspire Menu.
-- `rofi/applets/` conserva la lógica de los applets (incluido
-  `battery-limit.sh`); sus temas `.rasi` viven en `~/.config/rofi/`. El
-  selector de portapapeles propio se eliminó: Aspire Menu ya trae
-  `Utils/clipboard.sh`.
-- `Utils/status-bar-selector.sh` y `foot-osc-reload.sh` se eliminaron por
-  no usarse (el atajo de barras abre el selector de temas Waybar).
-
-Para el lanzador, selectores `dmenu` y sus temas, consulta
-[08-rofi.md](08-rofi.md). Las acciones vigentes de Aspire Menu están en
-`~/.dots/aspire/aspire-menu/actions/`.
+`theme-engine/targets.toml` define qué proceso se recarga y con qué señal o
+comando. Si se añade un destino nuevo, se registra ahí y se crea su plantilla
+en `theme-engine/templates/`.
 
 ## Notas
 
-- `SUPER+espacio` abre el lanzador Rofi `drun` con el tema activo.
-- `SUPER+x` apunta a `rofi/powermenu.sh`; los detalles de sus temas están en
-  [08-rofi.md](08-rofi.md).
-- `SUPER+SHIFT+l` y `SUPER+SHIFT+s` apuntan a
-  `~/.dots/aspire/aspire-menu/actions/...`, que sí existen.
-- **Capturas** (`actions/Utils/screenshot.sh`): siempre copian al
-  portapapeles. Con `-save` además archivan en `~/Imágenes/Screenshots`
-  (se crea con `mkdir -p` si falta; `$SCREENSHOT_DIR` sobreescribe el
-  destino). Sin `-save`, **solo** portapapeles. La selección de área
-  usa slurp sin atenuado (fondo/relleno transparentes, borde fino) y
-  espera 0.1 s antes de `grim` para que el compositor retire el overlay.
-  Acepta `region|full|region-save|full-save`. Binds: `SUPER+SHIFT+s` /
-  `Print` = solo portapapeles; `SUPER+CTRL+s` / `SUPER+CTRL+Print` =
-  portapapeles + disco. La entrada "Screenshot" del menú ejecuta el
-  modo `region` (solo portapapeles).
-- `ALT+espacio` abre Aspire Menu; no es el atajo del lanzador Rofi.
+- `SUPER+space` abre Aspire Menu; `ALT+space` abre el lanzador Rofi.
+- `SUPER+p` y el clic en `battery#bat1` abren el mismo menú de perfiles de
+  energía.
+- `SUPER+x` abre el powermenu Rofi heredado; el powermenu de Aspire Menu es
+  otra acción (`System/powermenu.sh`).
+- El menú lee `menu.toml` al abrirse, sin recompilar. Si cambias el código
+  Rust, ejecuta `~/.dots/build.sh aspire-menu`.
+- `~/.config/bg-engine/` es un vestigio legacy; el estado real está en
+  `~/.config/color-engine/`. No crear archivos en `bg-engine`.
+- El antiguo laboratorio `~/Proyectos/Mangowm_dots/` está obsoleto: el árbol
+  vivo es `~/.dots/` + `~/.config/` (y este repositorio como fuente).

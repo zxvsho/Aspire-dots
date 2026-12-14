@@ -111,10 +111,10 @@ export component EditorSidebar inherits Rectangle {
                 x: Math.mod(i, 2) * (preset-grid.card-width + 6px); y: floor(i / 2.0) * 50px;
                 width: preset-grid.card-width; height: 46px;
                 background: LoomTokens.window-bg;
-                border-width: 1px; border-color: preset-touch.has-hover ? LoomTokens.accent : LoomTokens.border;
+                border-width: 1px; border-color: LoomTokens.border;
                 Text {
                     x: 6px; y: 5px; width: parent.width - 12px; height: 16px;
-                    text: preset.title; color: LoomTokens.foreground; overflow: elide;
+                    text: preset.title; color: preset-touch.has-hover ? LoomTokens.accent : LoomTokens.foreground; overflow: elide;
                     font-family: LoomTokens.font-family; font-size: 10px;
                 }
                 HorizontalLayout {
@@ -278,7 +278,7 @@ export component EditorView inherits Rectangle {
                 height: 83px;
                 Text {
                     y: 0; width: parent.width; height: 15px; text: root.color-roles[index];
-                    color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 9px;
+                    color: LoomTokens.foreground; font-family: LoomTokens.font-family; font-size: 11px;
                     vertical-alignment: center; horizontal-alignment: center; overflow: elide;
                 }
                 LoomSwatch {
@@ -319,7 +319,7 @@ export component EditorView inherits Rectangle {
                             private property <int> slot: group-card.group == 3 ? [13,5,0,2][n] : group-card.group * 4 + n;
                             horizontal-stretch: 1;
                             background: root.palette-colors[slot];
-                            Text { text: root.slot-names[parent.slot]; color: root.palette-text-colors[parent.slot]; font-family: LoomTokens.font-family; font-size: 9px; horizontal-alignment: center; vertical-alignment: center; }
+                            Text { text: root.slot-names[parent.slot]; color: root.palette-text-colors[parent.slot]; font-family: LoomTokens.font-family; font-size: 11px; horizontal-alignment: center; vertical-alignment: center; }
                             TouchArea { clicked => { root.action(200 + parent.slot); } }
                         }
                     }

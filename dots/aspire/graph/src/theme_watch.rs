@@ -9,7 +9,7 @@
 //! Uso típico junto a un `poll(2)` sobre el socket de Wayland:
 
 use std::os::unix::ffi::OsStrExt;
-use std::os::unix::io::AsRawFd;
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd};
 use std::path::{Path, PathBuf};
 
 const WATCH_MASK: u32 = libc::IN_MODIFY
@@ -128,6 +128,13 @@ impl ThemeWatch {
 impl AsRawFd for ThemeWatch {
     fn as_raw_fd(&self) -> std::os::unix::io::RawFd {
         self.fd
+    }
+}
+
+impl AsFd for ThemeWatch {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        // El descriptor permanece abierto hasta Drop y el préstamo no puede sobrevivir al watch.
+        unsafe { BorrowedFd::borrow_raw(self.fd) }
     }
 }
 

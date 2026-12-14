@@ -6,6 +6,7 @@ mod thumbnail;
 mod watchdog;
 
 use slint::ComponentHandle;
+use std::{cell::Cell, rc::Rc, time::Duration};
 
 slint::include_modules!();
 
@@ -16,11 +17,17 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     let ui = MainWindow::new()?;
     ui.window().set_size(slint::LogicalSize::new(1300.0, 800.0));
     ui.set_app_version(env!("CARGO_PKG_VERSION").into());
+    theme::apply(&ui, theme::load_chrome());
+    let fallback_reveal = prepare_window(&ui);
 
     let (ready_tx, ready_rx) = std::sync::mpsc::channel();
+    let initial_window = ui.as_weak();
     ui.on_ui_ready(move || {
         eprintln!("[ui-ready] {}ms", startup.elapsed().as_millis());
         let _ = ready_tx.send(());
+        if fallback_reveal {
+            reveal_after_configure(initial_window.clone());
+        }
     });
 
     let (action_tx, action_rx) = std::sync::mpsc::channel();
@@ -167,4 +174,50 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         return Err(Box::new(std::io::Error::other("Slint event loop failed")));
     }
     Ok(())
+}
+
+fn prepare_window(ui: &MainWindow) -> bool {
+    let mango = std::env::var("XDG_CURRENT_DESKTOP").is_ok_and(|value| {
+        value
+            .split(':')
+            .any(|name| name.eq_ignore_ascii_case("mango"))
+    });
+    if !mango || std::env::var_os("WAYLAND_DISPLAY").is_none() {
+        return false;
+    }
+
+    // Mango tiles the surface after its first buffer. Keep that buffer
+    // transparent, then reveal the contents once the tiled size arrives.
+    ui.set_content_visible(false);
+    let first_frame = Rc::new(Cell::new(false));
+    let window = ui.as_weak();
+    ui.on_geometry_changed({
+        let first_frame = first_frame.clone();
+        let window = window.clone();
+        move || {
+            if first_frame.get() {
+                if let Some(ui) = window.upgrade() {
+                    ui.set_content_visible(true);
+                }
+            }
+        }
+    });
+    ui.window()
+        .set_rendering_notifier(move |state, _| {
+            if matches!(state, slint::RenderingState::AfterRendering) && !first_frame.replace(true)
+            {
+                let window = window.clone();
+                // A floating window may receive no second configure.
+                let _ = slint::invoke_from_event_loop(move || reveal_after_configure(window));
+            }
+        })
+        .is_err()
+}
+
+fn reveal_after_configure(window: slint::Weak<MainWindow>) {
+    slint::Timer::single_shot(Duration::from_millis(120), move || {
+        if let Some(ui) = window.upgrade() {
+            ui.set_content_visible(true);
+        }
+    });
 }

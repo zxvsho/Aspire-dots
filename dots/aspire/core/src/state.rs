@@ -147,7 +147,9 @@ pub fn last_wallpaper() -> Option<PathBuf> {
 }
 
 pub fn save_last_wallpaper(value: &Path) -> Result<()> {
-    let mut s = State::load().unwrap_or_default();
-    s.last_wallpaper = Some(value.to_path_buf());
-    s.save()
+    std::fs::write(
+        state_dir()?.join("last-wallpaper"),
+        format!("{}\n", value.display()),
+    )
+    .context("no se pudo guardar last-wallpaper")
 }

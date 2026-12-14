@@ -45,6 +45,24 @@ pub fn available_backends() -> Vec<String> {
         .collect()
 }
 
+/// Aplica y persiste el fondo por medio del motor y monitor seleccionados en Aspire BG.
+pub fn apply_with_configured_backend(path: &Path) -> Result<()> {
+    let output = std::process::Command::new("aspire-bg")
+        .arg("--wallpaper")
+        .arg(path)
+        .args(["--no-colors", "--no-post-command"])
+        .output()
+        .context("no se pudo ejecutar aspire-bg")?;
+    if !output.status.success() {
+        anyhow::bail!(
+            "aspire-bg terminó con {}: {}",
+            output.status,
+            String::from_utf8_lossy(&output.stderr).trim()
+        );
+    }
+    Ok(())
+}
+
 pub fn random_wallpaper(folder: &Path) -> Result<PathBuf> {
     let mut files: Vec<PathBuf> = Vec::new();
     if let Ok(rd) = std::fs::read_dir(folder) {

@@ -37,7 +37,5 @@ La API documenta un límite de 45 solicitudes por minuto. La futura integración
 debe tratar explícitamente las respuestas de límite excedido y evitar lanzar
 búsquedas redundantes mientras el usuario escribe.
 
-Aspire BG ya guarda la configuración de Wallhaven en
-`~/.config/aspire-bg/config.ini`, bajo `[wallhaven]`, con el campo `api_key`.
-Loom debe reutilizar esa configuración cuando exista; no debe duplicar ni
-sobrescribir la clave personal.
+El cliente de Loom consulta la API pública y usa resultados SFW. Las imágenes
+descargadas se aplican como archivos locales con el motor de Aspire BG.

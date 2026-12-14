@@ -1,43 +1,15 @@
-# 09 — aspire-tools (renombre y visión)
+# Aspire Tools
 
-`aspire-tools` será el nuevo nombre de `aspire-tui`. El crate todavía se
-llama `aspire-tui`; el renombre del código queda pendiente.
+Abre `aspire-tools` en una terminal y navega con las flechas. El código y el
+ejecutable original siguen en `aspire-tui`; ambos nombres abren la misma app.
 
-La herramienta conservará su enfoque TUI con Rust y Ratatui, pero tendrá
-un alcance más amplio que un editor de temas: reunirá varias funciones
-importantes. La lista concreta de funciones está pendiente de definición;
-no se debe tratar este documento como especificación cerrada.
-
-La creación y aplicación de temas Waybar/Tinty seguirá siendo una de las
-áreas previstas, no el único propósito de `aspire-tools`. El selector de
-temas de Waybar ya implementado es independiente y se describe abajo.
-
-Este documento sustituye a `09-aspire-bar.md`, eliminado el 2026-11-19
-junto con `aspire-bar` y `aspire-bar-config`.
-
-## Enfoque previsto
-
-- TUI bajo demanda, escrita en Rust + Ratatui.
-- Varias funciones organizadas en una herramienta con nombre `aspire-tools`.
-- La automatización de temas y su aplicación en vivo siguen dentro del
-  alcance previsto.
-- La arquitectura, el catálogo de funciones y el flujo exacto se
-  documentarán cuando se definan.
-
-## Principios heredados de la familia
-
-- Prefijo `aspire-`; la lógica en `aspire-core` (`.dots/aspire/core/`),
-  no en la UI.
-- Nada residente: cada herramienta se lanza bajo demanda y termina.
-- Nada de colores fijos en lo que depende del tema: el color lo genera
-  `aspire-core::theme_engine` desde el esquema Tinty activo
-  (`~/.config/theme-engine/current/…`).
-- Interfaz de la herramienta en inglés; el manual en español.
+La opción **Límite de carga de batería** abre el selector Rofi. Consulta la
+[guía del límite de batería](16-limite-de-bateria.md) para usarlo, instalar
+el controlador o comprobar DKMS.
 
 ## Temas de Waybar — sistema actualmente implementado
 
-La TUI `aspire-tools` sigue planificada; el selector y la activación de
-temas de Waybar ya existen de forma independiente:
+El selector y la activación de temas de Waybar funcionan por separado:
 
 - **Fuentes**: `~/.dots/assets/waybar-themes/<slug>/` y
   `~/.dots/assets/custom-themes/<slug>/`. Cada tema puede incluir
@@ -62,36 +34,16 @@ Pendiente de decisión para el módulo de temas:
 - ¿Extender `colors.css.tpl` con los slots ANSI (`color0`…`color15`)
   para que los temas tengan acentos tematizados, o solo los 8 canónicos?
 
-## aspire-battery — módulo de batería de la barra
+## Perfiles de energía — menú Rofi
 
-`aspire-battery` es una TUI independiente (Rust + Ratatui) de batería y
-perfiles. El clic del módulo `battery#bat1` ya no la abre: ahora abre el menú
-Rofi de perfiles (`assets/rofi/applets/power/`), así que esta TUI queda como
-elemento legacy, lanzable a mano.
+El clic del módulo `battery#bat1` y `SUPER+p` abren el menú Rofi de perfiles:
+`~/.dots/scripts/rofi/power-profiles/power-profiles.sh`. Consulta
+[08-rofi.md](08-rofi.md#menú-de-perfiles-de-energía-superp) para el detalle de
+las opciones y del tema.
 
-- **Ubicación**: `~/.dots/aspire/aspire-battery/`.
-- **Binario**: `~/.dots/bin/aspire-battery` (enlace en `~/.local/bin`, vía
-  `build.sh aspire-battery`).
-- **Lanzamiento manual**: `rio --app-id aspire-battery -e ~/.dots/bin/aspire-battery`.
-- **Ventana**: regla flotante de `640×440` en `~/.config/mango/rule.toml`.
-  No se desactiva el borde, así que se ve el borde de foco del compositor.
-- **Contenido**: estado real de `/sys/class/power_supply/BAT*` (capacidad,
-  `Charging`/`Discharging`/`Full`, indicador `⚡`), barra de progreso, flujo
-  de energía (`AC conectado`/`desconectado`, **Entrada** y **Consumo** en W)
-  y lista de perfiles de `powerprofilesctl`. Los iconos son Nerd Font v3 y
-  acordes al estado: `󰂄` cargando, `󱟞` descargando, `󰂅` llena; perfiles
-  `󰌪`/`󰑲`/`󰑣` (ahorro/equilibrado/rendimiento). La
-  potencia sale de `power_now` o de `current_now × voltage_now`; si el
-  adaptador no publica potencia, al cargar se usa la entrada a la batería
-  con `~` como aproximación.
-- **Interacción**: atajos vim `j`/`k` (o `l`/`h`, flechas y `Tab`/`Shift-Tab`)
-  para moverse, `g`/`G` para el primero/último, `Enter`, `n` o `Space` para
-  seleccionar y aplicar, `1/2/3` para aplicar un perfil directamente, `r`
-  para refrescar y `q`/`Esc` para salir. `Esc` también cierra la ventana vía
-  `close-tui.sh`.
-- **Colores**: dinámicos de `~/.config/theme-engine/current/colors.css`; no
-  hay hexadecimales fijos en la interfaz. La paleta se relee cada 2 segundos
-  para seguir el tema aunque cambie con la ventana ya abierta.
+La antigua TUI `aspire-battery` se eliminó junto con su applet. Hoy no existe
+`~/.dots/aspire/aspire-battery/` ni un binario `aspire-battery`; el estado de
+la batería y el consumo se muestran en el propio menú Rofi y en Waybar.
 
 ## Temas de tinty — módulo previsto
 
@@ -107,7 +59,7 @@ Sin diseñar aún. Punto de partida conocido:
 
 ## Relación con lo existente
 
-- `aspire-themes` (GTK4): selector de temas completos con vista previa.
+- `aspire-themes` (SCTK y `tiny-skia`): selector retro con vista previa del fondo y la paleta.
   Su relación con las funciones de temas de `aspire-tools` queda por definir.
 - `aspire-menu` → menú "Menu Bar": ya invoca al selector de tema de
   Waybar (`actions/Style/MenuBar/selector.sh`). La TUI todavía no lo
