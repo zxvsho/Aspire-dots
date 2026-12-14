@@ -491,6 +491,9 @@ aspire_fetch_apps() {
 aspire_apps_installed() {
   local apps_dir=$1 stage_dir=$2 marker=$2/.aspire-apps
   local version line
+  # Con "latest" solo se sabría si hay una versión nueva consultando la red:
+  # se descarga igualmente y el bucle de copia solo reemplaza lo que cambió.
+  [[ "$ASPIRE_APPS_VERSION" != "latest" ]] || return 1
   [[ -f "$marker" ]] || return 1
   version=$(sed -n 's/^version=//p' "$marker")
   [[ "$version" == "$ASPIRE_APPS_VERSION" ]] || return 1
