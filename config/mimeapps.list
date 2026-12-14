@@ -35,7 +35,6 @@ application/x-extension-xht=zen.desktop
 inode/symlink=nvim.desktop
 text/x-shellscript=nvim.desktop
 x-scheme-handler/discord=vesktop.desktop
-x-scheme-handler/hydralauncher=hydralauncher.desktop
 text/plain=drawio.desktop
 text/markdown=dev.zed.Zed.desktop
 x-scheme-handler/anytype=anytype.desktop

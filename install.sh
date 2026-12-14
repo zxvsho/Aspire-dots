@@ -72,6 +72,11 @@ done
 
 ASPIRE_PREFER_SOURCE="$FROM_SOURCE"
 
+if [[ $EUID -eq 0 ]]; then
+  aspire_err "Ejecuta el instalador como tu usuario, no con sudo ni como root."
+  exit 1
+fi
+
 aspire_require_arch
 
 aspire_step "Aspire Dots — instalación"

@@ -3,6 +3,11 @@
 # Uso: curl -fsSL https://raw.githubusercontent.com/zxvsho/Aspire-dots/main/bootstrap.sh | bash
 set -euo pipefail
 
+if [[ $EUID -eq 0 ]]; then
+    echo "No ejecutes el instalador como root: hazlo con tu usuario (sudo se usa solo dentro)." >&2
+    exit 1
+fi
+
 REPO_URL="https://github.com/zxvsho/Aspire-dots.git"
 TMP_DIR="$(mktemp -d /tmp/aspire-dots-install.XXXXXX)"
 trap 'rm -rf "$TMP_DIR"' EXIT

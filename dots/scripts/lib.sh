@@ -237,6 +237,23 @@ aspire_backup() {
 # ---------------------------------------------------------------------------
 # Restaurar configuraciones del repo
 # ---------------------------------------------------------------------------
+# El repo se creó con la cuenta /home/miguel. Al instalar en otra cuenta hay que
+# reescribir esa ruta en los textos y enlaces copiados (nunca en binarios).
+aspire_rewrite_home() {
+  local path=$1 file link new_home
+  [[ "$HOME" != "/home/miguel" ]] || return 0
+  new_home=$(printf '%s' "$HOME" | sed 's/[\\|&]/\\&/g')
+  while IFS= read -r -d '' file; do
+    if [[ -L "$file" ]]; then
+      link=$(readlink -- "$file") || continue
+      [[ "$link" == *"/home/miguel"* ]] || continue
+      ln -sfn -- "${link//\/home\/miguel/$HOME}" "$file"
+    elif grep -Iq . -- "$file" 2>/dev/null; then
+      sed -i "s|/home/miguel|$new_home|g" -- "$file"
+    fi
+  done < <(find "$path" \( -type f -size -2M -o -type l \) -print0 2>/dev/null)
+}
+
 aspire_restore_configs() {
   local repo=$1 prune=${2:-0}
   local rc=0
@@ -258,8 +275,8 @@ aspire_restore_configs() {
   fi
 
   if [[ -d "$repo/config" ]]; then
-    if aspire_run cp -a "$repo/config/." "$HOME/.config/"; then
-      aspire_info "config/  ->  ~/.config"
+    if aspire_install_tree "$repo/config" "$HOME/.config" "config/"; then
+      :
     else
       aspire_fail "No se pudo copiar config/ a ~/.config."
       rc=1
@@ -267,8 +284,8 @@ aspire_restore_configs() {
   fi
 
   if [[ -d "$repo/dots" ]]; then
-    if aspire_run cp -a "$repo/dots/." "$HOME/.dots/"; then
-      aspire_info "dots/    ->  ~/.dots"
+    if aspire_install_tree "$repo/dots" "$HOME/.dots" "dots/"; then
+      :
     else
       aspire_fail "No se pudo copiar dots/ a ~/.dots."
       rc=1
@@ -279,6 +296,7 @@ aspire_restore_configs() {
   for f in .zshrc .bashrc .bash_profile .gitconfig; do
     [[ -f "$repo/$f" ]] || continue
     if aspire_run cp -a "$repo/$f" "$HOME/$f"; then
+      [[ "$DRY_RUN" == 1 ]] || aspire_rewrite_home "$HOME/$f"
       aspire_info "$f  ->  ~/"
     else
       aspire_fail "No se pudo copiar $f a ~/."
@@ -286,6 +304,38 @@ aspire_restore_configs() {
     fi
   done
   return "$rc"
+}
+
+# Copia un árbol pasando antes por un directorio temporal para reescribir las
+# rutas de la cuenta original sin tocar el repo.
+aspire_install_tree() {
+  local source=$1 destination=$2 label=$3
+  local stage status
+  if [[ "$DRY_RUN" == 1 ]]; then
+    aspire_run cp -a "$source/." "$destination/"
+    aspire_info "$label  ->  ${destination/#$HOME/~}"
+    return 0
+  fi
+  stage=$(mktemp -d) || {
+    aspire_fail "No se pudo crear un directorio temporal."
+    return 1
+  }
+  if ! cp -a "$source/." "$stage/"; then
+    rm -rf "$stage"
+    return 1
+  fi
+  aspire_rewrite_home "$stage"
+  mkdir -p "$destination" || {
+    rm -rf "$stage"
+    return 1
+  }
+  cp -a "$stage/." "$destination/"
+  status=$?
+  rm -rf "$stage"
+  if [[ "$status" == 0 ]]; then
+    aspire_info "$label  ->  ${destination/#$HOME/~}"
+  fi
+  return "$status"
 }
 
 # ---------------------------------------------------------------------------
