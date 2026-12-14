@@ -1,8 +1,7 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128" width="128" height="128">
-  <!-- LOOM simbólico: pantalla retro con una «L» tejida. -->
+  <!-- LOOM simbólico: pantalla retro con una «L» mínima. -->
   <g fill="currentColor" fill-rule="evenodd">
     <path d="M4 4h120v120H4zm8 8v104h104V12z"/>
-    <path d="M28 26h27v45h45v27H28zm9 9v6h9v-6zm0 18v6h9v-6zm0 18v6h9v-6zM64 80h9v6h-9zm18 0h9v6h-9z"/>
-    <path d="M70 40h28v6H70zm28 0l6 3-6 3z"/>
+    <path d="M38 24h26v54h36v26H38z"/>
   </g>
 </svg>
