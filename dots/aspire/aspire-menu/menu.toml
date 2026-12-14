@@ -204,6 +204,7 @@ items = [
   { type = "action", label = "Color Picker", icon = "󰏘", action = "utils_color_picker" },
   { type = "action", label = "Calculator", icon = "󰃬", action = "utils_calculator" },
   { type = "action", label = "Límite de carga", icon = "󰁹", action = "tools_battery_limit" },
+  { type = "action", label = "Cámara", icon = "󰄀", action = "tools_camera" },
 ]
 
 # ==================== SYSTEM ====================
@@ -222,6 +223,7 @@ items = [
 # ==================== ACTIONS MAP ====================
 [actions]
 tools_battery_limit = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/rofi/applets/battery-limit.sh"' }
+tools_camera = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/rofi/applets/camera.sh"' }
 apps_launcher = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh" }
 settings_monitors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Settings/monitors.sh" }
 settings_keyboard = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Settings/keyboard.sh" }
