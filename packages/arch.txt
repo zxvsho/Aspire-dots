@@ -51,6 +51,7 @@ noto-fonts-emoji
 ttf-nerd-fonts-symbols
 ttf-jetbrains-mono-nerd
 ttf-victor-mono-nerd
+ttf-iosevka-nerd
 
 # Compositor, barra y tema
 mangowm

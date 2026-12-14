@@ -106,6 +106,10 @@ data = "font"
 parent = "style"
 items = [
   { type = "action", label = "Selector", icon = "󰛖", action = "font_selector" },
+  { type = "action", label = "Departure Mono Nerd Font", icon = "󰛖", action = "font_departure" },
+  { type = "action", label = "JetBrains Mono Nerd Font", icon = "󰛖", action = "font_jetbrains" },
+  { type = "action", label = "MesloLGS Nerd Font", icon = "󰛖", action = "font_meslo" },
+  { type = "action", label = "Iosevka Nerd Font", icon = "󰛖", action = "font_iosevka" },
   { type = "action", label = "Preview", icon = "󰽡", action = "font_preview" },
 ]
 
@@ -236,6 +240,10 @@ launcher_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Sty
 powermenu_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/selector.sh" }
 powermenu_apply = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Powermenu/apply.sh" }
 font_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh" }
+font_departure = { type = "spawn", cmd = "bash \"$HOME/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh\" --departure" }
+font_jetbrains = { type = "spawn", cmd = "bash \"$HOME/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh\" --family 'JetBrainsMono Nerd Font'" }
+font_meslo = { type = "spawn", cmd = "bash \"$HOME/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh\" --meslo" }
+font_iosevka = { type = "spawn", cmd = "bash \"$HOME/.dots/aspire/aspire-menu/actions/Style/Font/selector.sh\" --iosevka" }
 font_preview = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Font/preview.sh" }
 custom_colors = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/colors.sh" }
 custom_css = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Custom/css.sh" }
