@@ -28,6 +28,7 @@ SKIP_BUILD=0
 SKIP_PATH=0
 FROM_SOURCE=0
 PRUNE_APPS=0
+FORCE_APPS=0
 ACER_BATTERY=ask
 ASPIRE_BACKUP_DIR=""
 
@@ -40,6 +41,7 @@ usage() {
   printf '  --from-source    Compila las apps en vez de descargar binarios\n'
   printf '  --version TAG    Versión del release a descargar (por defecto: latest)\n'
   printf '  --prune-apps     Borra apps/binarios locales que ya no están en el repo\n'
+  printf '  --force-apps     Reinstala las apps Aspire aunque ya estén instaladas\n'
   printf '  --skip-path      No enlaza binarios ni modifica el PATH\n'
   printf '  --with-acer-battery     Instala el controlador opcional de carga Acer\n'
   printf '  --without-acer-battery  Omite el controlador y oculta el acceso en Aspire Menu\n'
@@ -60,6 +62,7 @@ while (($#)); do
       ASPIRE_APPS_VERSION="$1"
       ;;
     --prune-apps)    PRUNE_APPS=1 ;;
+    --force-apps)    FORCE_APPS=1 ;;
     --skip-path)     SKIP_PATH=1 ;;
     --with-acer-battery) ACER_BATTERY=yes ;;
     --without-acer-battery) ACER_BATTERY=no ;;
@@ -71,6 +74,7 @@ while (($#)); do
 done
 
 ASPIRE_PREFER_SOURCE="$FROM_SOURCE"
+ASPIRE_FORCE_APPS="$FORCE_APPS"
 
 if [[ $EUID -eq 0 ]]; then
   aspire_err "Ejecuta el instalador como tu usuario, no con sudo ni como root."
@@ -113,12 +117,6 @@ if [[ "$SKIP_PACKAGES" == 0 ]]; then
 
   aspire_verify_packages || \
     aspire_info "Se continúa; revisa los paquetes que falten antes de reiniciar."
-
-  # Activar iwd como backend de red (impala) y desactivar NetworkManager.
-  if command -v systemctl >/dev/null 2>&1; then
-    aspire_run sudo systemctl enable --now iwd >/dev/null 2>&1 || true
-    aspire_run sudo systemctl disable --now NetworkManager >/dev/null 2>&1 || true
-  fi
 else
   aspire_info "Instalación de paquetes omitida"
 fi

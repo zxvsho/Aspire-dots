@@ -361,6 +361,7 @@ ASPIRE_LIB_CRATES=(core graph)
 ASPIRE_APPS_REPO="${ASPIRE_APPS_REPO:-zxvsho/Aspire-dots}"
 ASPIRE_APPS_VERSION="${ASPIRE_APPS_VERSION:-latest}"
 ASPIRE_PREFER_SOURCE="${ASPIRE_PREFER_SOURCE:-0}"
+ASPIRE_FORCE_APPS="${ASPIRE_FORCE_APPS:-0}"
 
 aspire_is_lib_crate() {
   local app=$1 c
@@ -486,15 +487,49 @@ aspire_fetch_apps() {
   return 1
 }
 
+# Todas las apps (sin contar las librerías) ya tienen binario instalado.
+aspire_apps_installed() {
+  local apps_dir=$1 stage_dir=$2 marker=$2/.aspire-apps
+  local version line
+  [[ -f "$marker" ]] || return 1
+  version=$(sed -n 's/^version=//p' "$marker")
+  [[ "$version" == "$ASPIRE_APPS_VERSION" ]] || return 1
+  while IFS= read -r line; do
+    [[ -z "$line" || "$line" == version=* ]] && continue
+    [[ -x "$stage_dir/$line" ]] || return 1
+  done <"$marker"
+  return 0
+}
+
+aspire_record_apps() {
+  local apps_dir=$1 stage_dir=$2 marker=$2/.aspire-apps dir app
+  {
+    printf 'version=%s\n' "$ASPIRE_APPS_VERSION"
+    for dir in "$apps_dir"/*/; do
+      [[ -f "$dir/Cargo.toml" ]] || continue
+      app="$(basename "$dir")"
+      aspire_is_lib_crate "$app" && continue
+      [[ -x "$stage_dir/$app" ]] && printf '%s\n' "$app"
+    done
+  } >"$marker" 2>/dev/null || true
+}
+
 # Intenta binarios precompilados y compila las apps que falten en el release.
 aspire_install_apps() {
   local apps_dir=$1 stage_dir=$2 filter=${3:-all}
+  local rc=0
+  if [[ "$filter" == "all" && "$ASPIRE_PREFER_SOURCE" == 0 &&
+        "$ASPIRE_FORCE_APPS" == 0 && "$DRY_RUN" == 0 ]] &&
+     aspire_apps_installed "$apps_dir" "$stage_dir"; then
+    aspire_info "Apps Aspire ya instaladas en $stage_dir; se omite la descarga y compilación."
+    return 0
+  fi
   if aspire_fetch_apps "$stage_dir" "$filter"; then
     if [[ "$filter" != "all" ]]; then
       return 0
     fi
 
-    local dir app rc=0
+    local dir app
     local -a missing=()
     for dir in "$apps_dir"/*/; do
       [[ -f "$dir/Cargo.toml" ]] || continue
@@ -503,17 +538,20 @@ aspire_install_apps() {
       [[ -x "$stage_dir/$app" ]] || missing+=("$app")
     done
 
-    if ((${#missing[@]} == 0)); then
-      return 0
+    if ((${#missing[@]})); then
+      aspire_warn "El release no incluye: ${missing[*]}; compilando solo esas apps."
+      for app in "${missing[@]}"; do
+        aspire_build_apps "$apps_dir" "$stage_dir" "$app" || rc=1
+      done
     fi
-    aspire_warn "El release no incluye: ${missing[*]}; compilando solo esas apps."
-    for app in "${missing[@]}"; do
-      aspire_build_apps "$apps_dir" "$stage_dir" "$app" || rc=1
-    done
-    return "$rc"
+  else
+    aspire_build_apps "$apps_dir" "$stage_dir" "$filter" || rc=1
   fi
 
-  aspire_build_apps "$apps_dir" "$stage_dir" "$filter"
+  if [[ "$rc" == 0 && "$filter" == "all" && "$DRY_RUN" == 0 ]]; then
+    aspire_record_apps "$apps_dir" "$stage_dir"
+  fi
+  return "$rc"
 }
 
 aspire_build_apps() {
