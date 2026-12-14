@@ -67,9 +67,11 @@ Aspire-dots/
     └── scripts/
         ├── lib.sh         # helpers de install.sh y build.sh
         ├── acer-battery/  # instalador opcional del controlador Acer
+        ├── battery/       # control del límite de carga
+        ├── camera/        # bloqueo por software de la cámara
         └── rofi/
             ├── powermenu.sh
-            ├── applets/   # applets y battery-limit.sh
+            ├── applets/   # applets heredados
             └── power-profiles/
                 ├── power-profiles.sh
                 ├── style-1.rasi
@@ -340,7 +342,9 @@ La lógica de sesión y de menús se reparte así:
 | `~/.dots/scripts/lib.sh` | Helpers compartidos de `install.sh` y `build.sh`. |
 | `~/.dots/scripts/acer-battery/install.sh` | Instalación opcional del controlador de carga Acer. |
 | `~/.dots/scripts/rofi/powermenu.sh` | Powermenu Rofi heredado (`SUPER+x`). |
-| `~/.dots/scripts/rofi/applets/` | Applets y `battery-limit.sh`; sus temas están en `~/.config/rofi/applets/`. |
+| `~/.dots/scripts/rofi/applets/` | Applets heredados; sus temas están en `~/.config/rofi/applets/`. |
+| `~/.dots/scripts/battery/battery-limit.sh` | Activa o desactiva el límite de carga desde Aspire Menu. |
+| `~/.dots/scripts/camera/camera.sh` | Bloquea o desbloquea la cámara desde Aspire Menu. |
 | `~/.dots/scripts/rofi/power-profiles/` | Menú de perfiles de energía con su propio `style-1.rasi`. |
 | `~/.dots/aspire/aspire-menu/actions/` | Acciones Bash de Aspire Menu, agrupadas por categoría. |
 

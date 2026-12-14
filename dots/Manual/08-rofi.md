@@ -90,10 +90,9 @@ coincide directamente con la ruta del tema. Los applets conservan las quince
 variantes; `applets/shared/theme.bash` indica cuál está activa.
 
 La lógica de los menús vive en `~/.dots/scripts/rofi/`: `powermenu.sh`,
-`applets/` (applets y `battery-limit.sh`) y `power-profiles/` (perfiles de
-energía, con su `style-1.rasi` en la misma carpeta). `~/.config/rofi/`
-conserva solo los temas `.rasi`, las paletas y los marcadores de estilo
-activo.
+`applets/` y `power-profiles/` (perfiles de energía, con su `style-1.rasi` en
+la misma carpeta). `~/.config/rofi/` conserva solo los temas `.rasi`, las
+paletas y los marcadores de estilo activo.
 
 ## Temas `.rasi` y paleta
 

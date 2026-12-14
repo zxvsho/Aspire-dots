@@ -6,8 +6,6 @@ use crossterm::ExecutableCommand;
 use ratatui::prelude::*;
 use ratatui::widgets::{Block, Borders, List, ListItem, ListState, Paragraph};
 use std::io::{self, stdout};
-use std::path::PathBuf;
-use std::process::{Command, Stdio};
 use std::time::Duration;
 
 const LOGO: &str = r#"
@@ -20,17 +18,8 @@ const LOGO: &str = r#"
 "#;
 
 const TAGLINE: &str = "dotfiles · mangowm · aspire";
-const BATTERY_LIMIT: &str = "Límite de carga de batería";
 
-const ITEMS: &[&str] = &[
-    "Apps",
-    "Settings",
-    BATTERY_LIMIT,
-    "Style",
-    "Utils",
-    "System",
-    "Extras",
-];
+const ITEMS: &[&str] = &["Apps", "Settings", "Style", "Utils", "System", "Extras"];
 
 fn main() -> io::Result<()> {
     enable_raw_mode()?;
@@ -39,7 +28,7 @@ fn main() -> io::Result<()> {
 
     let mut state = ListState::default();
     state.select(Some(0));
-    let mut status = String::new();
+    let status = String::new();
 
     loop {
         terminal.draw(|f| {
@@ -79,7 +68,7 @@ fn main() -> io::Result<()> {
 
             // Footer
             let footer = Paragraph::new(if status.is_empty() {
-                "↑/↓ navegar · Enter abrir · q salir"
+                "↑/↓ navegar · q salir"
             } else {
                 &status
             })
@@ -100,17 +89,7 @@ fn main() -> io::Result<()> {
                             let i = state.selected().unwrap_or(0);
                             state.select(Some((i + 1) % ITEMS.len()));
                         }
-                        KeyCode::Enter => {
-                            if state
-                                .selected()
-                                .is_some_and(|index| ITEMS[index] == BATTERY_LIMIT)
-                            {
-                                status = match open_battery_limit() {
-                                    Ok(()) => String::new(),
-                                    Err(error) => format!("Límite de carga: {error}"),
-                                };
-                            }
-                        }
+                        KeyCode::Enter => {}
                         KeyCode::Char('q') | KeyCode::Esc => break,
                         _ => {}
                     }
@@ -122,25 +101,6 @@ fn main() -> io::Result<()> {
     disable_raw_mode()?;
     stdout().execute(LeaveAlternateScreen)?;
     Ok(())
-}
-
-fn open_battery_limit() -> io::Result<()> {
-    let home = std::env::var_os("HOME")
-        .map(PathBuf::from)
-        .ok_or_else(|| io::Error::other("No se encuentra el directorio personal"))?;
-    let status = Command::new("bash")
-        .arg(home.join(".dots/scripts/rofi/applets/battery-limit.sh"))
-        .stdin(Stdio::null())
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status()?;
-    if status.success() {
-        Ok(())
-    } else {
-        Err(io::Error::other(
-            "El selector de batería terminó con un error",
-        ))
-    }
 }
 
 #[cfg(test)]

@@ -2,19 +2,15 @@
 
 ## Activar el 80 % o volver al 100 %
 
-- **Aspire Menu:** `Super+Espacio` → **Tools → Límite de carga**.
+- **Aspire Menu:** `Super+Espacio` → **Tools → Límite de carga** →
+  **Activar límite (80 %)** o **Desactivar límite (100 %)**.
   La entrada aparece si el controlador Acer está activo y no lo omitiste en
   el instalador.
-- **Aspire Tools:** ejecuta `aspire-tools` en una terminal y elige
-  **Límite de carga de batería**.
-- **Directo:** `bash "$HOME/.dots/scripts/rofi/applets/battery-limit.sh"`.
+- **Directo:** `bash "$HOME/.dots/scripts/battery/battery-limit.sh" enable`
+  (o `disable` / `status`).
 
-El menú y Aspire Tools abren el mismo selector Rofi, que muestra el estado real
-del controlador. El tema está en `~/.config/rofi/extra/battery-limit/style.rasi`
-y usa la paleta activa del theme-engine y la fuente común de Rofi.
-Elige **Activar límite al 80 %** o **Desactivar límite (100 %)**. Si aparece
-Polkit, autoriza el cambio. `Esc` cancela sin modificar nada.
-
+El script lee el estado real del controlador y pide autorización con Polkit
+para escribir el valor. Si aparece el diálogo, autoriza el cambio.
 Si la batería ya supera el 80 %, el límite detiene la carga; no reduce el
 porcentaje de inmediato.
 
@@ -45,7 +41,7 @@ arrancar el kernel nuevo, comprueba el controlador y el límite por separado:
 
 ```bash
 dkms status -m acer-wmi-battery -k "$(uname -r)"
-bash "$HOME/.dots/scripts/rofi/applets/battery-limit.sh" status
+bash "$HOME/.dots/scripts/battery/battery-limit.sh" status
 ```
 
 El primer comando debe indicar `installed`. El segundo debe mostrar

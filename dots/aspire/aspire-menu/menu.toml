@@ -203,8 +203,18 @@ parent = "root"
 items = [
   { type = "action", label = "Color Picker", icon = "󰏘", action = "utils_color_picker" },
   { type = "action", label = "Calculator", icon = "󰃬", action = "utils_calculator" },
-  { type = "action", label = "Límite de carga", icon = "󰁹", action = "tools_battery_limit" },
+  { type = "submenu", label = "Límite de carga", icon = "󰁹", target = "battery" },
   { type = "submenu", label = "Cámara", icon = "󰄀", target = "camera" },
+]
+
+# ==================== BATTERY ====================
+[levels.battery]
+prompt = "Límite de carga"
+data = "battery"
+parent = "tools"
+items = [
+  { type = "action", label = "Activar límite (80 %)", icon = "󰁹", action = "battery_enable" },
+  { type = "action", label = "Desactivar límite (100 %)", icon = "󰁺", action = "battery_disable" },
 ]
 
 # ==================== CAMERA ====================
@@ -232,7 +242,8 @@ items = [
 
 # ==================== ACTIONS MAP ====================
 [actions]
-tools_battery_limit = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/rofi/applets/battery-limit.sh"' }
+battery_enable = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/battery/battery-limit.sh" enable' }
+battery_disable = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/battery/battery-limit.sh" disable' }
 camera_block = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/camera/camera.sh" block' }
 camera_unblock = { type = "spawn", cmd = 'bash "$HOME/.dots/scripts/camera/camera.sh" unblock' }
 apps_launcher = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Apps/launcher.sh" }

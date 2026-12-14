@@ -85,7 +85,8 @@ Los selectores de Rofi y su estado se describen en [08-rofi.md](08-rofi.md).
 | Script | Estado / función |
 |---|---|
 | `rofi/powermenu.sh` | En uso con `SUPER+x`; powermenu Rofi heredado. |
-| `rofi/applets/battery-limit.sh` | Selector del límite de carga; lo abren Aspire Menu y Aspire Tools. |
+| `battery/battery-limit.sh` | Activa o desactiva el límite de carga; lo usa Aspire Menu. |
+| `camera/camera.sh` | Bloquea o desbloquea la cámara por software; lo usa Aspire Menu. |
 | `rofi/applets/*.sh` | Applets heredados de adi1090x (apps, batería, volumen, brillo, etc.). |
 | `rofi/power-profiles/` | Menú de perfiles de energía con su `style-1.rasi` y `README.md`. |
 | `acer-battery/install.sh` | Instala el controlador Acer opcional; lo llama `install.sh --with-acer-battery`. |

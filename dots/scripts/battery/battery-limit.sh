@@ -2,9 +2,6 @@
 # Muestra y cambia el límite real de carga; no guarda un estado paralelo.
 set -u
 
-config_dir=${XDG_CONFIG_HOME:-$HOME/.config}
-rofi_theme="$config_dir/rofi/extra/battery-limit/style.rasi"
-
 control=
 state=
 on_value=
@@ -65,28 +62,7 @@ set_limit() {
     state=$current
 }
 
-case "${1:-menu}" in
-    menu)
-        if ! find_control; then
-            rofi -theme "$rofi_theme" -e "$(unavailable)"
-            exit 0
-        fi
-        row=0
-        [[ "$state" != "$off_value" ]] || row=1
-        choice=$(printf '%s\n' 'Activar límite al 80 %' 'Desactivar límite (100 %)' |
-            rofi -theme "$rofi_theme" -dmenu -p 'Carga de batería' -mesg "$(describe_state)" -format i -no-custom -selected-row "$row") || exit 0
-        case "$choice" in
-            0) value=$on_value ;;
-            1) value=$off_value ;;
-            *) exit 0 ;;
-        esac
-        if set_limit "$value"; then
-            command -v notify-send >/dev/null && notify-send 'Carga de batería' "$(describe_state)"
-            exit 0
-        fi
-        rofi -theme "$rofi_theme" -e 'No se confirmó el cambio. Revisa la autorización o el controlador.'
-        exit 1
-        ;;
+case "${1:-status}" in
     status|enable|disable)
         if ! find_control; then
             unavailable >&2
@@ -99,10 +75,14 @@ case "${1:-menu}" in
         esac
         if set_limit "$value" terminal; then
             describe_state
+            command -v notify-send >/dev/null &&
+                notify-send 'Carga de batería' "$(describe_state)"
         else
             printf '%s\n' 'No se confirmó el cambio del límite de carga.' >&2
+            command -v notify-send >/dev/null &&
+                notify-send 'Carga de batería' 'No se confirmó el cambio.'
             exit 1
         fi
         ;;
-    *) printf 'Uso: %s [menu|status|enable|disable]\n' "$0" >&2; exit 2 ;;
+    *) printf 'Uso: %s [status|enable|disable]\n' "$0" >&2; exit 2 ;;
 esac
