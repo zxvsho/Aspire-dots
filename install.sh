@@ -216,6 +216,14 @@ fi
 # ---------------------------------------------------------------------------
 # 6. Resumen
 # ---------------------------------------------------------------------------
+# El dotfile usa iwd + impala para el wifi (Manual 01). Se deja preparado para
+# el próximo arranque sin cortar la conexión actual durante la instalación.
+if command -v systemctl >/dev/null 2>&1; then
+  aspire_run sudo systemctl enable iwd >/dev/null 2>&1 || true
+  aspire_run sudo systemctl disable NetworkManager >/dev/null 2>&1 || true
+  aspire_info "Red: iwd + impala. Tras reiniciar, conecta el wifi desde impala (pedirá la contraseña)."
+fi
+
 aspire_lazyvim_note
 # Preinstalar LazyVim (plugins) si nvim está disponible.
 if [[ "$DRY_RUN" == 0 ]] && command -v nvim >/dev/null 2>&1; then
