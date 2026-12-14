@@ -50,6 +50,10 @@ pub struct MenuItemConfig {
     pub state_key: String,
     #[serde(default)]
     pub state_on: String,
+    /// Comando que decide si una acción está activa (0 = activa, o su salida
+    /// comparada con `state_on`). Se evalúa al abrir el menú.
+    #[serde(default)]
+    pub state_cmd: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -271,10 +275,40 @@ pub struct AppState {
     pub filtered_items: Vec<MenuItem>,
     pub level_stack: Vec<String>,
     toggle_states: ToggleStates,
+    /// Estado externo de las acciones, evaluado al abrir el menú.
+    item_active: HashMap<String, bool>,
+}
+
+/// Ejecuta `state_cmd` una vez: vale 0 si el estado está activo, o si su
+/// salida coincide con `expected` cuando se indica.
+fn external_state_active(cmd: &str, expected: &str) -> bool {
+    let output = std::process::Command::new("bash")
+        .arg("-c")
+        .arg(cmd)
+        .stdin(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .output();
+    let Ok(output) = output else { return false };
+    if expected.is_empty() {
+        output.status.success()
+    } else {
+        String::from_utf8_lossy(&output.stdout).trim() == expected.trim()
+    }
 }
 
 impl AppState {
     pub fn new(tree: MenuTree) -> Self {
+        let mut item_active = HashMap::new();
+        for (name, level) in &tree.levels {
+            for (index, item) in level.items.iter().enumerate() {
+                if !item.state_cmd.is_empty() {
+                    item_active.insert(
+                        format!("{name}:{index}"),
+                        external_state_active(&item.state_cmd, &item.state_on),
+                    );
+                }
+            }
+        }
         Self {
             tree,
             current_level: "root".to_string(),
@@ -283,6 +317,7 @@ impl AppState {
             filtered_items: Vec::new(),
             level_stack: Vec::new(),
             toggle_states: ToggleStates::load_from_files(),
+            item_active,
         }
     }
 
@@ -372,7 +407,10 @@ impl AppState {
                     let is_active = if item.item_type == "toggle" {
                         self.toggle_states.is_on(&item.state_key, &item.state_on)
                     } else {
-                        false
+                        self.item_active
+                            .get(&format!("{}:{}", self.current_level, idx))
+                            .copied()
+                            .unwrap_or(false)
                     };
 
                     MenuItem {
@@ -418,7 +456,10 @@ impl AppState {
                 let is_active = if item.item_type == "toggle" {
                     self.toggle_states.is_on(&item.state_key, &item.state_on)
                 } else {
-                    false
+                    self.item_active
+                        .get(&format!("{level_name}:{idx}"))
+                        .copied()
+                        .unwrap_or(false)
                 };
 
                 items.push(MenuItem {
@@ -483,4 +524,17 @@ pub fn parent_path(state: &AppState, item: &MenuItem) -> String {
         .unwrap_or(&item.path);
     let p = p.strip_suffix(item.label.as_str()).unwrap_or(p);
     p.trim_end_matches([' ', '›']).to_string()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::external_state_active;
+
+    #[test]
+    fn external_state_uses_exit_code_or_output() {
+        assert!(external_state_active("exit 0", ""));
+        assert!(!external_state_active("exit 1", ""));
+        assert!(external_state_active("printf 'on\n'", "on"));
+        assert!(!external_state_active("printf 'off\n'", "on"));
+    }
 }

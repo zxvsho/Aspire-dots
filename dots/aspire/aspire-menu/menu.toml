@@ -213,8 +213,8 @@ prompt = "Límite de carga"
 data = "battery"
 parent = "tools"
 items = [
-  { type = "action", label = "Activar límite (80 %)", icon = "󰁹", action = "battery_enable" },
-  { type = "action", label = "Desactivar límite (100 %)", icon = "󰁺", action = "battery_disable" },
+  { type = "action", label = "Activar límite (80 %)", icon = "󰁹", action = "battery_enable", state_cmd = 'bash "$HOME/.dots/scripts/battery/battery-limit.sh" is-enabled' },
+  { type = "action", label = "Desactivar límite (100 %)", icon = "󰁺", action = "battery_disable", state_cmd = 'bash "$HOME/.dots/scripts/battery/battery-limit.sh" is-disabled' },
 ]
 
 # ==================== CAMERA ====================
@@ -223,8 +223,8 @@ prompt = "Cámara"
 data = "camera"
 parent = "tools"
 items = [
-  { type = "action", label = "Bloquear cámara", icon = "󰌾", action = "camera_block" },
-  { type = "action", label = "Desbloquear cámara", icon = "󰌿", action = "camera_unblock" },
+  { type = "action", label = "Bloquear cámara", icon = "󰌾", action = "camera_block", state_cmd = 'bash "$HOME/.dots/scripts/camera/camera.sh" is-blocked' },
+  { type = "action", label = "Desbloquear cámara", icon = "󰌿", action = "camera_unblock", state_cmd = 'bash "$HOME/.dots/scripts/camera/camera.sh" is-available' },
 ]
 
 # ==================== SYSTEM ====================

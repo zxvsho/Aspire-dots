@@ -70,6 +70,14 @@ case "${1:-status}" in
         blocked && exit 1
         exit 0
         ;;
+    is-blocked)
+        blocked
+        exit
+        ;;
+    is-available)
+        blocked && exit 1
+        exit 0
+        ;;
     block|unblock)
         apply "$1" || { printf '%s\n' 'No se confirmó el cambio.' >&2; exit 1; }
         describe
@@ -80,7 +88,7 @@ case "${1:-status}" in
         describe
         ;;
     *)
-        printf 'Uso: %s [status|block|unblock|toggle]\n' "$0" >&2
+        printf 'Uso: %s [status|block|unblock|toggle|is-blocked|is-available]\n' "$0" >&2
         exit 2
         ;;
 esac

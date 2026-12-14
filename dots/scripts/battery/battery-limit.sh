@@ -63,11 +63,15 @@ set_limit() {
 }
 
 case "${1:-status}" in
-    status|enable|disable)
+    status|enable|disable|is-enabled|is-disabled)
         if ! find_control; then
             unavailable >&2
             exit 1
         fi
+        case "$1" in
+            is-enabled)  [[ "$state" == "$on_value" ]]; exit ;;
+            is-disabled) [[ "$state" == "$off_value" ]]; exit ;;
+        esac
         value=$state
         case "$1" in
             enable) value=$on_value ;;
@@ -84,5 +88,5 @@ case "${1:-status}" in
             exit 1
         fi
         ;;
-    *) printf 'Uso: %s [status|enable|disable]\n' "$0" >&2; exit 2 ;;
+    *) printf 'Uso: %s [status|enable|disable|is-enabled|is-disabled]\n' "$0" >&2; exit 2 ;;
 esac
