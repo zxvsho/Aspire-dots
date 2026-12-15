@@ -2,7 +2,7 @@
 # Actualiza el sistema (pacman + AUR) en una terminal Rio centrada.
 
 kitty --class aspire-update --single-instance --title "ASPIRE — Actualización del sistema" -e bash -c '
-cat ~/.dots/assets/aspire-logo.txt
+cat ~/.dots/assets/logs/aspire-logo-large.txt
 printf "\n"
 
 echo "Actualizando su sistema..."

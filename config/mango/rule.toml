@@ -413,14 +413,14 @@ app_id = "^aspire-menu$"
 
 [[rule.window_rule]]
 is_floating = 1
-width = 750
-height = 450
+width = 1100
+height = 500
 app_id = "^aspire-update$"
 
 [[rule.window_rule]]
 is_floating = 1
-width = 540
-height = 450
+width = 1100
+height = 520
 app_id = "^aspire-update-sm$"
 [[rule.window_rule]]
 is_floating = 1

@@ -3,7 +3,7 @@
 # La sincronización conserva los archivos que hayas modificado.
 
 kitty --class aspire-update-sm --single-instance --title "ASPIRE — Actualización de dotfiles" -e bash -c '
-cat ~/.dots/assets/aspire-logo.txt 2>/dev/null
+cat ~/.dots/assets/logs/aspire-logo-large.txt 2>/dev/null
 printf "\n"
 
 echo "Sincronizando los dotfiles de ASPIRE..."

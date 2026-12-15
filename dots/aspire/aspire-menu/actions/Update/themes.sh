@@ -2,7 +2,7 @@
 # Actualiza/reinstala los temas base de ASPIRE en una terminal Rio.
 
 rio --app-id aspire-update-sm --title-placeholder "ASPIRE — Actualización de temas" -e bash -c '
-cat ~/.dots/assets/aspire-logo.txt
+cat ~/.dots/assets/logs/aspire-logo-large.txt 2>/dev/null
 printf "\n"
 
 echo "Actualizando temas de ASPIRE..."
