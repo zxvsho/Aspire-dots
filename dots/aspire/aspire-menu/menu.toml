@@ -80,8 +80,8 @@ prompt = "Motor de color"
 data = "engine"
 parent = "style"
 items = [
-  { type = "action", label = "Dynamic colors (matugen)", icon = "󰏘", action = "engine_matugen", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" == matugen ]]' },
-  { type = "action", label = "Theme manager (tinty)", icon = "󰓡", action = "engine_tinty", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" != matugen ]]' },
+  { type = "action", label = "Dynamic colors", icon = "󰏘", action = "engine_matugen", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" == matugen ]]' },
+  { type = "action", label = "Theme manager", icon = "󰓡", action = "engine_tinty", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" != matugen ]]' },
 ]
 
 [levels.launcher]
