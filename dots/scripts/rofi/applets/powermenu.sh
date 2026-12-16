@@ -79,6 +79,7 @@ confirm_cmd() {
 		-dmenu \
 		-p 'Confirmation' \
 		-mesg 'Are you Sure?' \
+		-selected-row 1 \
 		-theme ${theme}
 }
 

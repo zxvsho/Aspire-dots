@@ -43,7 +43,7 @@
 "SUPER+e" = "spawn,favnyr"
 
 # Cierre, foco, movimiento y redimensionado de ventanas.
-"SUPER+m" = "quit"
+"SUPER+SHIFT+m" = "quit"
 "ALT+q" = "killclient,"
 "ALT+Tab" = "overcircle,next"
 "SUPER+Tab" = "focusstack,next"
