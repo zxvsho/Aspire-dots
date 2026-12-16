@@ -8,7 +8,7 @@ use loom_core::extract::{
     PreparedExtraction, Style,
 };
 use loom_core::scheme::{Scheme, System, Variant, BASE24_SLOTS};
-use loom_core::store::{loom_theme_slug, Favorites, Store};
+use loom_core::store::{loom_theme_slug, Favorites, Paths, Store};
 use loom_core::wallhaven::{self, Client, Wallpaper};
 use slint::{Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 use std::collections::{BTreeMap, VecDeque};
@@ -24,6 +24,26 @@ const NEUTRAL: [i32; 12] = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 100];
 const THEME_PAGE_SIZE: usize = 12;
 const IMAGE_PAGE_SIZE: usize = 28;
 const WALL_THUMB_WORKERS: usize = 3;
+const MATUGEN_SCHEMES: &[&str] = &[
+    "scheme-tonal-spot",
+    "scheme-vibrant",
+    "scheme-expressive",
+    "scheme-content",
+    "scheme-fidelity",
+    "scheme-monochrome",
+    "scheme-neutral",
+    "scheme-rainbow",
+    "scheme-fruit-salad",
+    "scheme-smart",
+];
+const MATUGEN_PREFERS: &[&str] = &[
+    "saturation",
+    "value",
+    "lightness",
+    "darkness",
+    "less-saturation",
+    "closest-to-fallback",
+];
 
 type PreviewPixels = SharedPixelBuffer<Rgba8Pixel>;
 type ImagePreview = (PathBuf, PreviewPixels, String);
@@ -34,6 +54,10 @@ pub(crate) enum Action {
     HexEdit(String),
     Save(String),
     Channel(usize, i32),
+    MatugenAction(i32),
+    MatugenScheme(String),
+    MatugenPrefer(String),
+    MatugenContrast(i32),
     SelectLocal(usize),
     SelectTheme(usize),
     Favorite(bool, usize, bool),
@@ -59,12 +83,22 @@ enum Work {
     Adjust(Scheme, AdjustOptions),
     Extract(PathBuf, ExtractOptions, Option<Arc<PreparedExtraction>>),
     Output(Scheme, AdjustOptions, BTreeMap<String, Rgb>, Output),
-    LoadTheme { id: String, own: bool, preset: bool },
+    LoadTheme {
+        id: String,
+        own: bool,
+        preset: bool,
+    },
     ToggleFavorite(Favorite),
     Wallpaper(PathBuf),
     Revert,
     Import(PathBuf),
     Settings(Option<SettingsEdit>),
+    Matugen {
+        scheme: usize,
+        prefer: usize,
+        contrast: i32,
+    },
+    MatugenExit,
 }
 
 enum SettingsEdit {
@@ -120,6 +154,7 @@ pub(crate) enum WorkerEvent {
     Theme(Result<Scheme, String>, bool),
     Favorites(Result<(Favorites, bool), String>),
     Settings(Result<Settings, String>, Option<&'static str>),
+    Matugen(Result<String, String>),
 }
 
 struct Job {
@@ -435,6 +470,12 @@ fn execute(work: Work, client: &Client) -> WorkerEvent {
                 message,
             )
         }
+        Work::Matugen {
+            scheme,
+            prefer,
+            contrast,
+        } => WorkerEvent::Matugen(run_matugen(scheme, prefer, contrast)),
+        Work::MatugenExit => WorkerEvent::Matugen(run_matugen_exit()),
     }
 }
 
@@ -476,6 +517,136 @@ fn open_dialog(
         return Ok(None);
     }
     Ok(Some(PathBuf::from(selected)))
+}
+
+/// Ajustes propios del motor Matugen, guardados en color-engine.
+#[derive(Clone, Copy)]
+struct MatugenSettings {
+    scheme: usize,
+    prefer: usize,
+    contrast: i32,
+}
+
+impl MatugenSettings {
+    fn load() -> Self {
+        let mut settings = Self {
+            scheme: 0,
+            prefer: 0,
+            contrast: 0,
+        };
+        let Ok(paths) = Paths::from_env() else {
+            return settings;
+        };
+        let Ok(text) = std::fs::read_to_string(paths.config.join("color-engine/matugen.toml"))
+        else {
+            return settings;
+        };
+        for line in text.lines() {
+            let Some((key, value)) = line.split_once('=') else {
+                continue;
+            };
+            let value = value.trim().trim_matches('"');
+            match key.trim() {
+                "scheme" => {
+                    settings.scheme = MATUGEN_SCHEMES
+                        .iter()
+                        .position(|scheme| *scheme == value)
+                        .unwrap_or(0)
+                }
+                "prefer" => {
+                    settings.prefer = MATUGEN_PREFERS
+                        .iter()
+                        .position(|prefer| *prefer == value)
+                        .unwrap_or(0)
+                }
+                "contrast" => settings.contrast = value.parse().unwrap_or(0).clamp(-100, 100),
+                _ => {}
+            }
+        }
+        settings
+    }
+
+    fn save(self) {
+        let Ok(paths) = Paths::from_env() else {
+            return;
+        };
+        let directory = paths.config.join("color-engine");
+        let _ = std::fs::create_dir_all(&directory);
+        let _ = std::fs::write(
+            directory.join("matugen.toml"),
+            format!(
+                "scheme = \"{}\"\nprefer = \"{}\"\ncontrast = {}\n",
+                MATUGEN_SCHEMES[self.scheme], MATUGEN_PREFERS[self.prefer], self.contrast
+            ),
+        );
+    }
+}
+
+fn matugen_active() -> bool {
+    Paths::from_env()
+        .ok()
+        .and_then(|paths| std::fs::read_to_string(paths.config.join("color-engine/active")).ok())
+        .is_some_and(|value| value.trim() == "matugen")
+}
+
+fn set_active_engine(value: &str) {
+    let Ok(paths) = Paths::from_env() else {
+        return;
+    };
+    let directory = paths.config.join("color-engine");
+    let _ = std::fs::create_dir_all(&directory);
+    let _ = std::fs::write(directory.join("active"), format!("{value}\n"));
+}
+
+fn run_matugen(scheme: usize, prefer: usize, contrast: i32) -> Result<String, String> {
+    let wallpaper = aspire_core::theme_engine::last_wallpaper()
+        .ok_or_else(|| "No hay un fondo activo.".to_string())?;
+    let paths = Paths::from_env().map_err(|error| error.to_string())?;
+    let config = paths.config.join("matugen/config.toml");
+    if !config.is_file() {
+        return Err("Falta ~/.config/matugen/config.toml.".into());
+    }
+    let scheme = MATUGEN_SCHEMES
+        .get(scheme)
+        .copied()
+        .unwrap_or(MATUGEN_SCHEMES[0]);
+    let prefer = MATUGEN_PREFERS
+        .get(prefer)
+        .copied()
+        .unwrap_or(MATUGEN_PREFERS[0]);
+    let contrast = format!("{:.2}", contrast as f32 / 100.0);
+    let output = loom_core::process::run_command(
+        "matugen",
+        &[
+            "image",
+            wallpaper.to_str().unwrap_or_default(),
+            "-c",
+            config.to_str().unwrap_or_default(),
+            "-t",
+            scheme,
+            "--contrast",
+            &contrast,
+            "--prefer",
+            prefer,
+        ],
+        Duration::from_secs(180),
+    )
+    .map_err(|error| error.to_string())?;
+    if !output.success() {
+        return Err(output.stderr_tail(6));
+    }
+    set_active_engine("matugen");
+    Ok("Colores dinámicos de Matugen aplicados.".into())
+}
+
+fn run_matugen_exit() -> Result<String, String> {
+    let palette =
+        aspire_core::theme_engine::apply_current_colors().map_err(|error| error.to_string())?;
+    if palette.is_none() {
+        return Err("No hay un tema de Tinty guardado.".into());
+    }
+    set_active_engine("tinty");
+    Ok("Tema de Tinty restaurado.".into())
 }
 
 struct AppState {
@@ -524,6 +695,12 @@ struct AppState {
     extract_task: Option<u64>,
     extract_again: bool,
     saving: bool,
+    matugen_active: bool,
+    matugen_mode: bool,
+    matugen_scheme: usize,
+    matugen_prefer: usize,
+    matugen_contrast: i32,
+    matugen_status: String,
     favorite_pending: bool,
     settings: Option<Settings>,
     settings_pending: bool,
@@ -548,6 +725,8 @@ struct Edit {
 impl AppState {
     fn new() -> Self {
         let palette = seed_palette();
+        let matugen_active = matugen_active();
+        let matugen = MatugenSettings::load();
         Self {
             wall_filters: wallhaven::Search {
                 categories: 7,
@@ -601,6 +780,12 @@ impl AppState {
             extract_task: None,
             extract_again: false,
             saving: false,
+            matugen_active,
+            matugen_mode: matugen_active,
+            matugen_scheme: matugen.scheme,
+            matugen_prefer: matugen.prefer,
+            matugen_contrast: matugen.contrast,
+            matugen_status: String::new(),
             favorite_pending: false,
             settings: None,
             settings_pending: true,
@@ -975,6 +1160,12 @@ impl AppState {
             presets,
             extracting: self.extract_task.is_some(),
             saving: self.saving,
+            matugen_active: self.matugen_active,
+            matugen_mode: self.matugen_mode,
+            matugen_scheme: self.matugen_scheme as i32,
+            matugen_prefer: self.matugen_prefer as i32,
+            matugen_contrast: self.matugen_contrast,
+            matugen_status: self.matugen_status.clone(),
             slot_names: self
                 .palette
                 .system
@@ -1152,6 +1343,12 @@ struct Snapshot {
     presets: Vec<ThemeCardSnapshot>,
     extracting: bool,
     saving: bool,
+    matugen_active: bool,
+    matugen_mode: bool,
+    matugen_scheme: i32,
+    matugen_prefer: i32,
+    matugen_contrast: i32,
+    matugen_status: String,
     slot_names: Vec<String>,
     action_count: i32,
     view: i32,
@@ -1304,6 +1501,62 @@ pub fn spawn_coordinator(
                             publish(&ui, state.snapshot());
                         }
                     }
+                }
+                Ok(Action::MatugenAction(code)) => {
+                    if code == 0 {
+                        if state.matugen_active {
+                            let job = state.task(Work::MatugenExit);
+                            pool.submit(job);
+                            state.matugen_status = "Restaurando el tema de Tinty…".into();
+                        } else {
+                            state.matugen_mode = !state.matugen_mode;
+                        }
+                    } else if code == 1 && state.matugen_mode {
+                        let job = state.task(Work::Matugen {
+                            scheme: state.matugen_scheme,
+                            prefer: state.matugen_prefer,
+                            contrast: state.matugen_contrast,
+                        });
+                        pool.submit(job);
+                        state.matugen_status = "Generando colores con Matugen…".into();
+                    }
+                    publish(&ui, state.snapshot());
+                }
+                Ok(Action::MatugenScheme(name)) => {
+                    state.matugen_scheme = MATUGEN_SCHEMES
+                        .iter()
+                        .position(|scheme| *scheme == name)
+                        .unwrap_or(0);
+                    MatugenSettings {
+                        scheme: state.matugen_scheme,
+                        prefer: state.matugen_prefer,
+                        contrast: state.matugen_contrast,
+                    }
+                    .save();
+                    publish(&ui, state.snapshot());
+                }
+                Ok(Action::MatugenPrefer(name)) => {
+                    state.matugen_prefer = MATUGEN_PREFERS
+                        .iter()
+                        .position(|prefer| *prefer == name)
+                        .unwrap_or(0);
+                    MatugenSettings {
+                        scheme: state.matugen_scheme,
+                        prefer: state.matugen_prefer,
+                        contrast: state.matugen_contrast,
+                    }
+                    .save();
+                    publish(&ui, state.snapshot());
+                }
+                Ok(Action::MatugenContrast(value)) => {
+                    state.matugen_contrast = value.clamp(-100, 100);
+                    MatugenSettings {
+                        scheme: state.matugen_scheme,
+                        prefer: state.matugen_prefer,
+                        contrast: state.matugen_contrast,
+                    }
+                    .save();
+                    publish(&ui, state.snapshot());
                 }
                 Ok(Action::Save(name)) => {
                     if !state.saving && state.extract_task.is_none() {
@@ -2113,6 +2366,17 @@ pub fn spawn_coordinator(
                                 }
                             };
                         }
+                        WorkerEvent::Matugen(result) => match result {
+                            Ok(message) => {
+                                state.matugen_active = matugen_active();
+                                state.matugen_mode = state.matugen_active;
+                                state.matugen_status = message.clone();
+                                state.status = message;
+                            }
+                            Err(error) => {
+                                state.matugen_status = format!("Matugen: {error}");
+                            }
+                        },
                         _ => {}
                     }
                     publish(&ui, state.snapshot());
@@ -2185,6 +2449,12 @@ fn render_snapshot(ui: &slint::Weak<MainWindow>, snapshot: Snapshot, action_tx: 
                 ui.set_high_contrast(snapshot.options.practical == Practical::HighContrast);
                 ui.set_extracting(snapshot.extracting);
                 ui.set_saving(snapshot.saving);
+                ui.set_matugen_active(snapshot.matugen_active);
+                ui.set_matugen_mode(snapshot.matugen_mode);
+                ui.set_matugen_scheme(snapshot.matugen_scheme);
+                ui.set_matugen_prefer(snapshot.matugen_prefer);
+                ui.set_matugen_contrast(snapshot.matugen_contrast);
+                ui.set_matugen_status(snapshot.matugen_status.into());
                 ui.set_favorite_pending(snapshot.favorite_pending);
                 ui.set_image_favorite(snapshot.image_favorite);
                 ui.set_settings_ready(snapshot.settings_ready);
