@@ -6,8 +6,8 @@
 
 use cosmic_text::Color as CosmicColor;
 use tiny_skia::{
-    Color, FillRule, LineCap, LineJoin, Paint, Path, PathBuilder, PixmapMut, Rect, Stroke,
-    Transform,
+    Color, FillRule, GradientStop, LineCap, LineJoin, LinearGradient, Paint, Path, PathBuilder,
+    PixmapMut, Point, Rect, SpreadMode, Stroke, Transform,
 };
 
 // ---------------------------------------------------------------------------
@@ -18,7 +18,14 @@ use tiny_skia::{
 ///
 /// `cosmic-text` entrega la cobertura del glifo en el canal alfa; aquí se
 /// compone píxel a píxel sin salir de `tiny-skia`.
-pub fn blend_rect(pixmap: &mut PixmapMut<'_>, x: i32, y: i32, w: u32, h: u32, color: CosmicColor) {
+pub fn blend_rect(
+    pixmap: &mut PixmapMut<'_>,
+    x: i32,
+    y: i32,
+    w: u32,
+    h: u32,
+    color: CosmicColor,
+) {
     let (sr, sg, sb, sa) = color.as_rgba_tuple();
     if sa == 0 || w == 0 || h == 0 {
         return;
@@ -112,13 +119,46 @@ pub fn fill_round_rect(
     let mut paint = Paint::default();
     paint.set_color(color);
     paint.anti_alias = true;
-    pixmap.fill_path(
-        &path,
-        &paint,
-        FillRule::Winding,
+    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
+}
+
+pub fn fill_round_rect_vertical_gradient(
+    pixmap: &mut PixmapMut<'_>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    radius: f32,
+    top: Color,
+    bottom: Color,
+) {
+    let Some(path) = rounded_rect_path(x, y, w, h, radius) else {
+        return;
+    };
+    let shader = LinearGradient::new(
+        Point::from_xy(x, y),
+        Point::from_xy(x, y + h),
+        vec![
+            GradientStop::new(0.0, top),
+            GradientStop::new(1.0, bottom),
+        ],
+        SpreadMode::Pad,
         Transform::identity(),
-        None,
     );
+    let paint = match shader {
+        Some(shader) => Paint {
+            shader,
+            anti_alias: true,
+            ..Default::default()
+        },
+        None => {
+            let mut p = Paint::default();
+            p.set_color(top);
+            p.anti_alias = true;
+            p
+        }
+    };
+    pixmap.fill_path(&path, &paint, FillRule::Winding, Transform::identity(), None);
 }
 
 pub fn stroke_round_rect(
@@ -137,7 +177,14 @@ pub fn stroke_round_rect(
     stroke_path(pixmap, &path, width, color);
 }
 
-pub fn fill_rect(pixmap: &mut PixmapMut<'_>, x: f32, y: f32, w: f32, h: f32, color: Color) {
+pub fn fill_rect(
+    pixmap: &mut PixmapMut<'_>,
+    x: f32,
+    y: f32,
+    w: f32,
+    h: f32,
+    color: Color,
+) {
     let Some(rect) = Rect::from_xywh(x, y, w, h) else {
         return;
     };

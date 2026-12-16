@@ -18,6 +18,23 @@ impl Rgba {
     pub fn color(self) -> Color {
         Color::from_rgba8(self.0, self.1, self.2, self.3)
     }
+
+    fn mix(self, other: Self, t: u8) -> Self {
+        let t = t as u16;
+        let inv = 255u16 - t;
+        let blend = |a: u8, b: u8| -> u8 { (((a as u16) * inv + (b as u16) * t) / 255) as u8 };
+        Self(
+            blend(self.0, other.0),
+            blend(self.1, other.1),
+            blend(self.2, other.2),
+            blend(self.3, other.3),
+        )
+    }
+
+    /// Color ligeramente más oscuro para el extremo inferior del degradado.
+    pub fn darken_for_gradient(self) -> Self {
+        self.mix(Self::new(0, 0, 0, self.3), 48)
+    }
 }
 
 // ---------------------------------------------------------------------------
@@ -75,7 +92,8 @@ impl Default for ThemeColors {
     }
 }
 
-static COLORS: std::sync::Mutex<ThemeColors> = std::sync::Mutex::new(ThemeColors::DEFAULT);
+static COLORS: std::sync::Mutex<ThemeColors> =
+    std::sync::Mutex::new(ThemeColors::DEFAULT);
 
 /// Colores actuales del tema (copia). Baratos de obtener.
 pub fn theme_colors() -> ThemeColors {
@@ -102,7 +120,8 @@ pub fn reload_theme_colors() -> bool {
                 parse_color(&text, "background-alt").unwrap_or(next.background_alt);
             next.foreground = parse_color(&text, "foreground").unwrap_or(next.foreground);
             next.selected = parse_color(&text, "selected").unwrap_or(next.selected);
-            next.selectedtext = parse_color(&text, "selectedtext").unwrap_or(next.selectedtext);
+            next.selectedtext =
+                parse_color(&text, "selectedtext").unwrap_or(next.selectedtext);
             next.active = parse_color(&text, "active").unwrap_or(next.active);
             next.urgent = parse_color(&text, "urgent").unwrap_or(next.urgent);
         }
@@ -123,9 +142,7 @@ pub fn reload_theme_colors() -> bool {
 fn parse_color(text: &str, key: &str) -> Option<Rgba> {
     for line in text.lines() {
         let line = line.trim();
-        let Some(rest) = line.strip_prefix(key) else {
-            continue;
-        };
+        let Some(rest) = line.strip_prefix(key) else { continue };
         let rest = rest.trim_start().strip_prefix(':')?;
         let value = rest.trim().trim_end_matches(';').trim();
         let hex = value.strip_prefix('#')?;
