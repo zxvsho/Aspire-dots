@@ -76,7 +76,7 @@ items = [
 
 # ==================== ENGINE ====================
 [levels.engine]
-prompt = "Motor de color"
+prompt = "Engine"
 data = "engine"
 parent = "style"
 items = [
