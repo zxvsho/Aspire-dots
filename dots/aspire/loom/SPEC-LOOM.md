@@ -15,7 +15,7 @@
 - Aplica el tema junto con el **fondo de pantalla** y los **bordes de ventana de MangoWM**.
 - Busca y descarga wallpapers de **Wallhaven**.
 
-Está inspirada en **Aether** (la GUI de temas de Omarchy), pero funciona con **tinty**, y **no usa matugen** (ya fue eliminado de los dotfiles). Tinty es el único motor de esquemas.
+Está inspirada en **Aether** (la GUI de temas de Omarchy), pero funciona con **tinty**, el único motor de esquemas.
 
 **Por qué se reinicia:** intentos anteriores con otras IA produjeron una GUI con controles mal distribuidos, que **deja de responder tras unos clics o pasado un tiempo**, con código desordenado y sin separación de responsabilidades. Las causas habituales fueron trabajo bloqueante en el hilo de UI, procesos externos sin timeout, `Mutex` compartidos con la UI y lógica dentro de callbacks. **Este documento existe para que eso no se repita.**
 

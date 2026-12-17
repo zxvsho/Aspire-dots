@@ -1367,20 +1367,7 @@ panic = "abort"
  901 |         );
  902 |         return;
  903 |     }
- 904 |     match theme_engine::active_engine() {
- 905 |         Engine::Matugen => {
- 906 |             run_color_job(
- 907 |                 ui,
- 908 |                 move || {
- 909 |                     theme_engine::apply_matugen(Path::new(&path))
- 910 |                         .map(|_| "Colores actualizados".to_string())
- 911 |                         .map_err(|e| format!("{e:#}"))
- 912 |                 },
- 913 |                 false,
- 914 |             );
- 915 |         }
- 916 |         Engine::Tinty => set_status(ui, "Fondo aplicado · tinty no cambia colores"),
- 917 |     }
+ 904 |     set_status(ui, "Fondo aplicado · tinty no cambia colores");
  918 | }
 ```
 ### start_search closure

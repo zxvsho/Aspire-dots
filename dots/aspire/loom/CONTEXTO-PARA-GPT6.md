@@ -69,9 +69,8 @@ Consultar `SPEC-LOOM.md` entero antes de implementar. En particular:
   almacén, CLI y GUI; `aspire-core` publica plantillas, MangoWM, recargas y
   fondos.
 - tinty es el único motor. Evidencia local de Etapa A: `active=tinty`,
-  `tinty --version` = `0.35.0`, `matugen` no está en PATH. No usar fallback a
-  matugen. La contradicción documental con el manual queda como deuda para
-  Fase 12; no editar manual ni `aspire-bg`.
+  `tinty --version` = `0.35.0`. La contradicción documental con el manual
+  queda como deuda para Fase 12; no editar manual ni `aspire-bg`.
 - Convención de temas propios: `loom-<slug>`, patrón
   `^[a-z0-9]+(-[a-z0-9]+)*$`, máximo 64 caracteres; no migrar/borrar temas
   existentes. La convención aprobada se detalla en el historial previo.

@@ -158,8 +158,8 @@ Las listas están separadas para que sea fácil añadir o quitar cosas:
   CachyOS.
 - `packages/aur.txt`: AUR (se instala con `paru` o `yay`).
 
-Entre otros se instalan `mangowm`, `waybar`, `matugen`, `tinty-git`, `nwg-look`,
-`swaybg`, `rofi`, `fuzzel`, `mako`, `foot`, `rio`, `neovim`, `yazi`, `imv`,
+Entre otros se instalan `mangowm`, `waybar`, `tinty-git`, `nwg-look`,
+`swaybg`, `rofi`, `fuzzel`, `mako`, `kitty`, `foot`, `rio`, `neovim`, `yazi`, `imv`,
 `mpv`, `obs-studio`, `zen-browser-bin` y las fuentes JetBrains Mono Nerd,
 Victor Mono Nerd, Noto y `ttf-ms-fonts`.
 
@@ -172,7 +172,7 @@ para quien las tenga o las quiera usar después:
 
 `nautilus`, `nemo`, `libfm`, `thunar`, `kitty`, `alacritty`, `ghostty`,
 `xfce4-terminal`, `zed`, `visual-studio-code-bin`, `micro`, `chromium`,
-`google-chrome`, `onlyoffice`, `qalculate`, `zim`, `drawio`, `mangobar`.
+`google-chrome`, `qalculate`, `zim`, `drawio`, `mangobar`.
 
 ## LazyVim
 
@@ -185,7 +185,7 @@ No hace falta ejecutar nada más.
 
 - `aspire-bg` usa `swaybg` por defecto y guarda su estado en
   `~/.config/aspire-bg/config.ini`.
-- La paleta se genera con `matugen` o `tinty` y se publica en
+- La paleta se genera con `tinty` y se publica en
   `~/.config/theme-engine/colors.css`.
 - Las apps Aspire leen esa paleta y se actualizan en caliente.
 
