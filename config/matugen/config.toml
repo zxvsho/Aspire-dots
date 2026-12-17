@@ -46,19 +46,3 @@ output_path = '~/.config/rofi/colors/matugen-wallpaper.rasi'
 
 
 
-# ---- Paleta del sistema (theme-engine) ----
-[templates.theme_engine_rasi]
-input_path = '~/.config/matugen/templates/theme-engine.rasi'
-output_path = '~/.config/theme-engine/colors.rasi'
-
-[templates.theme_engine_css]
-input_path = '~/.config/matugen/templates/theme-engine.css'
-output_path = '~/.config/theme-engine/colors.css'
-
-[templates.matugen_rasi]
-input_path = '~/.config/matugen/templates/theme-engine.rasi'
-output_path = '~/.config/theme-engine/matugen/colors.rasi'
-
-[templates.matugen_css]
-input_path = '~/.config/matugen/templates/theme-engine.css'
-output_path = '~/.config/theme-engine/matugen/colors.css'
