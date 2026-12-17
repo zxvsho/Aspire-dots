@@ -101,30 +101,6 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
             let _ = tx.send(app::Action::Channel(channel as usize, value));
         }
     });
-    ui.on_matugen_action({
-        let tx = action_tx.clone();
-        move |code| {
-            let _ = tx.send(app::Action::MatugenAction(code));
-        }
-    });
-    ui.on_matugen_scheme_changed({
-        let tx = action_tx.clone();
-        move |name| {
-            let _ = tx.send(app::Action::MatugenScheme(name.to_string()));
-        }
-    });
-    ui.on_matugen_prefer_changed({
-        let tx = action_tx.clone();
-        move |name| {
-            let _ = tx.send(app::Action::MatugenPrefer(name.to_string()));
-        }
-    });
-    ui.on_matugen_contrast_changed({
-        let tx = action_tx.clone();
-        move |value| {
-            let _ = tx.send(app::Action::MatugenContrast(value));
-        }
-    });
     ui.on_select_local({
         let tx = action_tx.clone();
         move |index| {
