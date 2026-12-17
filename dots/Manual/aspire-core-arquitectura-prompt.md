@@ -18,7 +18,7 @@ Hoy algunos programas del dotfile se llaman entre sí lanzando procesos (por eje
 
 El objetivo es que **un solo lugar, `aspire-core`, contenga toda la lógica de**:
 
-- motores de color activos (matugen y tinty) y su estado;
+- el motor de color activo (tinty) y su estado;
 - obtención y mapeo de la paleta;
 - paquetes de tema (colores, fondos, fuente, iconos, archivos por aplicación);
 - aplicar y revertir un tema;
@@ -34,8 +34,8 @@ del futuro `favnyr` se definirá al completar su migración. **Ningún binario
 
 1. Ningún código del repositorio puede ejecutar `Command::new("aspire-…")`. Se comprueba con:
    `grep -rn 'Command::new("aspire' --include=*.rs ~/.dots/aspire | grep -v target` (debe devolver 0 líneas).
-2. Se permite lanzar procesos **externos de terceros** solo en dos lugares: la extracción de matugen y la capa de recarga (`mmsg`, señales, `makoctl`, `gsettings`, `fc-cache`, etc.).
-3. Con el motor **tinty**, aplicar un tema o un fondo **nunca** debe ejecutar matugen ni recalcular colores a partir de una imagen.
+2. Se permite lanzar procesos **externos de terceros** solo en la capa de recarga (`mmsg`, señales, `makoctl`, `gsettings`, `fc-cache`, etc.).
+3. Aplicar un tema o un fondo **nunca** debe recalcular colores a partir de una imagen.
 4. Los errores se propagan con `Result` y se informan. Prohibido `let _ = …` sobre operaciones que pueden fallar. Un fallo en un paso de recarga no aborta el resto: se registra y se continúa.
 5. Todas las operaciones son idempotentes (enlaces, copias, recargas): repetirlas no falla ni duplica nada.
 6. Nada residente propio. Arranque objetivo de las herramientas gráficas: ~150 ms. Aplicar un tema con motor tinty: < 200 ms, sin contar las recargas externas lentas.
@@ -46,7 +46,7 @@ del futuro `favnyr` se definirá al completar su migración. **Ningún binario
 | Módulo | Responsabilidad |
 |---|---|
 | `state` | Leer y escribir **todo** el estado en `~/.config/color-engine/`: `active` (motor), `tinty-theme` (tema activo), `font-global`, `icons-global`, `last-wallpaper`. Un solo sitio, con una API tipada (`State::load()`, `State::save()`). |
-| `palette` (hoy `colors.rs`) | Obtener la paleta de la fuente que toque: archivo `colors.toml` del paquete de tema, esquema tinty (YAML leído como datos, sin ejecutar nada) o matugen. Produce los 7 colores canónicos y `color0`–`color15`. |
+| `palette` (hoy `colors.rs`) | Obtener la paleta de la fuente que toque: archivo `colors.toml` del paquete de tema o esquema tinty (YAML leído como datos, sin ejecutar nada). Produce los 7 colores canónicos y `color0`–`color15`. |
 | `theme_engine` | Renderizar archivos por aplicación y publicarlos de forma atómica en `current/` (ya existe; ver sección 6). |
 | `themes` | Descubrir paquetes de tema (dos raíces, el del usuario gana), resolver capas y **aplicar/revertir**. Usa los demás módulos. |
 | `wallpaper` | Detección de backends (swaybg, swww, awww, hyprpaper, mpvpaper, gslapper, xwallpaper, feh, wallutils, linux-wallpaperengine), aplicar fondo por monitor y ajuste, elegir uno aleatorio de una carpeta. **Se mueve desde `aspire-bg`**. |
@@ -73,7 +73,7 @@ pub fn restore() -> Result<Report>;                      // reaplica el fondo gu
 ## 4. Orden de `apply_theme`
 
 1. Cargar el paquete y resolver las capas de fuente e iconos (tema → `font-global` / `icons-global` → defecto).
-2. Si el motor era matugen, cambiarlo a tinty (con `State`).
+2. Confirmar que el motor activo es tinty (`State`).
 3. Paleta: `colors.toml` del paquete si existe; si no, el esquema (`scheme.yaml` del paquete, o `tinty_id` como respaldo); aplicar el mapeo de la sección 14 de `aspire-themes-spec.md`.
 4. Renderizar y publicar `current/` (sección 6).
 5. Fuente e iconos (módulos `fonts` e `icons`); antes, revertir los del tema anterior.
@@ -81,7 +81,7 @@ pub fn restore() -> Result<Report>;                      // reaplica el fondo gu
 7. Guardar el estado (`tinty-theme`).
 8. Llamar a `reload` una sola vez al final, en paralelo y sin bloquear.
 
-Revertir o pasar a matugen: vaciar `fonts/aspire/theme/`, quitar el enlace de iconos del tema y reaplicar `font-global` e `icons-global`.
+Revertir: vaciar `fonts/aspire/theme/`, quitar el enlace de iconos del tema y reaplicar `font-global` e `icons-global`.
 
 ## 5. Capa de recarga (`reload`)
 
@@ -122,7 +122,7 @@ Resolución, por cada archivo de salida de `current/<nombre>`:
 2. `templates/<nombre>.tpl` del tema activo (con tokens).
 3. `~/.config/theme-engine/templates/<nombre>.tpl` global (con tokens).
 
-Con matugen no hay paquete, así que solo se usa el paso 3. El de `include/` evita que las expansiones propias de algunos formatos (por ejemplo `${…}` de shell) se confundan con tokens y hagan fallar la publicación completa.
+Sin paquete de tema solo se usa el paso 3. El de `include/` evita que las expansiones propias de algunos formatos (por ejemplo `${…}` de shell) se confundan con tokens y hagan fallar la publicación completa.
 
 ### `colors.toml` (paleta explícita del tema)
 
@@ -191,7 +191,7 @@ Con motor tinty y `base24-dracula`, `colors.css` sale con `background-alt = #ff6
 
 - **`aspire-bg`**: conserva todas sus opciones de línea de comandos (`--restore`, `--random`, `--set-engine`, `--set-tinty-theme`, `--apply-colors`, etc.), pero cada una pasa a ser una llamada a `aspire-core`. Su interfaz gráfica llama a `wallpaper`, `palette` y `reload` de core. Con motor tinty y un tema activo, la carpeta por defecto es `<tema>/wallpapers/`, con opción de volver a la carpeta global.
 - **`aspire-themes`**: llama a `apply_theme` de core; ya no ejecuta `aspire-bg`. Muestra por stderr cualquier error (prohibido `let _ =` en `apply_current`).
-- **`aspire-menu`**: los ítems `matugen` / `tinty` llaman a `set_engine` de core en lugar de lanzar `aspire-bg --set-engine`. Si hoy esa lógica está en `main.rs`, queda como una llamada a core.
+- **`aspire-menu`**: la selección de motor llama a `set_engine` de core en lugar de lanzar `aspire-bg --set-engine`. Si hoy esa lógica está en `main.rs`, queda como una llamada a core.
 - **`aspire-clip`**: lee la paleta con `aspire-core` y vigila `current/`
   con `notify` para reaplicar su CSS. La integración de temas del futuro
   `favnyr` se definirá por separado.
@@ -229,12 +229,12 @@ Cada paso debe compilar y pasar las pruebas antes del siguiente:
 
 1. El `grep` de la regla 1 no devuelve ninguna línea.
 2. Aplicar Dracula desde `aspire-themes`, desde `aspire-bg --set-tinty-theme` y desde el menú produce **exactamente los mismos** `colors.rasi` y `colors.css`.
-3. Con motor tinty, ningún camino ejecuta matugen.
+3. Ningún camino recalcula colores a partir de una imagen al aplicar un tema.
 4. Aplicar un tema con motor tinty tarda < 200 ms (sin contar recargas externas lentas); con `ASPIRE_TIMING=1` se ve el reparto por paso.
 5. Mango, Waybar, Mako, terminales, GTK 3, GTK 4 y las apps `aspire-*` muestran la paleta del tema. Qt se documenta aparte según lo verificado.
-6. Cambiar de tema o a matugen restaura la fuente y los iconos globales del usuario.
+6. Cambiar de tema restaura la fuente y los iconos globales del usuario.
 7. Un fallo en un destino de recarga no impide los demás, y queda registrado.
-8. Con el motor matugen todo sigue funcionando como antes (sin regresiones).
+8. El resto de apps sigue funcionando como antes (sin regresiones).
 9. `cargo test --manifest-path ~/.dots/aspire/core/Cargo.toml` pasa, incluida la prueba de paridad base16/base24.
 
 ## 12. Entrega esperada

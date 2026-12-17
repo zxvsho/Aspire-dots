@@ -14,7 +14,7 @@ Documento para implementar en el dotfile Aspire (MangoWM, Arch Linux, Wayland). 
 - Herramientas propias en Rust (`aspire-menu` y `aspire-clip` ya van sobre SCTK + tiny-skia + cosmic-text, sin GTK; `aspire-bg` y `aspire-themes` siguen en Relm4 0.11/GTK4). El gestor legado `aspire-files` será reemplazado por `favnyr`; sus detalles quedan fuera de esta especificación.
 - Crate compartido `aspire-core` (`.dots/aspire/core/`): motor de color (`theme_engine.rs`), lectura de paleta (`colors.rs`, `colors::load_theme_colors`).
 - Filosofía: nada residente propio; cada herramienta se lanza bajo demanda y termina. Arranque objetivo ~150 ms. Sin scripts shell para generar configuración.
-- Motores de color: **matugen** (deriva la paleta del fondo) y **tinty** (esquema base16/base24 fijo; cambiar el fondo no cambia los colores). El motor activo está en `~/.config/color-engine/active`.
+- Motor de color: **tinty** (esquema base16/base24 fijo; cambiar el fondo no cambia los colores). El motor activo está en `~/.config/color-engine/active`.
 - Estado existente: `~/.config/color-engine/tinty-theme` (id del tema tinty activo), `~/.config/color-engine/last-wallpaper`, `~/.config/theme-engine/colors.{rasi,css}` (paleta generada).
 - Esquemas tinty: `~/.local/share/tinted-theming/tinty/`. Se parsean como datos, nunca se ejecutan.
 - Interfaz de las herramientas en **inglés**; el manual en español.
@@ -31,7 +31,7 @@ Documento para implementar en el dotfile Aspire (MangoWM, Arch Linux, Wayland). 
 
 ```
 .dots/assets/
-├── fonts/                      # globales; sirven con matugen y con tinty
+├── fonts/                      # globales del usuario
 │   ├── fonts.md                # para humanos: qué hay, licencias, cómo descargar
 │   └── fonts.toml              # para el instalador (ver 5.1)
 ├── icons/
@@ -99,7 +99,7 @@ Archivos en `~/.config/color-engine/`:
 
 | Archivo | Contenido | Nota |
 |---|---|---|
-| `active` | `matugen` o `tinty` | existente |
+| `active` | `tinty` | existente |
 | `tinty-theme` | id del tema activo | existente; debe resolver a un paquete |
 | `font-global` | familia elegida por el usuario | **nuevo**; un tema nunca lo sobrescribe |
 | `icons-global` | pack de iconos elegido por el usuario | **nuevo**; igual |
@@ -111,8 +111,8 @@ tema activo (solo si motor = tinty)  →  elección global  →  valor por defec
 ```
 
 - El valor efectivo se **calcula al aplicar**; nunca se guarda el override en el estado global.
-- Con matugen no hay paquete de tema: solo cuentan global y defecto.
-- Al pasar de tinty a matugen, `tinty-theme` se conserva, el override se desactiva y se reaplica lo global. Al volver a tinty, el tema recupera su fuente e iconos.
+- Sin paquete de tema solo cuentan global y defecto.
+- Al cambiar de tema, `tinty-theme` se conserva y el tema recupera su fuente e iconos.
 
 ## 7. Aplicar y revertir un tema (lógica en `aspire-core`)
 
@@ -120,7 +120,7 @@ Módulo sugerido: `aspire-core/src/themes.rs`. Responsabilidades: descubrir paqu
 
 **Aplicar**
 
-1. Si el motor es matugen, cambiarlo a tinty (equivalente a `aspire-bg --set-engine tinty`).
+1. Confirmar que el motor activo es tinty.
 2. Esquema: si el tema trae `tinty_id`, usar el esquema que ya incluye tinty y no enlazar nada; si trae `scheme.yaml`, enlazarlo en `~/.local/share/tinted-theming/tinty/custom-schemes/<sistema>/` con prefijo `aspire-` para evitar choques con esquemas del usuario **[a verificar: que esa ruta sea la que lee la versión de tinty instalada]**. Aplicar la paleta con el flujo existente (`theme_engine`).
 3. Fuente, si `source = "bundled"`: enlazar la carpeta del tema a `~/.local/share/fonts/aspire/theme/`, ejecutar `fc-cache` y fijar la familia donde ya lo hace `Style → Font`. Si es `global` o `system`, solo fijar la familia.
 4. Iconos, si `source = "bundled"`: enlazar a `~/.local/share/icons/<nombre>` y cambiar `gtk-icon-theme-name` en GTK 3 y GTK 4 **[a verificar: ajustes de Qt en qt5ct/qt6ct y gsettings en este entorno]**.
@@ -129,7 +129,7 @@ Módulo sugerido: `aspire-core/src/themes.rs`. Responsabilidades: descubrir paqu
 
 **Revertir / cambiar de tema**
 
-Antes de aplicar otro tema (o al pasar a matugen): vaciar `~/.local/share/fonts/aspire/theme/`, quitar el enlace de iconos del tema anterior, `fc-cache`, y reaplicar `font-global` e `icons-global`.
+Antes de aplicar otro tema: vaciar `~/.local/share/fonts/aspire/theme/`, quitar el enlace de iconos del tema anterior, `fc-cache`, y reaplicar `font-global` e `icons-global`.
 
 Todas las operaciones sobre enlaces deben ser idempotentes y no fallar si el destino ya existe.
 
@@ -198,7 +198,7 @@ El dibujo es solo orientativo: la caja izquierda es la lista y las columnas `█
 
 La navegación usa las flechas de dirección; no se asignan atajos `Super`, `Alt` o `Ctrl` con `h/j/k/l`.
 
-Si el motor activo es matugen, mostrar en la tarjeta un aviso discreto: `Switches engine to Tinty`.
+
 
 ### 8.5 Integración
 
@@ -233,7 +233,7 @@ Si el motor activo es matugen, mostrar en la tarjeta un aviso discreto: `Switche
 2. Mover la selección actualiza solo la tarjeta; la ventana mantiene los colores del tema activo.
 3. `Enter` aplica paleta, fuente, iconos y carpeta de fondos; cambia el motor a tinty si hacía falta.
 4. Cambiar de un tema con fuente propia a otro sin fuente restaura la fuente global del usuario.
-5. Cambiar a matugen reaplica las elecciones globales; volver a tinty reactiva el override del tema.
+5. Volver a aplicar el tema reactiva su override sobre las elecciones globales.
 6. Un tema del usuario con el mismo id que un preset lo reemplaza; actualizar `.dots` no modifica `~/.local/share/aspire/themes/`.
 7. `font-global` e `icons-global` nunca contienen valores impuestos por un tema.
 8. Los presets y los temas generados con `--generate-tinty-theme` son paquetes válidos y aparecen en la lista.
