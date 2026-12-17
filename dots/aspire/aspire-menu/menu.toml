@@ -49,7 +49,6 @@ items = [
   { type = "submenu", label = "Powermenu", icon = "󰐥", target = "powermenu" },
   { type = "submenu", label = "Bar", icon = "󰕰", target = "bar" },
   { type = "submenu", label = "Font", icon = "󰛖", target = "font" },
-  { type = "submenu", label = "Engine", icon = "󰏘", target = "engine" },
   { type = "submenu", label = "Custom", icon = "󰘮", target = "custom" },
 ]
 
@@ -72,16 +71,6 @@ parent = "style"
 items = [
   { type = "action", label = "Selector de esquemas…", icon = "󰓡", action = "tinty_selector" },
   { type = "action", label = "Reaplicar paleta", icon = "󰸋", action = "bg_colors" },
-]
-
-# ==================== ENGINE ====================
-[levels.engine]
-prompt = "Engine"
-data = "engine"
-parent = "style"
-items = [
-  { type = "action", label = "Dynamic colors", icon = "󰏘", action = "engine_matugen", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" == matugen ]]' },
-  { type = "action", label = "Theme manager", icon = "󰓡", action = "engine_tinty", state_cmd = '[[ "$(cat $HOME/.config/color-engine/active 2>/dev/null)" != matugen ]]' },
 ]
 
 [levels.launcher]
@@ -265,8 +254,6 @@ settings_network = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/S
 bg_selector = { type = "spawn", cmd = "~/.local/bin/aspire-bg" }
 bg_random = { type = "spawn", cmd = "~/.local/bin/aspire-bg --random" }
 bg_colors = { type = "spawn", cmd = "~/.local/bin/aspire-bg --apply-colors" }
-engine_matugen = { type = "spawn", cmd = 'bash "$HOME/.dots/aspire/aspire-menu/actions/Style/Engine/engine.sh" matugen' }
-engine_tinty = { type = "spawn", cmd = 'bash "$HOME/.dots/aspire/aspire-menu/actions/Style/Engine/engine.sh" tinty' }
 bg_tinty_base16 = { type = "spawn", cmd = "~/.local/bin/aspire-bg --create-tinty-theme base16" }
 bg_tinty_base24 = { type = "spawn", cmd = "~/.local/bin/aspire-bg --create-tinty-theme base24" }
 tinty_selector = { type = "spawn", cmd = "~/.dots/aspire/aspire-menu/actions/Style/Theme/selector.sh" }

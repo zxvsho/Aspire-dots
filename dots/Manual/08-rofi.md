@@ -82,7 +82,7 @@ termina y libera sus recursos.
 | `applets/` | Estilos `style1.rasi` … `style15.rasi`, fuente/colores en `shared/` y el puntero de estilo activo en `shared/theme.bash`. |
 | `extra/battery-limit/` | Tema del selector del límite de carga de la batería. |
 | `extra/clipboard/` | Tema del selector alternativo del portapapeles; el flujo actual de Aspire Menu usa `actions/Utils/clipboard.sh`. |
-| `colors/` | Paletas generadas por el theme-engine o por matugen. |
+| `colors/` | Paletas generadas por el theme-engine. |
 
 Los nombres son una sola dimensión: `styleN.rasi` en launchers, applets y
 powermenu. Así el valor guardado en `launcher_activo` o `powermenu_activo`

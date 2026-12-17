@@ -56,7 +56,6 @@ ttf-iosevka-nerd
 # Compositor, barra y tema
 mangowm
 waybar
-matugen
 nwg-look
 papirus-icon-theme
 gtk3

@@ -194,7 +194,7 @@ mmsg dispatch reload_config         # recarga en vivo
 | `extra/battery-limit/` | Tema del selector del límite de carga. |
 | `extra/clipboard/` | Tema del portapapeles; la acción vigente es `Utils/clipboard.sh`. |
 | `extra/menu-design.rasi` | Diseño del antiguo menú jerárquico, como referencia. |
-| `colors/` | Paletas generadas (por ejemplo, `matugen-wallpaper.rasi`). |
+| `colors/` | Paletas generadas por el theme-engine. |
 | `images/` | Imágenes de los temas. |
 | `launcher_activo`, `powermenu_activo` | Marcadores de estilo (`style1`, `style3`). |
 
