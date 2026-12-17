@@ -598,6 +598,21 @@ fn set_active_engine(value: &str) {
     let _ = std::fs::write(directory.join("active"), format!("{value}\n"));
 }
 
+/// Apunta `theme-engine/current` a la paleta de Matugen para que Waybar,
+/// Rofi, Mako y el resto lean los mismos colores.
+fn point_current_to_matugen(paths: &Paths) -> Result<(), String> {
+    let theme_dir = paths.config.join("theme-engine");
+    std::fs::create_dir_all(theme_dir.join("matugen")).map_err(|error| error.to_string())?;
+    let pending = theme_dir.join(format!(".current-matugen-{}", std::process::id()));
+    let _ = std::fs::remove_file(&pending);
+    std::os::unix::fs::symlink("matugen", &pending).map_err(|error| error.to_string())?;
+    if let Err(error) = std::fs::rename(&pending, theme_dir.join("current")) {
+        let _ = std::fs::remove_file(&pending);
+        return Err(error.to_string());
+    }
+    Ok(())
+}
+
 fn run_matugen(scheme: usize, prefer: usize, contrast: i32) -> Result<String, String> {
     let wallpaper = aspire_core::theme_engine::last_wallpaper()
         .ok_or_else(|| "No hay un fondo activo.".to_string())?;
@@ -635,6 +650,8 @@ fn run_matugen(scheme: usize, prefer: usize, contrast: i32) -> Result<String, St
     if !output.success() {
         return Err(output.stderr_tail(6));
     }
+    point_current_to_matugen(&paths)?;
+    aspire_core::reload::reload_all(&Default::default());
     set_active_engine("matugen");
     Ok("Colores dinámicos de Matugen aplicados.".into())
 }
