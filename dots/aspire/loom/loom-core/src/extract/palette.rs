@@ -299,16 +299,17 @@ fn select_background(
     let original = sorted.get(position).copied().unwrap_or(Rgb::new(0, 0, 0));
     let mut lch = original.to_oklch();
     lch.l = match mode {
-        Mode::Dark if reference.is_some() => lch.l.clamp(0.20, 0.29),
+        Mode::Dark if reference.is_some() => lch.l.clamp(0.16, 0.27),
         Mode::Dark => lch.l.min(0.16),
         Mode::Light => lch.l.max(0.88),
         Mode::Auto => lch.l,
     };
-    lch.c = lch.c.min(0.08);
+    // Un fondo muy saturado compite con los acentos; se deja apenas un tinte.
+    lch.c = lch.c.min(0.09);
     if let Some((reference, coverage)) = reference {
         let source = reference.to_oklch();
         lch.h = source.h;
-        lch.c = (source.c * 0.60).min(0.08) * coverage;
+        lch.c = (source.c * 0.40).min(0.05) * coverage.max(0.4);
     }
     lch.to_rgb_preserving_hue()
 }
