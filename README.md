@@ -1,3 +1,8 @@
+> [!IMPORTANT]
+> **Aspire Dots ya no se desarrolla.** El proyecto continúa en **Aspire Shell**:
+> https://github.com/zxvsho/aspire-shell
+> No sigas enviando cambios aquí; la configuración y las apps nuevas viven en ese repositorio.
+
 # Aspire Dots
 
 > ⚠️ **Fase temprana**: este repositorio está en desarrollo activo. No todas las funciones están implementadas y algunas cosas pueden cambiar. Úsalo con precaución.
